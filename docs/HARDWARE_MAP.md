@@ -9,13 +9,14 @@ Extracted from official `atk_el15_v1.8.atk` (pair 2, `v2_seg1.bin` linked at `0x
 
 | Property | Value | Evidence |
 | --- | --- | --- |
-| **Vendor / Family** | **Artery Technology AT32F403A** | USB VID `0x2E3C`, `USART6/UART7/UART8` at `0x40016000..0x40016800` (unique to AT32F403A/407 vs STM32F103) |
-| **Core** | ARM Cortex-M4F (hardware FPU) | `FPU_CPACR` (`0xE000ED88`) enabled in `SystemInit` |
+| **Vendor / Family** | **Artery Technology `AT32F403AVGT7`** | USB VID `0x2E3C`, `USART6/UART7/UART8` @ `0x40016000..0x40016800`, Bank 2 NV sector `501` (`0x080FA800`) |
+| **Core & Clocks** | ARM Cortex-M4F (FPU enabled), `HEXT = 8 MHz`, `PLL ×30 = 240 MHz`, `HCLK = 240 MHz`, `PCLK2 = 120 MHz`, `PCLK1 = 30 MHz` | `FPU_CPACR` (`0xE000ED88`), `v2_seg2:0x080398FC..0x08039988` |
 | **Vector Table** | 97 entries (16 core + 81 IRQs), `0x184` bytes | `SCB->VTOR = 0x08001000` |
-| **SRAM** | 224 KB expanded mode (AT32 EOPB0) | Initial `MSP = 0x2002E9F0` (`v1`: `0x2002ECB8`) |
-| **Flash** | ≥512 KB (`0x08000000..0x0807FFFF`) | `seg1` `0x08001000..0x0801A16C`, `seg2` `0x08020000..0x08061284` |
-| **Package** | LQFP100 (or ≥64-pin w/ full GPIOE) | `GPIOE` (`0x40011800`) heavily referenced |
-| **Bootloader** | `0x08000000..0x08000FFF` (4 KB) | Must remain untouched during flashing |
+| **SRAM** | `224 KiB` expanded mode (`EOPB0` = `128 KiB` ZW / `224 KiB` SRAM) | Initial `MSP = 0x2002E9F0` (`v1`: `0x2002ECB8`) |
+| **Flash** | **`1,024 KiB`** (`0x08000000..0x080FFFFF`, `2 KiB` sectors; `128 KiB` ZW / `896 KiB` NZW) | `v2_seg1:0x08006B6A` (`cmp r2, #0x80000`), `0x08002B3A` (`sector 501`) |
+| **USB-C Input** | Strictly **`5 V ⎓ 2 A`** nominal (`4.75–5.25 V`), NO USB-PD negotiation | *EL15 User Manual V1.3* Table 1.0 (PDF p. 4); exact brownout/abs-max **unverified** |
+| **Package** | LQFP100 (`GPIOA..GPIOE`) | Full `GPIOD`/`GPIOE` XMC + `SPI4` pins (`PE2..PE10`) |
+| **Protected Regions** | `0x08000000..0x08000FFF` (`4 KiB` bootloader) and `0x080FA000..0x080FFFFF` (`24 KiB` OEM NV/cal) | Must remain untouched during flashing |
 
 ## 2. Active On-Chip Peripherals (`v2_seg1.bin` & `v2_seg2.bin`)
 
@@ -32,12 +33,12 @@ Extracted from official `atk_el15_v1.8.atk` (pair 2, `v2_seg1.bin` linked at `0x
 | `TMR1` | `0x40012C00` | Verified (`v2_seg1` @ `0x080016A4`, `IRQ 27/28`): Timer 1 (exact role unverified) |
 | `TMR3` | `0x40000400` | **Verified by disassembly** (`v2_seg1` @ `0x080093D4`..`0x08009404`): LCD backlight PWM (`level 1..10`, `duty = level*9 + 10`) |
 | `TMR5` / `TMR7` / `TMR13` / `TMR14` | `0x40000C00` / `0x40001400` / `0x40001C00` / `0x40002000` | Verified (`v2_seg1` literal pools & IRQs `44/45/50`): Hardware timers (exact roles unverified) |
-| `USART1` | `0x40013800` | Verified (`v2_seg1` @ `0x080017AC`, `0x08008B54`, `IRQ 37`): External BT module AT-command UART |
-| `UART5` | `0x40005000` | Verified (`v2_seg1` @ `0x08019144`): UART5 (exact role unverified) |
-| `USBD` | `0x40005C00` | Verified (`v2_seg1` literal pool + `IRQ 20` + live DFU HID `2E3C:5745`): USB-C Full-Speed Device |
-| `WDT` | `0x40003000` | Verified (`v2_seg1` @ `0x0801922C`..`0x08019270`): Independent hardware watchdog |
+| `SPI4` | `0x40004000` | **Verified by disassembly** (`v2_seg1:0x080015F0`, `0x08009DC8..0x08009EC0`): `PE2` `SCK`, `PE4` `CS`, `PE5` `MISO`, `PE6` `MOSI`, `PE3` `DRDY` (`EXINT3`), Mode 3, `<= 10 MHz`. HW 1.x = `SC1641` (AD7793-compat); HW 2.x = `LTD2220` (ADS1220-compat). |
+| `USART1` | `0x40013800` | **Verified by disassembly** (`v2_seg1:0x080194F4..0x080195B8`): Remapped to `PB6` (`TX`) / `PB7` (`RX`) (`USART1_GMUX`), **`115200` bps 8N1**, `IRQ 37` prio `(2,1)` — internal dual-mode BT module. |
+| `USBD` | `0x40005C00` | Verified (`v2_seg2:0x080391A4` `IRQ 20` + live DFU HID `2E3C:5745`): USB-C Full-Speed Device (not clocked in stock run mode; available for SCPI/USB-CDC). |
+| `WDT` | `0x40003000` | Verified (`v2_seg1:0x08019220..0x08019270`): Independent hardware watchdog (`0xCCCC` / `0x5555` / `0xAAAA`). |
 
-> **Bus Note (Verified):** Zero literal-pool references to `SPI1..4` (`0x40013000`, `0x40003800`, `0x40003C00`, `0x40013C00`) or `I2C1..2` (`0x40005400`, `0x40005800`) exist in `v2_seg1.bin` or `v2_seg2.bin` (bit-banged GPIO SPI/I2C for external ICs like `LTD2220`/`SC1641` remains **unverified** until GPIO pin disassembly).
+> **Bus Note (Verified):** Full disassembly confirmed `SPI4` (`0x40004000`) is loaded via Thumb-2 inline `mov.w` (missed by earlier literal-pool-only scan). `SPI1/2/3`, `I2C1/2/3`, and `UART5` are **NOT** clocked in `v2_seg1` or `v2_seg2` (see [DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md) §4).
 
 ## 3. Implemented IRQs (`v2_seg1.bin`)
 

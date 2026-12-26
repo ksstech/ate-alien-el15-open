@@ -221,23 +221,28 @@ def screen_menu_grid() -> str:
 
 def screen_mode_select() -> str:
     b = top_bar("MODE", GREEN, load_on=False, temp="29.5°C")
+    # Last-used / default persisted NVS profile banner
+    b += f'<rect x="6" y="23" width="308" height="20" rx="3" fill="{BLUE_BG}" stroke="{CYAN}" stroke-width="1"/>'
+    b += pill(10, 26, 46, 13, CYAN, "#071018", "PROFILE", 7)
+    b += f'<text x="62" y="36" fill="{TEXT}" font-size="8.5" font-weight="700">LI-ION 1S 1A (Last Used)</text>'
+    b += f'<text x="308" y="36" fill="{AMBER}" font-size="7.5" text-anchor="end">P1 · 3.0V cut</text>'
     modes = [
-        ("CC",   "Constant Current",  "0 – 12.000 A",  GREEN,   True),
-        ("CV",   "Constant Voltage",  "0.1 – 60.000 V", YELLOW, False),
-        ("CR",   "Constant Resist.",  "0.1 – 7500 Ω",  CYAN,    False),
-        ("CP",   "Constant Power",    "0 – 150.00 W",  MAGENTA, False),
-        ("BATT", "Battery Capacity",  "Ah / Wh / CutV", AMBER,  False),
-        ("DCR",  "Internal Resist.",  "2-Step Pulse",  "#7dd3fc", False),
+        ("CC",   "Constant Current",  "0 – 12.000 A",   GREEN,   True),
+        ("CV",   "Constant Voltage",  "0.1 – 60.000 V", YELLOW,  False),
+        ("CR",   "Constant Resist.",  "0.1 – 7500 Ω",   CYAN,    False),
+        ("CP",   "Constant Power",    "0 – 150.00 W",   MAGENTA, False),
+        ("BATT", "Battery Capacity",  "Ah / Wh / CutV", AMBER,   False),
+        ("DCR",  "Internal Resist.",  "2-Step Pulse",   "#7dd3fc", False),
     ]
     for i, (code, name, rng, col, act) in enumerate(modes):
-        y = 24 + i * 21
+        y = 46 + i * 18
         bg = CARD_HI if act else CARD
         st = SEL if act else BORDER
-        b += f'<rect x="6" y="{y}" width="308" height="19" rx="3" fill="{bg}" stroke="{st}"/>'
-        b += pill(10, y+3, 32, 13, col, "#071018", code, 7.5)
-        b += f'<text x="48" y="{y+12.5}" fill="{TEXT}" font-size="9" font-weight="600">{name}</text>'
-        b += f'<text x="306" y="{y+12.5}" fill="{MUTED}" font-size="8" text-anchor="end">{rng}</text>'
-    b += footer("▲▼ Select   OK Activate Mode   ↩ Back   ⌂ Home")
+        b += f'<rect x="6" y="{y}" width="308" height="16" rx="3" fill="{bg}" stroke="{st}"/>'
+        b += pill(10, y+2, 30, 12, col, "#071018", code, 7)
+        b += f'<text x="46" y="{y+11}" fill="{TEXT}" font-size="8.5" font-weight="600">{name}</text>'
+        b += f'<text x="306" y="{y+11}" fill="{MUTED}" font-size="7.5" text-anchor="end">{rng}</text>'
+    b += footer("▲▼ Mode   ◀▶ Switch NVS Profile   OK Activate   ↩ Back")
     return svg_wrap(b, "EL15 Mode Select")
 
 

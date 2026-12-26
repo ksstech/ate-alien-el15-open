@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **AGPLv3 License & Public-Repo Privacy Hygiene (`LICENSE`, `.gitignore`, `core/credentials.h.example`, `README.md`):**
+  - Attached `AGPL-3.0-or-later` `LICENSE`, updated project SPDX headers, verified zero private paths/IPs/credentials in tracked files, added `credentials.h` / `**/credentials.h` / `.env` / `*.key` / `*.pem` to `.gitignore`, and added sanitized `core/credentials.h.example` template.
+- **Persistent Predefined Test Profiles & Display Dim/Wake State Machine (`core/el15_profile.{h,c}`, `core/el15_disp_pwr.{h,c}`, `tests/host/test_el15.c`, `tools/gen_ui_mockups.py`, `docs/ui/mode_select.svg`, `docs/GUI_MENU.md`):**
+  - Implemented `el15_profile.{h,c}` (10 CRC32-verified NVS profiles with `u8LastUsedIdx` / `u8DefaultIdx` banner for the `MODE` screen, safe load-OFF before profile switch, built-in `DEFAULT CC` and `LI-ION 1S 1A` presets) using Option 2 Hungarian + Option 3 physical unit suffixes (`_mV`, `_mA`, `_mW`, `_mOhm`, `_degC`, `_s`).
+  - Implemented `el15_disp_pwr.{h,c}` (active level `1..10`, verified `TMR3_CH4` PWM formula `lvl*9 + 10`, configurable dim level and screen saver delay, auto-wakeup on `KEY`, `ALARM`, `ERROR`, and `CYCLE_END`, absorbing the wake key press for P1 safety).
+  - Updated `mode_select.svg` mockup and `docs/GUI_MENU.md` with the persisted NVS profile banner and display dim/wake rules; synced `docs/RESEARCH.md` and `docs/HARDWARE_MAP.md` to `docs/DECOMPILED_FIRMWARE.md` (including verified USB-C `5 V ⎓ 2 A` input range and `1,024 KiB` Flash map).
 - **Full Disassembly Reference of Official `atk_el15_v1.8.atk` (`docs/DECOMPILED_FIRMWARE.md`):**
   - Disassembled `v1_seg1.bin` (`41,774` lines), `v2_seg1.bin` (`40,958` lines), and `v2_seg2.bin` (`85,606` lines) using `arm-none-eabi-objdump` (binutils `2.47`).
   - Proved `AT32F403AVGT7` (`1,024 KiB` Flash, `224 KiB` expanded SRAM via `EOPB0`, `128 KiB` ZW / `896 KiB` NZW split, `8 MHz` `HEXT`, `PLL ×30 = 240 MHz`, `HCLK = 240 MHz`, `PCLK2 = 120 MHz`, `PCLK1 = 30 MHz`).

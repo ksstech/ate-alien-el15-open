@@ -23,6 +23,15 @@ make sim         # Start SCPI-RAW simulator on 127.0.0.1:5025
 - [tools/el15_backup.py](tools/el15_backup.py) — Stage 0 CRC32 + SHA-256 verified `1,024 KiB` Flash backup client.
 - [tools/gen_ui_mockups.py](tools/gen_ui_mockups.py) — Regenerate all 10 full-color `320×170` SVG mockups + [docs/ui/index.html](docs/ui/index.html).
 
+## Privacy & Local Credentials
+- Never commit personal details, MAC allowlists, or site-specific secrets.
+- Copy [core/credentials.h.example](core/credentials.h.example) to `core/credentials.h` (strictly gitignored in [.gitignore](.gitignore)) for private build overrides.
+
+## License
+Copyright (c) 2026 - André M Maree / KSS Technologies (Pty) Ltd.  
+Licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [LICENSE](LICENSE).  
+Vendored `third_party/scpi/` retains its original `MIT` license.
+
 ## Documentation
 - [CHANGELOG.md](CHANGELOG.md) — Detailed change history
 - [docs/TODO.md](docs/TODO.md) — Living backlog and open hardware checks

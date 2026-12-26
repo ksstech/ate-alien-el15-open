@@ -71,7 +71,8 @@ HOME (Live Instrument)
 - **Right column:** Active setpoint, active protection summary, elapsed time, `Ah`/`Wh`.
 - **Bottom hint bar (16 px):** Context-sensitive soft-key hints.
 
-### B. `MODE` Submenu
+### B. `MODE` Submenu (With Persisted NVS Profile Banner)
+- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` cycles saved NVS profiles `0..9`; `OK` activates with Load forced OFF first for P1 safety).
 - `CC (Constant Current)` — `0.000 – 12.000 A`
 - `CV (Constant Voltage)` — `0.100 – 60.000 V`
 - `CR (Constant Resistance)` — `0.1 – 7500.0 Ω`
@@ -98,10 +99,13 @@ HOME (Live Instrument)
 - `Remote Lock`: `UNLOCK` (or long-press encoder)
 
 ### E. `SYSTEM` Submenu
-- `Brightness`: `10% – 100%`
-- `Buzzer`: `ON` / `OFF`
-- `Screen Sleep`: `Never / 1 / 5 / 15 min`
-- `State Slots`: `Save (*SAV 0..9)` / `Recall (*RCL 0..9)` (CRC32 verified)
+- `Brightness (Active)`: `1 – 10` (`TMR3_CH4` `PC9` PWM: `19% – 100%`, default `7` = `73%`)
+- `Dim Level`: `0 – 10` (default `1` = `19%`; `0` = backlight OFF)
+- `Dim / Screen Saver Period`: Configurable (`Never / 1 / 5 / 10 / 30 min`)
+- `Auto-Wakeup Triggers`: Immediate full-brightness wake on **alarm/trip**, **system error**, **end of timed test cycle** (timer / battery cutoff / LIST), or **any key press** (first key press wakes only and does not toggle Load ON)
+- `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR`
+- `Buzzer`: `0 – 4` (OFF to loud)
+- `Test Profiles / State Slots`: Save/Recall predefined NVS profiles (`0..9`, CRC32 verified)
 - `Factory Reset (*RST)`: Confirmation dialog
 
 ### F. `DIAG / INFO` Submenu

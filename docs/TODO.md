@@ -51,6 +51,8 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
   - [ ] Tier 1: `200 Hz × 15 s` (`3,000 × 8 B = 24,000 B`) fixed-point `0.1 mV` / `0.1 mA` raw transient ring.
   - [ ] Tier 2: `10 Hz × 300 s` (`3,000 × 12 B = 36,000 B`) `min`/`max`/`avg` envelope ring.
   - [ ] Switching intervals updates read cursor only — **never clears buffer**; min/max bars preserve 5 ms spikes on `300 s` view.
+- [x] **Persistent predefined test profiles (`core/el15_profile.{h,c}`):** Implemented 10 CRC32-verified NVS profiles with `psEl15ProfModeBanner()` returning last-used or default profile for the `MODE` screen (host ASan/UBSan tested; NVS LittleFS persistence wiring pending).
+- [x] **Display dimming, screen saver & auto-wakeup FSM (`core/el15_disp_pwr.{h,c}`):** Implemented verified `TMR3_CH4` PWM duty curve (`lvl*9 + 10`), configurable dim/sleep delays, and wakeup on `KEY` (absorbed), `ALARM`, `ERROR`, and `CYCLE_END` (host ASan/UBSan tested; wire to `TMR3_CH4` + `el15_scpi` `DISP:*` commands).
 - [ ] **Boot-standby `MAIN` screen (`Log on` setting):** Add passive DUT voltage banner on `MENU`/standby screen (`LOAD: OFF`, `NONE` mode) and `SYSTem:BOOT:MODE MAIN|CC|CV|CR|CP|BATT|DCR`.
 - [ ] **Idle power optimization (`SYST:POW:ECO`):** Auto screen dim/sleep, `WFI` idle, progressive soft-start fan ramp to reduce USB-C inrush.
 
