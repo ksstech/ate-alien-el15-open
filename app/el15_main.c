@@ -43,7 +43,8 @@ static el15_cal_t        g_sCal;
 static el15_storage_t    g_sStorage;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
-static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U };
+static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, NULL };
+static uint32_t          g_u32ToastUntil_ms = 0U;
 static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
@@ -152,6 +153,81 @@ static double dNtcTempFromAdc2(uint16_t u16AvgRaw)
     return (double)(3950.0f / (fFastLn(fRatio) + 13.2484f) - 273.15f);
 }
 
+enum {
+    EDIT_OVP = 0, EDIT_OCP, EDIT_OPP, EDIT_OTP, EDIT_UVP,
+    EDIT_SET_CC, EDIT_SET_CV, EDIT_SET_CR, EDIT_SET_CP,
+    EDIT_BATT_I, EDIT_BATT_CUT
+};
+
+static void vShowToast(const char *pcMsg, uint32_t u32Now_ms)
+{
+    g_sUi.pcToast      = pcMsg;
+    g_u32ToastUntil_ms = u32Now_ms + 2000U;
+}
+
+static void vOpenNumEdit(uint8_t u8Target, const char *pcTitle, const char *pcUnit,
+                         double dCur, double dMin, double dMax, uint8_t u8Total, uint8_t u8Frac)
+{
+    double dScale = 1.0;
+    for (uint8_t i = 0U; i < u8Frac; i++) dScale *= 10.0;
+    el15_num_edit_t *e = &g_sUi.sEdit;
+    e->bActive     = true;
+    e->pcTitle     = pcTitle;
+    e->pcUnit      = pcUnit;
+    e->i32Val      = (int32_t)(dCur * dScale + 0.5);
+    e->i32Min      = (int32_t)(dMin * dScale + 0.5);
+    e->i32Max      = (int32_t)(dMax * dScale + 0.5);
+    e->u8TotalDigs = u8Total;
+    e->u8FracDigs  = u8Frac;
+    e->u8CursorPos = (u8Frac > 0U) ? u8Frac : 0U; // Start cursor on ones digit
+    e->u8TargetId  = u8Target;
+}
+
+static void vCommitNumEdit(uint32_t u32Now_ms)
+{
+    el15_num_edit_t *e = &g_sUi.sEdit;
+    double dScale = 1.0;
+    for (uint8_t i = 0U; i < e->u8FracDigs; i++) dScale *= 10.0;
+    double dVal = (double)e->i32Val / dScale;
+    switch (e->u8TargetId) {
+    case EDIT_OVP:      g_sCtrl.safety.cfg.ovp_v = dVal; break;
+    case EDIT_OCP:      g_sCtrl.safety.cfg.ocp_a = dVal; break;
+    case EDIT_OPP:      g_sCtrl.safety.cfg.opp_w = dVal; break;
+    case EDIT_OTP:      g_sCtrl.safety.cfg.otp_c = dVal; break;
+    case EDIT_UVP:      g_sCtrl.safety.cfg.uvp_v = dVal; g_sCtrl.safety.cfg.uvp_enabled = (dVal > 0.0); break;
+    case EDIT_SET_CC:   g_sCtrl.curr_a = dVal; break;
+    case EDIT_SET_CV:   g_sCtrl.volt_v = dVal; break;
+    case EDIT_SET_CR:   g_sCtrl.res_ohm = dVal; break;
+    case EDIT_SET_CP:   g_sCtrl.pow_w = dVal; break;
+    case EDIT_BATT_I:   g_sCtrl.batt_a = dVal; break;
+    case EDIT_BATT_CUT: g_sCtrl.batt_cutoff_v = dVal; break;
+    }
+    e->bActive = false;
+    vShowToast("Value saved", u32Now_ms);
+}
+
+static void vHandleNumEditKey(uint8_t u8Key, uint32_t u32Now_ms)
+{
+    el15_num_edit_t *e = &g_sUi.sEdit;
+    if (u8Key == (uint8_t)el15KEY_LEFT) {
+        if (e->u8CursorPos + 1U < e->u8TotalDigs) e->u8CursorPos++;
+    } else if (u8Key == (uint8_t)el15KEY_RIGHT) {
+        if (e->u8CursorPos > 0U) e->u8CursorPos--;
+    } else if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
+        int32_t i32Step = 1;
+        for (uint8_t i = 0U; i < e->u8CursorPos; i++) i32Step *= 10;
+        int32_t i32Next = (u8Key == (uint8_t)el15KEY_UP) ? (e->i32Val + i32Step) : (e->i32Val - i32Step);
+        if (i32Next > e->i32Max) i32Next = e->i32Max;
+        if (i32Next < e->i32Min) i32Next = e->i32Min;
+        e->i32Val = i32Next;
+    } else if (u8Key == (uint8_t)el15KEY_OK) {
+        vCommitNumEdit(u32Now_ms);
+    } else if (u8Key == (uint8_t)el15KEY_BACK || u8Key == (uint8_t)el15KEY_HOME) {
+        e->bActive = false;
+        vShowToast("Edit cancelled", u32Now_ms);
+    }
+}
+
 static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
 {
     g_sHwDiag.i8LastKey   = (int8_t)u8Key;
@@ -165,19 +241,27 @@ static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
         return;
     }
 
+    if (u8Key == (uint8_t)el15KEY_POWER) {
+        // P1 safety: gate stays forced OFF until active DAC control & protection trips are verified
+        vHwGateOff();
+        vShowToast("LOAD LOCKED (DAC CAL PENDING)", u32Now_ms);
+        return;
+    }
+
+    if (g_sUi.sEdit.bActive) {
+        vHandleNumEditKey(u8Key, u32Now_ms);
+        return;
+    }
+
     // Verified 9-key map: K0=GEAR, K1=UP, K2=HOME, K3=LEFT, K4=OK, K5=RIGHT, K6=BACK, K7=DOWN, K8=POWER
     if (u8Key == (uint8_t)el15KEY_GEAR) {
-        g_sCtrl.bt_enabled = !g_sCtrl.bt_enabled;
+        g_sUi.eScreen      = (g_sUi.eScreen == el15SCR_MENU) ? el15SCR_MAIN : el15SCR_MENU;
+        g_sUi.u8ModeCursor = 0U;
         return;
     }
     if (u8Key == (uint8_t)el15KEY_HOME) {
         g_sUi.eScreen      = (g_sUi.eScreen == el15SCR_MAIN) ? el15SCR_MENU : el15SCR_MAIN;
         g_sUi.u8ModeCursor = 0U;
-        return;
-    }
-    if (u8Key == (uint8_t)el15KEY_POWER) {
-        // P1 safety: gate stays forced OFF until active DAC control & protection trips are verified
-        vHwGateOff();
         return;
     }
 
@@ -233,29 +317,16 @@ static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
         uint8_t u8C = g_sUi.u8ModeCursor % 6U;
         if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8ModeCursor = (uint8_t)((u8C + 5U) % 6U);
         else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8ModeCursor = (uint8_t)((u8C + 1U) % 6U);
-        else if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
-            double dSign = (u8Key == (uint8_t)el15KEY_RIGHT) ? 1.0 : -1.0;
-            if (u8C == 0U) {
-                double v = g_sCtrl.safety.cfg.ovp_v + dSign * 1.0;
-                if (v >= 1.0 && v <= 62.0) g_sCtrl.safety.cfg.ovp_v = v;
-            } else if (u8C == 1U) {
-                double v = g_sCtrl.safety.cfg.ocp_a + dSign * 0.5;
-                if (v >= 0.5 && v <= 12.5) g_sCtrl.safety.cfg.ocp_a = v;
-            } else if (u8C == 2U) {
-                double v = g_sCtrl.safety.cfg.opp_w + dSign * 5.0;
-                if (v >= 5.0 && v <= 153.0) g_sCtrl.safety.cfg.opp_w = v;
-            } else if (u8C == 3U) {
-                double v = g_sCtrl.safety.cfg.otp_c + dSign * 5.0;
-                if (v >= 50.0 && v <= 90.0) g_sCtrl.safety.cfg.otp_c = v;
-            } else if (u8C == 4U) {
-                double v = g_sCtrl.safety.cfg.uvp_v + dSign * 0.5;
-                if (v < 0.0) v = 0.0;
-                if (v > 60.0) v = 60.0;
-                g_sCtrl.safety.cfg.uvp_v = v;
-                g_sCtrl.safety.cfg.uvp_enabled = (v > 0.0);
+        else if (u8Key == (uint8_t)el15KEY_OK) {
+            if (u8C == 0U)      vOpenNumEdit(EDIT_OVP, "Edit OVP", "V",  g_sCtrl.safety.cfg.ovp_v, 0.5, 62.0,  4U, 2U);
+            else if (u8C == 1U) vOpenNumEdit(EDIT_OCP, "Edit OCP", "A",  g_sCtrl.safety.cfg.ocp_a, 0.1, 12.5,  4U, 2U);
+            else if (u8C == 2U) vOpenNumEdit(EDIT_OPP, "Edit OPP", "W",  g_sCtrl.safety.cfg.opp_w, 0.5, 153.0, 4U, 1U);
+            else if (u8C == 3U) vOpenNumEdit(EDIT_OTP, "Edit OTP", "°C", g_sCtrl.safety.cfg.otp_c, 50.0, 90.0, 2U, 0U);
+            else if (u8C == 4U) vOpenNumEdit(EDIT_UVP, "Edit UVP", "V",  g_sCtrl.safety.cfg.uvp_v, 0.0, 60.0,  4U, 2U);
+            else {
+                el15_safety_clear(&g_sCtrl.safety);
+                vShowToast("Faults cleared", u32Now_ms);
             }
-        } else if (u8Key == (uint8_t)el15KEY_OK && u8C == 5U) {
-            el15_safety_clear(&g_sCtrl.safety);
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             g_sUi.eScreen = el15SCR_MENU;
             g_sUi.u8ModeCursor = 1U;
@@ -313,25 +384,24 @@ static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
 
     // LOAD / BATT / DCR screens
     if (u8Key == (uint8_t)el15KEY_OK) {
-        g_sUi.eScreen = el15SCR_MENU;
-        g_sUi.u8ModeCursor = 0U;
+        if (g_sUi.eScreen == el15SCR_LOAD) {
+            if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, "Edit CC Set", "A", g_sCtrl.curr_a,  0.0, EL15_CURR_MAX, 5U, 3U);
+            else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, "Edit CV Set", "V", g_sCtrl.volt_v,  EL15_VOLT_MIN, EL15_VOLT_MAX, 4U, 2U);
+            else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, "Edit CR Set", "Ω", g_sCtrl.res_ohm, EL15_RES_MIN, EL15_RES_MAX, 5U, 1U);
+            else                                     vOpenNumEdit(EDIT_SET_CP, "Edit CP Set", "W", g_sCtrl.pow_w,   0.0, EL15_POW_MAX, 5U, 2U);
+        } else if (g_sUi.eScreen == el15SCR_BATT) {
+            vOpenNumEdit(EDIT_BATT_I, "Edit Disch I", "A", g_sCtrl.batt_a, 0.05, EL15_CURR_MAX, 4U, 2U);
+        } else {
+            g_sUi.eScreen = el15SCR_MENU;
+            g_sUi.u8ModeCursor = 0U;
+        }
+    } else if (g_sUi.eScreen == el15SCR_BATT && u8Key == (uint8_t)el15KEY_RIGHT) {
+        vOpenNumEdit(EDIT_BATT_CUT, "Edit Cutoff V", "V", g_sCtrl.batt_cutoff_v, 0.1, 60.0, 4U, 2U);
     } else if (u8Key == (uint8_t)el15KEY_BACK) {
         g_sUi.eScreen = el15SCR_MODE;
         g_sUi.u8ModeCursor = 0U;
     } else if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
         g_sUi.eScreen = el15SCR_PLOT;
-    } else if (g_sUi.eScreen == el15SCR_LOAD && (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN)) {
-        double dSign = (u8Key == (uint8_t)el15KEY_UP) ? 1.0 : -1.0;
-        if (g_sCtrl.func == EL15_FUNC_CURR) {
-            double v = g_sCtrl.curr_a + dSign * 0.1;
-            if (v >= 0.0 && v <= EL15_CURR_MAX) g_sCtrl.curr_a = v;
-        } else if (g_sCtrl.func == EL15_FUNC_VOLT) {
-            double v = g_sCtrl.volt_v + dSign * 0.5;
-            if (v >= EL15_VOLT_MIN && v <= EL15_VOLT_MAX) g_sCtrl.volt_v = v;
-        } else if (g_sCtrl.func == EL15_FUNC_POW) {
-            double v = g_sCtrl.pow_w + dSign * 1.0;
-            if (v >= 0.0 && v <= EL15_POW_MAX) g_sCtrl.pow_w = v;
-        }
     }
 }
 
@@ -366,7 +436,7 @@ int main(void)
     vEl15HistInit(&g_sHist);
     vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
     vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, (g_sAdc.eType == el15ADC_SC1641) ? 10U : 20U);
-    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.2");
+    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001," EL15_FW_VERSION);
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
     vEl15ScpiBindDiag(&g_sHwDiag);
@@ -500,6 +570,9 @@ int main(void)
 
         if ((u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake
             u32LastUi_ms = u32Now_ms;
+            if (g_sUi.pcToast && (int32_t)(u32Now_ms - g_u32ToastUntil_ms) >= 0) {
+                g_sUi.pcToast = NULL;
+            }
             if (g_sDisp.eState != el15DISP_SLEEP) {
                 vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp,
                                    g_au16Strip, vFlushLcdStrip, NULL);

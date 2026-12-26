@@ -2,6 +2,7 @@
 // el15_ui.c — Option A zero-heap 11-screen strip UI renderer (320x170 RGB565)
 // Faithfully implements docs/ui/*.svg mockups with 2-bit AA Menlo-Bold fonts.
 #include "el15_ui.h"
+#include "el15_config.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -131,7 +132,7 @@ static void vRenderMain(el15_strip_t *psSt, const el15_ctrl_t *psCtrl, const el1
     snprintf(acBuf, sizeof(acBuf), "%.0f°C", psCtrl->safety.cfg.otp_c);
     vEl15StripTextAa(psSt, 224, 126, acBuf, COL_AMBER, el15FONT_MD);
 
-    vDrawFooter(psSt, "OK:Mode  Home:Menu  Left:Plot  Gear:BT");
+    vDrawFooter(psSt, "OK:Mode  Gear/Home:Menu  Left:Plot");
 }
 
 // ###################################### 2. HOME CC/CV/CR/CP (home_cc.svg) ######################
@@ -198,7 +199,7 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
     snprintf(acBuf, sizeof(acBuf), "T:%.0f°C", psCtrl->safety.cfg.otp_c);
     vEl15StripTextRightAa(psSt, 312, 132, acBuf, COL_AMBER, el15FONT_SM);
 
-    vDrawFooter(psSt, "U/D:Val  L/R:Plot  OK:Menu  Back:Mode");
+    vDrawFooter(psSt, "OK:Edit Set  L/R:Plot  Gear:Menu  Back");
 }
 
 // ###################################### 3. HOME BATT (home_batt.svg) ###########################
@@ -238,7 +239,7 @@ static void vRenderBatt(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
              (unsigned)(u32Sec / 3600U), (unsigned)((u32Sec / 60U) % 60U), (unsigned)(u32Sec % 60U));
     vEl15StripTextRightAa(psSt, 310, 137, acBuf, COL_TEXT, el15FONT_SM);
 
-    vDrawFooter(psSt, "U/D:Disch I  L/R:Plot  Back:Mode  Home");
+    vDrawFooter(psSt, "OK:Disch I  R:Cutoff  Gear:Menu  Back");
 }
 
 // ###################################### 4. HOME DCR (home_dcr.svg) #############################
@@ -464,7 +465,7 @@ static void vRenderProtect(el15_strip_t *psSt, const el15_ui_state_t *psUi, cons
         }
         vEl15StripTextRightAa(psSt, 306, (int16_t)(y + 4), acVal, u16Vc, el15FONT_SM);
     }
-    vDrawFooter(psSt, "U/D:Select  L/R:Adjust  OK:Clear  Back");
+    vDrawFooter(psSt, "U/D:Select  OK:Edit/Clear  Back:Menu");
 }
 
 // ###################################### 9. COMM CONFIG (comm_cfg.svg) ##########################
@@ -499,7 +500,7 @@ static void vRenderComm(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
 static void vRenderDiag(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
 {
     vEl15StripRoundCard(psSt, 6, 24, 308, 58, COL_CARD, COL_BORDER);
-    vEl15StripTextAa(psSt, 14, 28, "ALIENTEK,EL15-OPEN,HW0001,v0.1.2", COL_TEXT, el15FONT_SM);
+    vEl15StripTextAa(psSt, 14, 28, "ALIENTEK,EL15-OPEN,HW0001,v" EL15_FW_VERSION, COL_TEXT, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 41, "MCU: AT32F403A @ 240MHz  RAM: 224KB", COL_MUTED, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 54, "FLASH: 1024KB  LFS: 304KB  BL: SAFE", COL_MUTED, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 67, "SELF-TEST: PASS  SCPI: USB + BLE/ATK", COL_GREEN, el15FONT_SM);
@@ -541,6 +542,70 @@ static void vRenderFault(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
     vEl15StripTextCenterAa(psSt, 160, 118, "Press OK to Clear (once safe)", COL_TEXT, el15FONT_SM);
 
     vDrawFooter(psSt, "OK / INP:PROT:CLE Clear  Load Blocked");
+}
+
+static void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE)
+{
+    if (!psE || !psE->bActive || psE->u8TotalDigs == 0U || psE->u8TotalDigs > 7U) return;
+
+    const int16_t px = 20, py = 32, pw = 280, ph = 108;
+    vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
+    vEl15StripRoundRect(psSt, (int16_t)(px + 1), (int16_t)(py + 1), (int16_t)(pw - 2), 20, COL_BLUE_BG);
+    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 5), psE->pcTitle ? psE->pcTitle : "Edit Value", COL_TEXT, el15FONT_SM);
+
+    // Format min..max hint on right side of title bar
+    int32_t i32Scale = 1;
+    for (uint8_t i = 0U; i < psE->u8FracDigs; i++) i32Scale *= 10;
+    char acRng[32];
+    if (psE->u8FracDigs > 0U) {
+        snprintf(acRng, sizeof(acRng), "%.1f-%.1f%s",
+                 (double)psE->i32Min / (double)i32Scale,
+                 (double)psE->i32Max / (double)i32Scale,
+                 psE->pcUnit ? psE->pcUnit : "");
+    } else {
+        snprintf(acRng, sizeof(acRng), "%ld-%ld%s",
+                 (long)psE->i32Min, (long)psE->i32Max, psE->pcUnit ? psE->pcUnit : "");
+    }
+    vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 5), acRng, COL_MUTED, el15FONT_SM);
+
+    // Extract digits right-to-left (0 = LSB .. u8TotalDigs-1 = MSB)
+    uint8_t au8Dig[8];
+    int32_t i32V = (psE->i32Val < 0) ? 0 : psE->i32Val;
+    for (uint8_t i = 0U; i < psE->u8TotalDigs; i++) {
+        au8Dig[i] = (uint8_t)(i32V % 10);
+        i32V /= 10;
+    }
+
+    // Compute centered start X for digits + decimal point + unit
+    int16_t i16UnitW = psE->pcUnit ? i16El15StripMeasureAa(psE->pcUnit, el15FONT_MD) : 0;
+    int16_t i16TotalW = (int16_t)(psE->u8TotalDigs * 18 + (psE->u8FracDigs > 0U ? 10 : 0) + 6 + i16UnitW);
+    int16_t cx = (int16_t)(px + (pw - i16TotalW) / 2);
+    int16_t cy = (int16_t)(py + 44);
+
+    for (int i = (int)psE->u8TotalDigs - 1; i >= 0; i--) {
+        if (psE->u8FracDigs > 0U && i == (int)psE->u8FracDigs - 1) {
+            vEl15StripTextAa(psSt, (int16_t)(cx - 2), cy, ".", COL_TEXT, el15FONT_LG);
+            cx = (int16_t)(cx + 10);
+        }
+        bool bSel = ((uint8_t)i == psE->u8CursorPos);
+        if (bSel) {
+            vEl15StripRoundCard(psSt, (int16_t)(cx - 2), (int16_t)(cy - 4), 18, 32, COL_CARD_HI, COL_SEL);
+            // Small up/down indicator bars above & below active digit
+            vEl15StripRect(psSt, (int16_t)(cx + 4), (int16_t)(cy - 9), 6, 2, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 6), (int16_t)(cy - 11), 2, 2, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 4), (int16_t)(cy + 31), 6, 2, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 6), (int16_t)(cy + 33), 2, 2, COL_SEL);
+        }
+        char acD[2] = { (char)('0' + au8Dig[i]), '\0' };
+        vEl15StripTextAa(psSt, cx, cy, acD, bSel ? COL_SEL : COL_TEXT, el15FONT_LG);
+        cx = (int16_t)(cx + 18);
+    }
+    if (psE->pcUnit) {
+        vEl15StripTextAa(psSt, (int16_t)(cx + 4), (int16_t)(cy + 6), psE->pcUnit, COL_AMBER, el15FONT_MD);
+    }
+
+    vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 16),
+                           "L/R:Digit  U/D:Val  OK:Save  Back:Esc", COL_MUTED, el15FONT_SM);
 }
 
 // ###################################### PUBLIC DISPATCH ########################################
@@ -597,6 +662,14 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
         case el15SCR_PROT:  vRenderProtect(&sSt, psUi, psCtrl); break;
         case el15SCR_COMM:  vRenderComm(&sSt, psUi, psCtrl); break;
         case el15SCR_DIAG:  vRenderDiag(&sSt, psCtrl); break;
+        }
+        if (eScr != el15SCR_FAULT && psUi->sEdit.bActive) {
+            vRenderNumEditPopover(&sSt, &psUi->sEdit);
+        }
+        if (psUi->pcToast) {
+            vEl15StripRect(&sSt, 0, 155, 320, 15, COL_AMBER_BG);
+            vEl15StripRect(&sSt, 0, 155, 320, 1, COL_AMBER);
+            vEl15StripTextCenterAa(&sSt, 160, 157, psUi->pcToast, COL_AMBER, el15FONT_SM);
         }
         pfFlush(y, sh, pu16StripBuf, pvUd);
     }

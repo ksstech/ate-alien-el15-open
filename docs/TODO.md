@@ -47,7 +47,7 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 ## 4. On-Device GUI (Option A Approved: Native Direct XMC + Strip Renderer)
 
 - [x] **Direct XMC LCD driver (`bsp/at32f403a/el15_lcd_xmc.{h,c}`):** Implemented 8-bit 8080 parallel (`CMD=0x60000000`, `DATA=0x60020000`, `ST7789` `170×320` +35 col offset, `PC8` RST, `PC9` `TMR3_CH4` BL).
-- [x] **Strip-clipped C rasterizer & multi-screen renderer (`ui/el15_gfx_strip.{h,c}`, `ui/el15_font5x7.h`, `ui/el15_ui.{h,c}`):** Implemented zero-heap `320×16` RGB565 (`10,240 B`) renderer covering `MAIN`, `MODE` (with NVS profile banner), `LOAD`, `PLOT` (`5/15/30/60/300 s`), `BATT`, and `FAULT` screens (ASan/UBSan frame tested).
+- [x] **Strip-clipped C rasterizer & 11-screen renderer (`ui/el15_gfx_strip.{h,c}`, `ui/el15_fonts.h`, `ui/el15_ui.{h,c}`):** Implemented zero-heap `320×16` RGB565 (`10,240 B`) renderer with 2-bit AA `Menlo-Bold` fonts (`Sm7x12`, `Md10x16`, `Lg14x24`), all 11 mockup-faithful screens (`MAIN`, `MODE`, `LOAD`, `PLOT`, `BATT`, `DCR`, `MENU`, `PROT`, `COMM`, `DIAG`, `FAULT`), reusable **Digit-Edit Popover** (`OK` open, `◀/▶` digit, `▲/▼` value), and amber footer toast feedback (ASan/UBSan verified).
 - [x] **Non-clearing `5 / 15 / 30 / 60 / 300 s` history ring buffer (`core/el15_hist.{h,c}`):**
   - [x] Tier 1: `200 Hz × 15 s` (`3,000 × 8 B = 24,000 B`) fixed-point `0.1 mV` / `0.1 mA` raw transient ring.
   - [x] Tier 2: `10 Hz × 300 s` (`3,000 × 12 B = 36,000 B`) `min`/`max`/`avg` envelope ring.

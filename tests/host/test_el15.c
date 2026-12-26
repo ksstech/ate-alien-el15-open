@@ -467,7 +467,7 @@ static void test_ui_all_screens_strip_render(void)
         el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
-        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U };
+        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, NULL };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
@@ -477,8 +477,22 @@ static void test_ui_all_screens_strip_render(void)
         assert(u32NonBg > 10000U); // Substantial UI pixels drawn on every screen
     }
 
+    // Verify active digit-edit popover + footer toast render cleanly under ASan/UBSan
+    el15_ui_state_t sPop = {
+        el15SCR_PROT, 0U, NULL, 0U,
+        { true, "Edit OVP", "V", 6200, 50, 6200, 4U, 2U, 2U, 0U },
+        "LOAD LOCKED (DAC CAL PENDING)"
+    };
+    memset(au16Fb, 0, sizeof(au16Fb));
+    vEl15UiRenderFrame(&sPop, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
+    uint32_t u32PopPx = 0U;
+    for (size_t px = 0; px < (size_t)el15LCD_W * el15LCD_H; px++) {
+        if (au16Fb[px] != 0x0862U) u32PopPx++;
+    }
+    assert(u32PopPx > 15000U);
+
     // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
-    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U };
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, NULL };
     vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     FILE *pf = fopen("build/ui_plot.ppm", "wb");
     if (pf) {
@@ -757,7 +771,7 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     assert(sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
 
     // 4. Render paused cursor + exact-value popup frame under ASan
-    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U };
+    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, NULL };
     vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sLive, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
     // 5. Scroll RIGHT all the way to 0.0 s -> hard clamp END, stays PAUSED

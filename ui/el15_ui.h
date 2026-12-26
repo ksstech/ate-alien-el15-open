@@ -34,10 +34,25 @@ typedef enum {
 typedef void (*el15_strip_flush_fn)(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd);
 
 typedef struct {
+    bool        bActive;
+    const char *pcTitle;
+    const char *pcUnit;
+    int32_t     i32Val;      // Scaled integer value (value * 10^u8FracDigs)
+    int32_t     i32Min;
+    int32_t     i32Max;
+    uint8_t     u8TotalDigs; // Total digits displayed (e.g. 4 for "62.00")
+    uint8_t     u8FracDigs;  // Digits right of decimal point (0..3)
+    uint8_t     u8CursorPos; // 0 = least-significant digit, u8TotalDigs-1 = most-significant
+    uint8_t     u8TargetId;  // Caller parameter identifier
+} el15_num_edit_t;
+
+typedef struct {
     el15_screen_e     eScreen;
     uint8_t           u8ModeCursor;   // Highlighted row/tile index on MODE/MENU/PROT/COMM/DIAG
     el15_plot_ctrl_t *psPlot;         // Optional GRAPHS pause/cursor/pan controller
     uint8_t           u8LastKeyPlus1; // 0=none, 1..9 => physical key index 0..8
+    el15_num_edit_t   sEdit;          // Optional active digit-by-digit numeric edit popover
+    const char       *pcToast;        // Optional short feedback toast in footer
 } el15_ui_state_t;
 
 // Renders one full 320x170 frame strip-by-strip into pu16StripBuf (320 * el15STRIP_H pixels).
