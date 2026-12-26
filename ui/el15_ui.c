@@ -3,6 +3,7 @@
 // Implements consistent 3-state visual model (Default / Focused / Editing) across all screens.
 #include "el15_ui.h"
 #include "el15_config.h"
+#include "el15_help.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -740,11 +741,11 @@ static void vRenderSystem(el15_strip_t *psSt, const el15_ui_state_t *psUi,
     vDrawFooter(psSt, "U/D:Select  OK:Edit/Cycle  Back:Return");
 }
 
-// ###################################### 12. DIAG INFO (2 Focusable Cards) ######################
+// ###################################### 12. DIAG INFO (3 Focusable Cards) ######################
 
 static void vRenderDiag(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
-    uint8_t u8F = psUi->u8Focus % 2U;
+    uint8_t u8F = psUi->u8Focus % 3U;
 
     vEl15StripRoundCard(psSt, 6, 24, 308, 58, COL_CARD, COL_BORDER);
     vEl15StripTextAa(psSt, 14, 28, "ALIENTEK,EL15-OPEN,HW0001,v" EL15_FW_VERSION, COL_TEXT, el15FONT_SM);
@@ -752,19 +753,94 @@ static void vRenderDiag(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
     vEl15StripTextAa(psSt, 14, 54, "FLASH: 1024KB  LFS: 304KB  BL: SAFE", COL_MUTED, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 67, "SELF-TEST: PASS  SCPI: USB + BLE/ATK", COL_GREEN, el15FONT_SM);
 
-    vDrawFocusCard(psSt, 6, 88, 150, 60, (u8F == 0U));
-    vEl15StripTextCenterAa(psSt, 81, 95, "SYST:DIAG", COL_AMBER, el15FONT_SM);
-    vEl15StripTextCenterAa(psSt, 81, 111, psCtrl->diag_unlocked ? "UNLOCKED" : "LOCKED",
+    vDrawFocusCard(psSt, 6, 88, 100, 60, (u8F == 0U));
+    vEl15StripTextCenterAa(psSt, 56, 95, "SYST:DIAG", COL_AMBER, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 56, 111, psCtrl->diag_unlocked ? "OPEN" : "LOCK",
                            psCtrl->diag_unlocked ? COL_AMBER : COL_TEXT, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 81, 132, "Volatile (*RST)", COL_MUTED, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 56, 132, "Volatile", COL_MUTED, el15FONT_SM);
 
-    vDrawFocusCard(psSt, 164, 88, 150, 60, (u8F == 1U));
-    vEl15StripTextCenterAa(psSt, 239, 95, "ENTER DFU", psCtrl->diag_unlocked ? COL_RED : COL_CYAN, el15FONT_SM);
-    vEl15StripTextCenterAa(psSt, 239, 111, "2E3C:5745", COL_TEXT, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 239, 132, psCtrl->diag_unlocked ? "OK:Reboot DFU" : "Unlock DIAG 1st",
+    vDrawFocusCard(psSt, 110, 88, 100, 60, (u8F == 1U));
+    vEl15StripTextCenterAa(psSt, 160, 95, "SCPI HELP", COL_CYAN, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 160, 111, "9 TOPICS", COL_TEXT, el15FONT_MD);
+    vEl15StripTextCenterAa(psSt, 160, 132, "Cmd Ref", COL_MUTED, el15FONT_SM);
+
+    vDrawFocusCard(psSt, 214, 88, 100, 60, (u8F == 2U));
+    vEl15StripTextCenterAa(psSt, 264, 95, "ENTER DFU", psCtrl->diag_unlocked ? COL_RED : COL_CYAN, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 264, 111, "2E3C:5745", COL_TEXT, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 264, 132, psCtrl->diag_unlocked ? "OK:Reboot" : "Lock DIAG",
                            COL_MUTED, el15FONT_SM);
 
     vDrawFooter(psSt, "L/R:Focus  OK:Execute  Back:Return");
+}
+
+// ###################################### 13. SCPI HELP 3x3 MATRIX & TOPIC VIEWER ################
+
+static void vRenderScpiHelpMatrix(el15_strip_t *psSt, const el15_ui_state_t *psUi)
+{
+    static const uint16_t au16Col[9] = {
+        COL_CYAN, COL_GREEN, COL_RED,
+        COL_YELLOW, COL_AMBER, COL_MAGENTA,
+        COL_CYAN, COL_GREEN, COL_AMBER
+    };
+    uint8_t u8Sel = psUi->u8Focus % el15HELP_TOPIC_COUNT;
+    for (uint8_t i = 0U; i < el15HELP_TOPIC_COUNT; i++) {
+        const el15_help_topic_t *t = psEl15HelpTopic(i);
+        if (!t) continue;
+        int16_t r = (int16_t)(i / 3U);
+        int16_t c = (int16_t)(i % 3U);
+        int16_t x = (int16_t)(6 + c * 104);
+        int16_t y = (int16_t)(24 + r * 43);
+        bool bSel = (i == u8Sel);
+        vDrawFocusCard(psSt, x, y, 100, 39, bSel);
+        vEl15StripRect(psSt, (int16_t)(x + 4), (int16_t)(y + 4), 92, 3, au16Col[i]);
+        vEl15StripTextCenterAa(psSt, (int16_t)(x + 50), (int16_t)(y + 10), t->pcTitle, COL_TEXT, el15FONT_SM);
+        vEl15StripTextCenterAa(psSt, (int16_t)(x + 50), (int16_t)(y + 24), t->pcSub, COL_MUTED, el15FONT_SM);
+    }
+    vDrawFooter(psSt, "U/D/L/R:Topic  OK:Read  Back:Return");
+}
+
+static void vRenderScpiTopic(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+{
+    uint8_t u8Topic = psUi->u8SubAction % el15HELP_TOPIC_COUNT;
+    const el15_help_topic_t *t = psEl15HelpTopic(u8Topic);
+    bool bDiag = psCtrl ? psCtrl->diag_unlocked : false;
+    uint8_t u8Total = u8El15HelpVisibleCount(u8Topic, bDiag);
+    const uint8_t u8VisRows = 6U;
+    uint8_t u8MaxTop = (u8Total > u8VisRows) ? (uint8_t)(u8Total - u8VisRows) : 0U;
+    uint8_t u8Top = (psUi->u8Focus > u8MaxTop) ? u8MaxTop : psUi->u8Focus;
+    uint8_t u8End = (uint8_t)(u8Top + u8VisRows);
+    if (u8End > u8Total) u8End = u8Total;
+
+    char acHdr[40];
+    vEl15StripRoundCard(psSt, 6, 22, 308, 18, COL_BLUE_BG, COL_BORDER);
+    snprintf(acHdr, sizeof(acHdr), "SCPI: %s (%u-%u/%u)",
+             t ? t->pcTitle : "HELP", (unsigned)(u8Top + 1U), (unsigned)u8End, (unsigned)u8Total);
+    vEl15StripTextAa(psSt, 12, 25, acHdr, COL_TEXT, el15FONT_SM);
+    vEl15StripTextRightAa(psSt, 308, 25, bDiag ? "DIAG:ON" : "DIAG:OFF",
+                          bDiag ? COL_AMBER : COL_MUTED, el15FONT_SM);
+
+    vEl15StripRoundCard(psSt, 6, 43, 308, 108, COL_CARD, COL_BORDER);
+    for (uint8_t r = 0U; r < u8VisRows; r++) {
+        uint8_t u8Idx = (uint8_t)(u8Top + r);
+        if (u8Idx >= u8Total) break;
+        uint8_t u8Sty = el15HSTY_BODY;
+        const char *pcLn = pcEl15HelpVisibleLine(u8Topic, bDiag, u8Idx, &u8Sty);
+        if (!pcLn) break;
+        uint16_t u16Col = (u8Sty == el15HSTY_HEAD) ? COL_AMBER
+                        : ((u8Sty == el15HSTY_CODE) ? COL_CYAN : COL_TEXT);
+        vEl15StripTextAa(psSt, 12, (int16_t)(48 + r * 17), pcLn, u16Col, el15FONT_SM);
+    }
+
+    // Compact scrollbar on right inner edge when content scrolls
+    if (u8Total > u8VisRows) {
+        int16_t sbY = 47, sbH = 100;
+        vEl15StripRect(psSt, 309, sbY, 3, sbH, COL_GRID);
+        int16_t thH = (int16_t)((sbH * (int16_t)u8VisRows) / (int16_t)u8Total);
+        if (thH < 12) thH = 12;
+        int16_t thY = (int16_t)(sbY + ((sbH - thH) * (int16_t)u8Top) / (int16_t)u8MaxTop);
+        vEl15StripRect(psSt, 309, thY, 3, thH, COL_SEL);
+    }
+    vDrawFooter(psSt, "U/D:Line  L/R:Page  Back:Topics");
 }
 
 // ###################################### 13. FAULT OVERLAY ######################################
@@ -1186,16 +1262,22 @@ static void vResolveFocusHelp(el15_screen_e eScr, const el15_ui_state_t *psUi, e
             "OK: Toggle 2W/4W & save to Flash.",
             "SCPI: VOLT:SENS INT | EXT" } },
     };
-    static const el15_help_card_t kDiag[2] = {
+    static const el15_help_card_t kDiag[3] = {
         { "HELP: DIAG > SYST:DIAG (1/2)", {
             "Volatile gate required before DFU",
             "or SCPI OTA firmware commits.",
             "Automatically re-locks on *RST/boot.",
-            "OK: Toggle LOCKED / UNLOCKED.",
+            "OK: Toggle LOCK / OPEN.",
             "SCPI: SYST:DIAG ON | OFF" } },
+        { "HELP: DIAG > SCPI HELP (1/2)", {
+            "Opens 3x3 categorized SCPI Command",
+            "& Syntax Reference (9 topics),",
+            "matching ate-atorch-t3-open.",
+            "OK: Open 9-topic SCPI matrix.",
+            "SCPI: SYST:HELP:TOP? ; SYST:HELP?" } },
         { "HELP: DIAG > ENTER DFU (1/2)", {
             "Reboots into stock USB-HID DFU.",
-            "Requires SYST:DIAG UNLOCKED first.",
+            "Requires SYST:DIAG OPEN first.",
             "Note: Hands-free SCPI OTA needs no",
             "DFU button hold.",
             "SCPI: SYST:DFU" } },
@@ -1211,7 +1293,7 @@ static void vResolveFocusHelp(el15_screen_e eScr, const el15_ui_state_t *psUi, e
     case el15SCR_MAIN:     *psOut = kMain[f % 2U]; return;
     case el15SCR_SYSTEM:   *psOut = kSys[f % 6U];  return;
     case el15SCR_COMM:     *psOut = kComm[f % 6U]; return;
-    case el15SCR_DIAG:     *psOut = kDiag[f % 2U]; return;
+    case el15SCR_DIAG:     *psOut = kDiag[f % 3U]; return;
     case el15SCR_PROFILES:
         psOut->pcTitle = (psUi->u8SubAction == 0U) ? "HELP: PROFILES (LOAD) (1/2)"
                                                    : "HELP: PROFILES (EDIT) (1/2)";
@@ -1274,7 +1356,9 @@ static void vRenderHelpOverlay(el15_strip_t *psSt, el15_screen_e eScr, const el1
         vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 27 + i * 16), sCard.apcL[i], col, el15FONT_SM);
     }
     vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 15),
-                           "L/R:Page (1/2)   OK / Back:Close", COL_AMBER, el15FONT_SM);
+                           (psUi->u8HelpPage == 2U) ? "L/R:Page   OK:SCPI Ref   Back:Close"
+                                                    : "L/R:Page (1/2)   OK / Back:Close",
+                           COL_AMBER, el15FONT_SM);
 }
 
 // ###################################### PUBLIC DISPATCH ########################################
@@ -1307,9 +1391,11 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
     case el15SCR_PROT:     pcTag = "PROT"; u16Col = COL_RED; break;
     case el15SCR_COMM:     pcTag = "COMM"; u16Col = COL_CYAN; break;
     case el15SCR_DIAG:     pcTag = "DIAG"; u16Col = COL_MAGENTA; break;
-    case el15SCR_PROFILES:  pcTag = "PROF"; u16Col = COL_AMBER; break;
-    case el15SCR_SYSTEM:    pcTag = "SYS";  u16Col = COL_MAGENTA; break;
-    case el15SCR_PROF_EDIT: pcTag = "EDIT"; u16Col = COL_AMBER; break;
+    case el15SCR_PROFILES:   pcTag = "PROF"; u16Col = COL_AMBER; break;
+    case el15SCR_SYSTEM:     pcTag = "SYS";  u16Col = COL_MAGENTA; break;
+    case el15SCR_PROF_EDIT:  pcTag = "EDIT"; u16Col = COL_AMBER; break;
+    case el15SCR_SCPI_HELP:  pcTag = "HELP"; u16Col = COL_CYAN; break;
+    case el15SCR_SCPI_TOPIC: pcTag = "SCPI"; u16Col = COL_CYAN; break;
     }
 
     for (int16_t y = 0; y < (int16_t)el15LCD_H; y = (int16_t)(y + (int16_t)el15STRIP_H)) {
@@ -1322,20 +1408,22 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
         vDrawTopBar(&sSt, pcTag, u16Col, psCtrl);
 
         switch (eScr) {
-        case el15SCR_MAIN:      vRenderMain(&sSt, psUi, psCtrl, psProf); break;
-        case el15SCR_MODE:      vRenderMode(&sSt, psUi, psProf); break;
-        case el15SCR_LOAD:      vRenderLoad(&sSt, psUi, psCtrl); break;
-        case el15SCR_PLOT:      vRenderPlot(&sSt, psUi, psCtrl, psHist); break;
-        case el15SCR_BATT:      vRenderBatt(&sSt, psUi, psCtrl); break;
-        case el15SCR_FAULT:     vRenderFault(&sSt, psCtrl); break;
-        case el15SCR_MENU:      vRenderMenu(&sSt, psUi, psCtrl); break;
-        case el15SCR_DCR:       vRenderDcr(&sSt, psUi, psCtrl); break;
-        case el15SCR_PROT:      vRenderProtect(&sSt, psUi, psCtrl); break;
-        case el15SCR_COMM:      vRenderComm(&sSt, psUi, psCtrl); break;
-        case el15SCR_DIAG:      vRenderDiag(&sSt, psUi, psCtrl); break;
-        case el15SCR_PROFILES:  vRenderProfiles(&sSt, psUi, psProf); break;
-        case el15SCR_SYSTEM:    vRenderSystem(&sSt, psUi, psCtrl, psDisp); break;
-        case el15SCR_PROF_EDIT: vRenderProfEdit(&sSt, psUi, psProf); break;
+        case el15SCR_MAIN:       vRenderMain(&sSt, psUi, psCtrl, psProf); break;
+        case el15SCR_MODE:       vRenderMode(&sSt, psUi, psProf); break;
+        case el15SCR_LOAD:       vRenderLoad(&sSt, psUi, psCtrl); break;
+        case el15SCR_PLOT:       vRenderPlot(&sSt, psUi, psCtrl, psHist); break;
+        case el15SCR_BATT:       vRenderBatt(&sSt, psUi, psCtrl); break;
+        case el15SCR_FAULT:      vRenderFault(&sSt, psCtrl); break;
+        case el15SCR_MENU:       vRenderMenu(&sSt, psUi, psCtrl); break;
+        case el15SCR_DCR:        vRenderDcr(&sSt, psUi, psCtrl); break;
+        case el15SCR_PROT:       vRenderProtect(&sSt, psUi, psCtrl); break;
+        case el15SCR_COMM:       vRenderComm(&sSt, psUi, psCtrl); break;
+        case el15SCR_DIAG:       vRenderDiag(&sSt, psUi, psCtrl); break;
+        case el15SCR_PROFILES:   vRenderProfiles(&sSt, psUi, psProf); break;
+        case el15SCR_SYSTEM:     vRenderSystem(&sSt, psUi, psCtrl, psDisp); break;
+        case el15SCR_PROF_EDIT:  vRenderProfEdit(&sSt, psUi, psProf); break;
+        case el15SCR_SCPI_HELP:  vRenderScpiHelpMatrix(&sSt, psUi); break;
+        case el15SCR_SCPI_TOPIC: vRenderScpiTopic(&sSt, psUi, psCtrl); break;
         }
         if (eScr != el15SCR_FAULT && psUi->u8HelpPage > 0U) {
             vRenderHelpOverlay(&sSt, eScr, psUi);

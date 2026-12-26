@@ -11,6 +11,7 @@
 #include "el15_disp_pwr.h"
 #include "el15_flash_nzw.h"
 #include "el15_gfx_strip.h"
+#include "el15_help.h"
 #include "el15_hist.h"
 #include "el15_lcd_xmc.h"
 #include "el15_ota.h"
@@ -602,6 +603,9 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT ||
             u8Key == (uint8_t)el15KEY_UP   || u8Key == (uint8_t)el15KEY_DOWN) {
             g_sUi.u8HelpPage = (g_sUi.u8HelpPage == 1U) ? 2U : 1U;
+        } else if (g_sUi.u8HelpPage == 2U && u8Key == (uint8_t)el15KEY_OK) {
+            g_sUi.u8HelpPage = 0U;
+            vNavPush(el15SCR_SCPI_HELP, 0U);
         } else {
             g_sUi.u8HelpPage = 0U;
         }
@@ -937,15 +941,18 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
     }
 
     case el15SCR_DIAG: {
-        uint8_t u8F = g_sUi.u8Focus % 2U;
-        if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT ||
-            u8Key == (uint8_t)el15KEY_UP   || u8Key == (uint8_t)el15KEY_DOWN) {
-            g_sUi.u8Focus = (uint8_t)(1U - u8F);
+        uint8_t u8F = g_sUi.u8Focus % 3U;
+        if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_UP) {
+            g_sUi.u8Focus = (uint8_t)((u8F + 2U) % 3U);
+        } else if (u8Key == (uint8_t)el15KEY_RIGHT || u8Key == (uint8_t)el15KEY_DOWN) {
+            g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
                 g_sCtrl.diag_unlocked = !g_sCtrl.diag_unlocked;
                 vShowToast(g_sCtrl.diag_unlocked ? "SYST:DIAG UNLOCKED" : "SYST:DIAG LOCKED",
                            !g_sCtrl.diag_unlocked, u32Now_ms);
+            } else if (u8F == 1U) {
+                vNavPush(el15SCR_SCPI_HELP, 0U);
             } else {
                 if (g_sCtrl.diag_unlocked) {
                     g_sCtrl.dfu_requested = true;
@@ -955,6 +962,40 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             }
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPop(el15SCR_MENU);
+        }
+        break;
+    }
+
+    case el15SCR_SCPI_HELP: {
+        uint8_t u8C = g_sUi.u8Focus % el15HELP_TOPIC_COUNT;
+        if (u8Key == (uint8_t)el15KEY_LEFT)       g_sUi.u8Focus = (uint8_t)((u8C + 8U) % 9U);
+        else if (u8Key == (uint8_t)el15KEY_RIGHT) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 9U);
+        else if (u8Key == (uint8_t)el15KEY_UP)    g_sUi.u8Focus = (uint8_t)((u8C + 6U) % 9U);
+        else if (u8Key == (uint8_t)el15KEY_DOWN)  g_sUi.u8Focus = (uint8_t)((u8C + 3U) % 9U);
+        else if (u8Key == (uint8_t)el15KEY_OK) {
+            vNavPush(el15SCR_SCPI_TOPIC, 0U);
+            g_sUi.u8SubAction = u8C;
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            vNavPop(g_eActiveOpScreen);
+        }
+        break;
+    }
+
+    case el15SCR_SCPI_TOPIC: {
+        uint8_t u8Topic = g_sUi.u8SubAction % el15HELP_TOPIC_COUNT;
+        uint8_t u8Total = u8El15HelpVisibleCount(u8Topic, g_sCtrl.diag_unlocked);
+        uint8_t u8MaxTop = (u8Total > 6U) ? (uint8_t)(u8Total - 6U) : 0U;
+        if (u8Key == (uint8_t)el15KEY_UP) {
+            if (g_sUi.u8Focus > 0U) g_sUi.u8Focus--;
+        } else if (u8Key == (uint8_t)el15KEY_DOWN) {
+            if (g_sUi.u8Focus < u8MaxTop) g_sUi.u8Focus++;
+        } else if (u8Key == (uint8_t)el15KEY_LEFT) {
+            g_sUi.u8Focus = (g_sUi.u8Focus > 6U) ? (uint8_t)(g_sUi.u8Focus - 6U) : 0U;
+        } else if (u8Key == (uint8_t)el15KEY_RIGHT) {
+            uint8_t u8Next = (uint8_t)(g_sUi.u8Focus + 6U);
+            g_sUi.u8Focus = (u8Next > u8MaxTop) ? u8MaxTop : u8Next;
+        } else if (u8Key == (uint8_t)el15KEY_BACK || u8Key == (uint8_t)el15KEY_OK) {
+            vNavPop(el15SCR_SCPI_HELP);
         }
         break;
     }

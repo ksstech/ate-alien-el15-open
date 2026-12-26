@@ -35,6 +35,7 @@ CORE_SRCS := \
 	core/el15_cal.c \
 	core/el15_storage.c \
 	core/el15_ota.c \
+	core/el15_help.c \
 	ui/el15_gfx_strip.c \
 	ui/el15_plot_ctrl.c \
 	ui/el15_ui.c \

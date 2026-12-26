@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_scpi.c — Keysight EL30000 / SCPI-99 command table built on z-comp/scpi
 #include "el15_scpi.h"
+#include "el15_help.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -108,6 +109,10 @@ static const scpi_par_t P_PSAV[]    = {
     { "name", scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL },
 };
 static const scpi_par_t P_OPTSTR[]  = { { "filter", scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL } };
+static const scpi_par_t P_HELPQ[]   = {
+    { "topic",      scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL },
+    { "start_line", scpiT_INT, scpiPF_OPT, NULL, -1000, 1000, 0, NULL },
+};
 static const scpi_par_t P_BLENAME[] = { { "name", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_OTA_BEG[] = {
     { "size",  scpiT_INT, 0, NULL, 16, (int32_t)el15OTA_MAX_BYTES, 0, NULL },
@@ -617,6 +622,61 @@ static int xCmdHelpSyntQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static int xCmdHelpTopQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    uint8_t u8Cnt = u8El15HelpTopicCount();
+    vScpiReply(psC, "%u", (unsigned)u8Cnt);
+    for (uint8_t i = 0U; i < u8Cnt; i++) {
+        const el15_help_topic_t *t = psEl15HelpTopic(i);
+        if (t) vScpiReplyAdd(psC, ",\"%s:%s\"", t->pcId, t->pcTitle);
+    }
+    return 0;
+}
+
+static int xCmdHelpTopicQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    if (!bScpiGiven(psC, 0) || !psV[0].s || !psV[0].s[0]) {
+        return xCmdHelpTopQry(psC, psV, 0);
+    }
+    int iIdx = iEl15HelpFindTopic(psV[0].s);
+    if (iIdx < 0) return -224;
+    int32_t i32Start = bScpiGiven(psC, 1) ? psV[1].i : 0;
+    if (i32Start < 0) return -222;
+
+    bool bDiag = s_ctrl ? s_ctrl->diag_unlocked : false;
+    const el15_help_topic_t *t = psEl15HelpTopic((uint8_t)iIdx);
+    uint8_t u8Total = u8El15HelpVisibleCount((uint8_t)iIdx, bDiag);
+
+    // Pack up to 245 chars per PyVISA-safe line matching ate-atorch-t3-open SYSTem:HELP?
+    char acLines[220];
+    size_t xPos = 0U;
+    uint8_t u8Ret = 0U;
+    for (uint8_t l = (uint8_t)i32Start; l < u8Total; l++) {
+        const char *pcLn = pcEl15HelpVisibleLine((uint8_t)iIdx, bDiag, l, NULL);
+        if (!pcLn) break;
+        size_t xLen = strlen(pcLn);
+        if (xPos + 1U + xLen >= sizeof(acLines)) {
+            if (u8Ret == 0U) {
+                size_t xFit = sizeof(acLines) - 2U;
+                acLines[xPos++] = '|';
+                memcpy(acLines + xPos, pcLn, xFit);
+                xPos += xFit;
+                u8Ret++;
+            }
+            break;
+        }
+        acLines[xPos++] = '|';
+        memcpy(acLines + xPos, pcLn, xLen);
+        xPos += xLen;
+        u8Ret++;
+    }
+    acLines[xPos] = '\0';
+    vScpiReply(psC, "%s,%ld,%u,%u%s", t->pcId, (long)i32Start, (unsigned)u8Ret, (unsigned)u8Total, acLines);
+    return 0;
+}
+
 static int xCmdHelpJsonQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
@@ -706,6 +766,8 @@ static const scpi_cmd_t s_el15_cmds[] = {
     { "SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,      NULL, 0, cmd_diag_qry,     "Volatile diagnostic/DFU unlock" },
     { "SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,       NULL, 0, NULL,             "Enter DFU (requires SYST:DIAG ON)" },
     { "SYSTem:BOOT:MODE",                       0, P_BOOT,    1, xCmdBootSet,       NULL, 0, xCmdBootQry,      "Power-up screen (MAIN|CC|CV|CR|CP|BATT|DCR)" },
+    { "SYSTem:HELP",                            0, NULL,      0, NULL,              P_HELPQ,  2, xCmdHelpTopicQry,"Paged SCPI help [topic[,start_line]]" },
+    { "SYSTem:HELP:TOPics",                     0, NULL,      0, NULL,              NULL,     0, xCmdHelpTopQry,  "Index of 9 SCPI help categories" },
     { "SYSTem:HELP:SYNTax",                     0, NULL,      0, NULL,              P_OPTSTR, 1, xCmdHelpSyntQry, "Command syntax & ranges [filter]" },
     { "SYSTem:HELP:JSON",                       0, NULL,      0, NULL,              NULL, 0, xCmdHelpJsonQry,  "Full SCPI command table as JSON" },
     { "PROFile:LOAD",                           0, P_PSLOT,   1, xCmdProfLoad,      NULL, 0, NULL,             "Load persisted NVS profile 0..7" },

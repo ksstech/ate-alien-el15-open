@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **9-Category SCPI Help Matrix, Paged `SYST:HELP?` & Full SCPI Reference Matching `ate-atorch-t3-open` (`0.1.7`, `core/el15_help.{h,c}`, `proto/el15_scpi.c`, `ui/el15_ui.{h,c}`, `app/el15_main.c`, `docs/scpi/command-reference.md`, `tests/host/test_el15.c`):**
+  - Created zero-heap Flash-resident 9-category SCPI help library (`core/el15_help.{h,c}`: `ieee`, `load`, `prot`, `meas`, `prof`, `disp`, `syst`, `log`, `syn`) with live `SYST:DIAG ON|OFF` section filtering (`0 B` SRAM).
+  - Added `SYSTem:HELP:TOPics?` and `SYSTem:HELP? ["<topic>"[,<start_line>]]` using the exact PyVISA-safe paged wire format (`<= 245` chars) of `ate-atorch-t3-open`.
+  - Added on-device `3 × 3` SCPI Help Topic Matrix (`el15SCR_SCPI_HELP`) and color-styled Scrollable Topic Viewer (`el15SCR_SCPI_TOPIC` with scrollbar, `▲/▼` line scroll, `◀/▶` page jump), accessible from `Hold ⚙ → Page 2 → OK` and `MENU → DIAG → SCPI HELP`.
+  - Added complete categorized SCPI reference document [docs/scpi/command-reference.md](docs/scpi/command-reference.md) synchronized with every registered command.
 - **Direct Profile Editor (`PROFILES → EDIT`) & ISO 9241-13 Focus-Linked Context Help (`0.1.6`, `ui/el15_ui.{h,c}`, `app/el15_main.c`, `core/el15_config.h`, `tests/host/test_el15.c`):**
   - **Direct Profile Editor (`el15SCR_PROF_EDIT`):** Changed `PROFILES` action pill to `LOAD` / `EDIT` (`◀/▶`). Pressing `OK` in `EDIT` opens `EDIT PROFILE P#` with direct, auto-persisting editing of all 9 profile fields (`Name`, `Mode` `CC/CV/CR/CP/BATT/DCR`, `Setpoint`, `Cutoff V`, `OVP`, `OCP`, `OPP`, `OTP`, `2W/4W Sense`) without disturbing the live active load; nav stack preserves slot & `EDIT` pill on `↩`.
   - **Focus-Linked Context Help (`vResolveFocusHelp`, ISO 9241-13 / ISO 9241-110):** Upgraded `Hold ⚙ >= 1.0 s` Page 1 from screen-level fallback text to item-specific `(eScreen, u8Focus)` help cards covering all 8 `MENU` tiles, all 6 `MODE` items, all 6 `PROTECT` rows, all 6 `SYSTEM` rows, all 6 `COMM` rows, all `LOAD`/`BATT`/`DCR`/`MAIN`/`DIAG` cards, `PROFILES`, `PROF_EDIT`, and `PLOT` (`LIVE`/`HOLD`), each with its exact SCPI command; Page 2 provides the global hard-key & SCPI help reference.

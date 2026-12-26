@@ -29,9 +29,11 @@ typedef enum {
     el15SCR_PROT     = 8,  // Protection thresholds editor
     el15SCR_COMM     = 9,  // USB/BLE/SPP/4W comm settings
     el15SCR_DIAG     = 10, // Diagnostics, self-test, SYST:DIAG & DFU/OTA
-    el15SCR_PROFILES  = 11, // NVS test profiles P0..P7 (Load / Edit)
-    el15SCR_SYSTEM    = 12, // Display brightness, dim, saver, buzzer, boot mode, *RST
-    el15SCR_PROF_EDIT = 13, // Direct profile editor (Name, Mode, Setpoint, Cutoff, OxP, Sense)
+    el15SCR_PROFILES   = 11, // NVS test profiles P0..P7 (Load / Edit)
+    el15SCR_SYSTEM     = 12, // Display brightness, dim, saver, buzzer, boot mode, *RST
+    el15SCR_PROF_EDIT  = 13, // Direct profile editor (Name, Mode, Setpoint, Cutoff, OxP, Sense)
+    el15SCR_SCPI_HELP  = 14, // 3x3 categorized SCPI Help matrix (matches ate-atorch-t3-open)
+    el15SCR_SCPI_TOPIC = 15, // Scrollable color-styled SCPI topic viewer
 } el15_screen_e;
 
 typedef void (*el15_strip_flush_fn)(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd);

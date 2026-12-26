@@ -230,7 +230,17 @@ static void test_scpi_full_surface(void)
     assert(g_ctrl.load_on);
     exec_scpi("INP OFF");
 
-    // SCPI HELP:SYNT? and HELP:JSON?
+    // SCPI HELP:TOP?, HELP? (paged topics matching ate-atorch-t3-open), SYNT?, and JSON?
+    assert(strstr(exec_scpi("SYST:HELP:TOP?"), "9,\"ieee:IEEE / *\"") != NULL);
+    assert(strstr(exec_scpi("SYST:HELP?"), "9,\"ieee:IEEE / *\"") != NULL);
+    assert(strstr(exec_scpi("SYST:HELP? \"prot\",0"), "prot,0,") != NULL);
+    exec_scpi("SYST:DIAG OFF");
+    assert(strstr(exec_scpi("SYST:HELP? \"syn\",8"), "DIAG LOCKED") != NULL);
+    exec_scpi("SYST:DIAG ON");
+    assert(strstr(exec_scpi("SYST:HELP? \"syn\",8"), "DIAG UNLOCKED") != NULL);
+    exec_scpi("SYST:DIAG OFF");
+    exec_scpi("SYST:HELP? \"badtopic\"");
+    assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -224);
     assert(strstr(exec_scpi("SYST:HELP:SYNT? \"VOLT:PROT\""), "OVP level") != NULL);
     assert(strstr(exec_scpi("SYST:HELP:JSON?"), "\"table\":\"EL15\"") != NULL);
     printf("[PASS] test_scpi_full_surface\n");
@@ -491,7 +501,7 @@ static void test_ui_all_screens_strip_render(void)
     const el15_screen_e aeScreens[] = {
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT,
         el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG,
-        el15SCR_PROFILES, el15SCR_SYSTEM, el15SCR_PROF_EDIT
+        el15SCR_PROFILES, el15SCR_SYSTEM, el15SCR_PROF_EDIT, el15SCR_SCPI_HELP, el15SCR_SCPI_TOPIC
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
         el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };

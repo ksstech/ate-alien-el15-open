@@ -1,0 +1,177 @@
+# SCPI Command Reference — Alientek EL15 Open Firmware
+
+**Transports:**
+- **USB-C CDC-ACM** (`1209:E115`, single cable for power + SCPI, channel `0`, `1,024 B` RX ring)
+- **Bluetooth Dual-Mode** (`USART1` `PB6/PB7` @ `115200` 8N1, BLE `FFF0/FFF1/FFF2` + Classic SPP, channel `1`, `1,024 B` RX ring, auto-demuxed with compile-gated `atk-xtool` binary frames when `EL15_ENABLE_ATK_PROTO=1`)
+- **Host Simulator** (`build/el15_sim`, SCPI-RAW TCP port `5025`)
+
+**Line termination & limits:** `LF` (`\n`), `CR` (`\r`), or `CR LF` (`\r\n`) terminate a line (`\n` emitted on output); empty lines are ignored and backspace (`0x08`/`0x7F`) edits the line. Max `512` characters per line (`scpiLINE_MAX`; longer lines or RX ring overflow queue `-363`). Other control characters reject the line with `-102`. Multiple commands on one line are separated by `;` (outside quotes). Every query emits exactly one reply line (empty line + queued error on failure); exceptions that stream multi-line or unbounded output are `SYSTem:HELP:HEADers?`, `SYSTem:HELP:SYNTax?`, and `SYSTem:HELP:JSON?`. Each transport channel maintains its own `16`-entry error queue and IEEE 488.2 status registers.
+
+**Engine:** `third_party/scpi` (`ksstech/scpi`, `MIT`), registered in [proto/el15_scpi.c](../../proto/el15_scpi.c) and [third_party/scpi/scpi_ieee.c](../../third_party/scpi/scpi_ieee.c).  
+**On-device browser:** Open **`Hold ⚙ >= 1.0 s` → `◀/▶` (Page 2) → `OK`** or **`MENU → DIAG → SCPI HELP`** to browse all 9 categories on the `3 × 3` matrix.
+
+---
+
+## 1. IEEE 488.2 Mandatory & State Memory Commands (`ieee`)
+
+| Command | Form | Response / Action | Errors |
+|---|---|---|---|
+| `*IDN?` | query | `ALIENTEK,EL15-OPEN,HW0001,<version>` | — |
+| `*RST` | set | Forces Load OFF (P1), resets mode (`CC`), setpoints (`0 A / 60 V / 7500 Ω / 0 W`), protection defaults, `Ah/Wh/elapsed`, re-locks `SYST:DIAG` (`0`), unlocks panel; preserves error queue, ESR, ESE, SRE, and saved NVS profiles | — |
+| `*CLS` | set | Clears channel error queue, ESR, OPER/QUES event registers, and latched safety faults (if physical fault cleared) | — |
+| `*ESE <0..255>` / `?` | set / query | Standard Event Status Enable register | `-222` |
+| `*ESR?` | query | Standard Event Status Register (read & clear) | — |
+| `*OPC` / `*OPC?` | set / query | Sets ESR bit 0 / returns `1` when idle | — |
+| `*SRE <0..255>` / `?` | set / query | Service Request Enable register (bit 6 ignored) | `-222` |
+| `*STB?` | query | Status Byte (bit 2 EAV, bit 3 QUES, bit 5 ESB, bit 6 MSS, bit 7 OPER) | — |
+| `*TST?` | query | Self-test (`0` = pass, `1` = fault latched) | — |
+| `*WAI` | set | Wait until idle | — |
+| `*SAV <0..9>` | set | Save volatile state snapshot with CRC32 to slot `0..9` | `-222` |
+| `*RCL <0..9>` | set | Recall CRC32-verified snapshot from slot `0..9` | `-221`, `-222` |
+| `MEMory:NSTates?` | query | Returns `10` (`*SAV/*RCL` slot count) | — |
+
+---
+
+## 1b. SCPI-99 Status & Help Kernel (`ieee`, `syst`, `syn`)
+
+| Command | Form | Response / Action | Errors |
+|---|---|---|---|
+| `STATus:OPERation[:EVENt]?` | query | OPER event register (read & clear) | — |
+| `STATus:OPERation:CONDition?` | query | OPER condition register (bit 12 = Load ON, bit 14 = BATT mode) | — |
+| `STATus:OPERation:ENABle <0..65535>` / `?` | set / query | OPER enable register (bit 15 dropped) | `-222` |
+| `STATus:QUEStionable[:EVENt]?` | query | QUES event register (read & clear) | — |
+| `STATus:QUEStionable:CONDition?` | query | QUES condition register (latched `EL15_FLT_*` protection mask) | — |
+| `STATus:QUEStionable:ENABle <0..65535>` / `?` | set / query | QUES enable register (bit 15 dropped) | `-222` |
+| `STATus:PRESet` | set | Resets OPER and QUES enable registers to `0` | — |
+| `SYSTem:HELP:TOPics?` | query | `9,"ieee:IEEE / *","load:LOAD/MODE","prot:PROTECT","meas:MEASURE","prof:PROFILES","disp:DISPLAY","syst:SYSTEM","log:LOG/SENS","syn:SYNTAX"` | — |
+| `SYSTem:HELP? ["<topic>"[,<start_line>]]` | query | With no arg: returns `9`-topic index. With `"<topic>"` (ID or title, case-insensitive) and optional `<start_line >= 0>`: returns one PyVISA-safe line (`<= 245` chars) `<id>,<start>,<ret>,<total>[\|<line0>\|...]` with live `SYST:DIAG` filtering | `-224`, `-222` |
+| `SYSTem:HELP:HEADers?` | query | Streams all registered command headers (comma-separated, one line) | — |
+| `SYSTem:HELP:SYNTax? ["<filter>"]` | query | Streams exact syntax, parameter types, and help descriptions matching `<filter>` (full or short SCPI form) | — |
+| `SYSTem:HELP:JSON?` | query | Streams complete SCPI command tables as JSON (`xScpiDumpJson()`) | — |
+
+---
+
+## 2. Load Control & Modes (`load`)
+
+| Command | Parameter / Response | Action | Errors |
+|---|---|---|---|
+| `INPut[:STATe] <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (`OUTPut[:STATe]` alias) | Enable/disable load input. Refused (`-221`) if any fault is latched or active setpoint exceeds `OVP`/`OCP`/`OPP` (`bEl15CtrlHasLimitConflict`) | `-221`, `-224` |
+| `[SOURce:]FUNCtion <CURR\|VOLT\|RES\|POW>` / `?` | `CURR \| VOLT \| RES \| POW` | Select fixed load regulation mode | `-224` |
+| `[SOURce:]FUNCtion:MODE <FIX\|BATT\|DCR>` / `?` | `FIX \| BATT \| DCR` | Select operating mode (Fixed, Battery discharge, DCR pulse) | `-224` |
+| `[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]` | `0.0..12.0 A` (`MIN\|MAX\|DEF` = `0\|12\|0`) | Set/query CC target current | `-222` |
+| `[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]` | `0.1..60.0 V` (`MIN\|MAX\|DEF` = `0.1\|60\|60`) | Set/query CV target voltage (`60 V` = least-load default) | `-222` |
+| `[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]` | `0.1..7500.0 Ω` (`MIN\|MAX\|DEF` = `0.1\|7500\|7500`) | Set/query CR target resistance | `-222` |
+| `[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]` | `0.0..150.0 W` (`MIN\|MAX\|DEF` = `0\|150\|0`) | Set/query CP target power | `-222` |
+| `[SOURce:]BATTery:LEVel` | `0.0..12.0 A` (`MIN\|MAX\|DEF`) | Set/query battery constant discharge current | `-222` |
+| `[SOURce:]BATTery:CUToff` | `0.1..60.0 V` (`MIN\|MAX\|DEF` = `0.1\|60\|3.0`) | Set/query battery auto-stop cutoff voltage | `-222` |
+
+---
+
+## 3. Protection Limits — P1 Safety (`prot`)
+
+> Lowering `OVP`/`OCP`/`OPP` below a setpoint never silently rewrites the setpoint; instead, `INP ON` is blocked (`-221`) and the UI highlights the conflict (`SET > OVP!`, `>OCP!`, `>OPP!`).
+
+| Command | Parameter / Response | Action | Errors |
+|---|---|---|---|
+| `[SOURce:]VOLTage:PROTection[:LEVel]` | `0.5..62.0 V` (def `62.0`) | Set/query OVP threshold (keep 5–20% above CV/DUT V) | `-222` |
+| `[SOURce:]CURRent:PROTection[:LEVel]` | `0.1..12.5 A` (def `12.5`) | Set/query OCP threshold (keep 10–20% above CC/BATT/DCR I) | `-222` |
+| `[SOURce:]POWer:PROTection[:LEVel]` | `0.5..153.0 W` (def `153.0`) | Set/query OPP threshold (guards 150 W MOSFET stage) | `-222` |
+| `SYSTem:TEMPerature:PROTection[:LEVel]` | `50.0..90.0 °C` (def `85.0`) | Set/query heatsink NTC over-temperature trip | `-222` |
+| `[SOURce:]VOLTage:OFF` | `0.0..60.0 V` (def `0.0` = OFF) | Set/query UVP under-voltage trip while Load ON | `-222` |
+| `INPut:PROTection:CLEar` | — | Clear latched protection fault mask (once physical fault clears) | — |
+| `INPut:PROTection:TRIPped?` | `0 \| 1` | Query if any protection fault is latched | — |
+| `[SOURce:]VOLTage\|CURRent\|POWer:PROTection:TRIPped?` | `0 \| 1` | Query individual OVP / OCP / OPP trip bit | — |
+| `SYSTem:TEMPerature:PROTection:TRIPped?` | `0 \| 1` | Query OTP trip bit | — |
+
+---
+
+## 4. Measurements (`meas`)
+
+| Command | Units | Notes |
+|---|---|---|
+| `MEASure[:SCALar][:VOLTage][:DC]?` / `FETCh:...` | V | Factory-calibrated 24-bit ADC voltage (2W or 4W curve) |
+| `MEASure[:SCALar]:CURRent[:DC]?` / `FETCh:...` | A | Factory-calibrated 24-bit ADC current |
+| `MEASure[:SCALar]:POWer[:DC]?` / `FETCh:...` | W | Computed `V × I` |
+| `MEASure[:SCALar]:RESistance[:DC]?` / `FETCh:...` | Ω | Computed `V / I` (`9.91E37` NAN when `I < 0.1 mA`) |
+| `MEASure:AHOur?` / `FETCh:AHOur?` | Ah | Accumulated charge |
+| `MEASure:WHOur?` / `FETCh:WHOur?` | Wh | Accumulated energy |
+| `MEASure:ETIMe?` / `FETCh:ETIMe?` | s | Elapsed load-ON time |
+| `MEASure:DCResistance?` / `FETCh:DCResistance?` | Ω | 2-step pulse DC internal resistance (`9.91E37` before measurement) |
+| `SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]?` | °C | Heatsink NTC (`PA6` `ADC2_IN6`, `B=3950`) |
+| `SYSTem:FAN:SPEed?` | `0..5` | Thermal fan speed step |
+
+---
+
+## 5. Persistent Test Profiles (`prof`)
+
+Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0..P7`).
+
+| Command | Parameter / Response | Action | Errors |
+|---|---|---|---|
+| `PROFile:LIST?` | `0:"DEFAULT CC",1:"LI-ION 1S 1A",...` | List all valid saved profiles | `-221` |
+| `PROFile:ACTive?` | `<slot>,"<name>"` | Query active / last-used profile | `-221` |
+| `PROFile:LOAD <0..7>` | — | Force Load OFF (P1), apply profile parameters, update last-used slot | `-221`, `-222` |
+| `PROFile:SAVe <0..7>[,"<name>"]` | `name` <= 15 chars | Save current settings & optional name to LittleFS slot `0..7` | `-221`, `-222` |
+| `PROFile:DELete <1..7>` | — | Delete user slot `1..7` (slot `0` default protected) | `-221`, `-222` |
+
+---
+
+## 6. Display & Plot (`disp`)
+
+| Command | Parameter / Response | Action | Errors |
+|---|---|---|---|
+| `DISPlay:BRIGhtness <1..10>` / `?` | `1..10` (def `7`) | Active backlight PWM (`lvl * 9 + 10` = `19..100%` on `PC9` `TMR3_CH4`) | `-222` |
+| `DISPlay:DIM:LEVel <0..10>` / `?` | `0..10` (def `1`) | Dimmed backlight level (`0` = OFF) | `-222` |
+| `DISPlay:SAVer:TIMe <0..7200>` / `?` | seconds (`0` = never) | Screen saver idle timeout before `SLEEP` (`0%` BL) | `-222` |
+| `DISPlay:STATe?` | `ACTIVE\|DIM\|SLEEP,<duty%>` | Current display power state and PWM duty | — |
+| `DISPlay:PLOT:WINDow <5\|15\|30\|60\|300>` / `?` | seconds | Non-clearing plot interval (switches T1 `200 Hz` / T2 `10 Hz` read window) | `-222` |
+
+---
+
+## 7. System, Bluetooth, Fan & OTA (`syst`, `syn`)
+
+| Command | Parameter / Response | Action | Errors |
+|---|---|---|---|
+| `SYSTem:ERRor[:NEXT]?` / `COUNt?` | `0,"No error"` / `%d` | Pop next queued error / count on this transport channel | — |
+| `SYSTem:VERSion?` | `1999.0` | SCPI-99 version | — |
+| `SYSTem:REMote` / `SYSTem:RWLock` / `SYSTem:LOCal` | — | Lock / unlock front-panel keypad (`LCK` pill; local unlock: hold `⏻ >= 1 s`) | — |
+| `SYSTem:BOOT:MODE <MAIN\|CC\|CV\|CR\|CP\|BATT\|DCR>` / `?` | screen tag | Power-up screen (Load always boots OFF) | `-224` |
+| `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`) | `-224` |
+| `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `<= 9` chars | Set/query Bluetooth broadcast name | `-223` |
+| `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual cooling-fan PWM test override (`PA9` `TMR1_CH2`, `25 kHz`) | `-222` |
+| `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile unlock for `SYST:OTA:*` and `SYST:DFU` (re-locks on `*RST`/boot) | `-224` |
+| `SYSTem:DFU` | — | Reboot into stock DFU (`2E3C:5745`); requires `SYST:DIAG ON` | `-221` |
+| `SYSTem:OTA:BEGin <size>,"<crc32>"` | `16..126976 B` | Begin staging `/ota/stage.bin` in LittleFS; requires `SYST:DIAG ON` + Load OFF | `-221`, `-222` |
+| `SYSTem:OTA:DATA "<hex>"` | uppercase/lowercase hex | Append staged OTA bytes | `-221` |
+| `SYSTem:OTA:POSition?` / `VERify?` / `STATus?` | bytes / `0\|1` / state | Query staged offset, validate CRC32 + Cortex-M4 vectors, query status | `-221` |
+| `SYSTem:OTA:COMMit` / `ABORt` | — | Commit verified image from SRAM `.ramfunc` (`0x08001000..0x0801FFFF`) & reboot / abort | `-221` |
+| `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8` | Hardware bring-up telemetry | — |
+
+---
+
+## 8. Sense & Persistent Logs (`log`)
+
+| Command | Parameter / Response | Action | Errors |
+|---|---|---|---|
+| `[SOURce:]VOLTage:SENSe[:SOURce] <INT\|EXT>` / `?` | `INT \| EXT` | `INT` = 2-wire banana, `EXT` = 4-wire XT30 Kelvin | `-224` |
+| `SENSe:SAMPling:RATE <40\|90\|180\|350\|660\|1200\|2000>` / `?` | SPS | Configure 24-bit ADC sample rate (default `660`) | `-222` |
+| `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
+| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` | `-221` |
+
+---
+
+## 9. Standard SCPI Error Codes (`syn`)
+
+| Code | Meaning |
+|---|---|
+| `0` | `No error` |
+| `-102` | Syntax error (control character, bad quoting, malformed header) |
+| `-104` | Data type error |
+| `-109` | Missing parameter |
+| `-113` | Undefined header |
+| `-200` | Execution error |
+| `-221` | Settings conflict (fault latched, setpoint > `OxP`, `SYST:DIAG` locked, empty slot) |
+| `-222` | Data out of range |
+| `-223` | Too much data (e.g. BT name > 9 chars) |
+| `-224` | Illegal parameter value / unknown help topic |
+| `-363` | Input buffer overrun |
