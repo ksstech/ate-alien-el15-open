@@ -10,7 +10,8 @@ ENTRY(Reset_Handler)
 
 MEMORY
 {
-    FLASH (rx)  : ORIGIN = 0x08001000, LENGTH = 996K
+    /* Zero-Wait (ZW) 124 KiB app slot (0x08001000..0x0801FFFF); NZW 0x08040000..0x080F9FFF = LittleFS */
+    FLASH (rx)  : ORIGIN = 0x08001000, LENGTH = 124K
     RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 224K
 }
 
@@ -41,6 +42,7 @@ SECTIONS
         . = ALIGN(4);
         _sdata = .;
         *(.data*)
+        *(.ramfunc*)
         . = ALIGN(4);
         _edata = .;
     } > RAM AT > FLASH

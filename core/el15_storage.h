@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// el15_storage.h — Zero-heap LittleFS persistent profiles, session history & freestanding event log
+#ifndef EL15_STORAGE_H
+#define EL15_STORAGE_H
+
+#include "el15_profile.h"
+#include "lfs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define el15LOG_CACHE_SZ        256U
+#define el15LOG_LOOKAHEAD_SZ    64U
+#define el15LOG_MAX_SESSION_REC 4096U // 96 KiB circular session log ceiling
+#define el15LOG_MAX_EVENT_REC   512U  // 4 KiB circular freestanding error/fault ring
+
+// 24-byte CRC-8 binary session sample record
+typedef struct {
+    uint32_t u32Time_ms;
+    int32_t  i32Volt_100uV;
+    int32_t  i32Curr_100uA;
+    uint32_t u32Ah_uAh;
+    uint32_t u32Wh_uWh;
+    int16_t  i16Temp_cC; // 0.01 degC
+    uint8_t  u8Flags;    // bit0=load_on, bit1=4W, bit2=fault
+    uint8_t  u8Crc8;
+} el15_sess_rec_t;
+
+// 8-byte freestanding fault/error event record (retained when disconnected from SCPI host)
+typedef struct {
+    uint32_t u32Time_ms;
+    int16_t  i16Code;
+    uint16_t u16FaultMask;
+} el15_evt_rec_t;
+
+typedef struct {
+    int (*pfRead)(uint32_t u32Block, uint32_t u32Off, void *pvBuf, uint32_t u32Len, void *pvCtx);
+    int (*pfProg)(uint32_t u32Block, uint32_t u32Off, const void *pvBuf, uint32_t u32Len, void *pvCtx);
+    int (*pfErase)(uint32_t u32Block, void *pvCtx);
+    void    *pvCtx;
+    uint32_t u32BlockSize;
+    uint32_t u32BlockCount;
+} el15_blkdev_t;
+
+typedef struct {
+    lfs_t              sLfs;
+    struct lfs_config  sCfg;
+    el15_blkdev_t      sDev;
+    uint8_t            au8ReadBuf[el15LOG_CACHE_SZ];
+    uint8_t            au8ProgBuf[el15LOG_CACHE_SZ];
+    uint8_t            au8LookBuf[el15LOG_LOOKAHEAD_SZ];
+    uint8_t            au8FileBuf[el15LOG_CACHE_SZ];
+    bool               bMounted;
+    uint32_t           u32SessCount;
+    uint32_t           u32EvtCount;
+} el15_storage_t;
+
+uint8_t u8El15Crc8(const void *pvData, size_t xLen);
+int     xEl15StorageMount(el15_storage_t *psSt, const el15_blkdev_t *psDev, bool bFormatOnErr);
+void    vEl15StorageUnmount(el15_storage_t *psSt);
+
+// Persistent CRC32 test profiles (/cfg/profiles.bin)
+int     xEl15StorageSaveProfiles(el15_storage_t *psSt, const el15_prof_store_t *psProf);
+int     xEl15StorageLoadProfiles(el15_storage_t *psSt, el15_prof_store_t *psProf);
+
+// Persistent session telemetry log (/log/session.bin)
+int     xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec);
+int     xEl15StorageReadSession(el15_storage_t *psSt, uint32_t u32Idx, el15_sess_rec_t *psOut);
+int     xEl15StorageClearSession(el15_storage_t *psSt);
+
+// Freestanding error/fault event log (/log/events.bin)
+int     xEl15StorageAppendEvent(el15_storage_t *psSt, uint32_t u32Time_ms, int16_t i16Code, uint16_t u16FaultMask);
+int     xEl15StorageReadEvent(el15_storage_t *psSt, uint32_t u32Idx, el15_evt_rec_t *psOut);
+int     xEl15StorageClearEvents(el15_storage_t *psSt);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // EL15_STORAGE_H

@@ -7,12 +7,15 @@
 #include "el15_config.h"
 #include "el15_ctrl.h"
 #include "el15_disp_pwr.h"
+#include "el15_flash_nzw.h"
 #include "el15_gfx_strip.h"
 #include "el15_hist.h"
 #include "el15_lcd_xmc.h"
+#include "el15_ota.h"
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
+#include "el15_storage.h"
 #include "el15_ui.h"
 #include "el15_usbd_cdc.h"
 
@@ -24,6 +27,8 @@ static el15_prof_store_t g_sProf;
 static el15_disp_pwr_t   g_sDisp;
 static el15_hist_t       g_sHist; // 60 KiB static 2-tier non-clearing 5/15/30/60/300 s ring
 static el15_adc_drv_t    g_sAdc;
+static el15_storage_t    g_sStorage;
+static el15_ota_t        g_sOta;
 static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
@@ -76,6 +81,10 @@ static int xUsbWrite(const void *p, int n, void *ud)
     return iSent;
 }
 
+static int xNzwRd(uint32_t b, uint32_t o, void *p, uint32_t l, void *c) { (void)c; return xEl15FlashNzwRead(b, o, p, l); }
+static int xNzwWr(uint32_t b, uint32_t o, const void *p, uint32_t l, void *c) { (void)c; return xEl15FlashNzwProg(b, o, p, l); }
+static int xNzwEr(uint32_t b, void *c) { (void)c; return xEl15FlashNzwErase(b); }
+
 static void vFlushLcdStrip(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd)
 {
     (void)pvUd;
@@ -114,10 +123,16 @@ int main(void)
 
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
     vEl15ProfInit(&g_sProf);
+    el15_blkdev_t sNzwDev = { xNzwRd, xNzwWr, xNzwEr, NULL, el15FLASH_SECTOR_SZ, el15FLASH_LFS_SECTORS };
+    if (xEl15StorageMount(&g_sStorage, &sNzwDev, true) == 0) {
+        (void)xEl15StorageLoadProfiles(&g_sStorage, &g_sProf);
+    }
+    vEl15OtaInit(&g_sOta, &g_sStorage);
     vEl15DispPwrInit(&g_sDisp, 0U);
     vEl15HistInit(&g_sHist);
     el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
+    vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
 
     // Strip rasterizer initial boot-standby frame
     vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp, g_au16Strip, vFlushLcdStrip, NULL);

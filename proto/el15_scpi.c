@@ -4,16 +4,24 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
-static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, 660U, 0U };
+static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, 660U, 0U, false };
 
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist)
 {
     s_sEnv.psProf = psProf;
     s_sEnv.psDisp = psDisp;
     s_sEnv.psHist = psHist;
+}
+
+void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta)
+{
+    s_sEnv.psStorage     = psStorage;
+    s_sEnv.psOta         = psOta;
+    s_sEnv.bOtaCommitReq = false;
 }
 
 const el15_scpi_env_t *psEl15ScpiEnv(void)
@@ -89,6 +97,11 @@ static const scpi_par_t P_UVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 
 static const scpi_par_t P_BCUT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.1, 60.0, 3.0, NULL } };
 static const scpi_par_t P_SLOT[]    = { { "slot", scpiT_INT, 0, NULL, 0, 9, 0, NULL } };
 static const scpi_par_t P_BLENAME[] = { { "name", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
+static const scpi_par_t P_OTA_BEG[] = {
+    { "size",  scpiT_INT, 0, NULL, 16, (int32_t)el15OTA_MAX_BYTES, 0, NULL },
+    { "crc32", scpiT_STR, 0, NULL, 0, 0, 0, NULL },
+};
+static const scpi_par_t P_HEXSTR[]  = { { "hex", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 
 // ###################################### handlers ###############################################
 
@@ -354,6 +367,88 @@ static int xCmdRateQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static int xCmdLogCountQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
+    vScpiReply(psC, "%u,%u", (unsigned)s_sEnv.psStorage->u32SessCount, (unsigned)s_sEnv.psStorage->u32EvtCount);
+    return 0;
+}
+
+static int xCmdLogClear(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)psV; (void)n;
+    if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
+    (void)xEl15StorageClearSession(s_sEnv.psStorage);
+    (void)xEl15StorageClearEvents(s_sEnv.psStorage);
+    return 0;
+}
+
+static int xCmdOtaBeg(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psOta || !psV[1].s) return -221;
+    uint32_t u32Crc = 0U;
+    for (const char *p = psV[1].s; *p; p++) {
+        int d = (*p >= '0' && *p <= '9') ? (*p - '0') :
+                (*p >= 'a' && *p <= 'f') ? (*p - 'a' + 10) :
+                (*p >= 'A' && *p <= 'F') ? (*p - 'A' + 10) : -1;
+        if (d < 0) return -222;
+        u32Crc = (u32Crc << 4) | (uint32_t)d;
+    }
+    return (xEl15OtaBegin(s_sEnv.psOta, s_ctrl, (uint32_t)psV[0].i, u32Crc) == 0) ? 0 : -221;
+}
+
+static int xCmdOtaData(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psOta || !psV[0].s) return -221;
+    return (xEl15OtaWriteHex(s_sEnv.psOta, psV[0].s) == 0) ? 0 : -221;
+}
+
+static int xCmdOtaPosQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psOta) return -221;
+    vScpiReply(psC, "%u", (unsigned)s_sEnv.psOta->u32Received);
+    return 0;
+}
+
+static int xCmdOtaVerQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psOta) return -221;
+    vScpiReply(psC, "%d", (xEl15OtaVerify(s_sEnv.psOta) == 0) ? 1 : 0);
+    return 0;
+}
+
+static int xCmdOtaStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psOta) return -221;
+    static const char *const apcSt[] = { "IDLE", "STAGING", "VERIFIED", "ERROR" };
+    vScpiReply(psC, "%s,%u,%u", apcSt[s_sEnv.psOta->eState],
+               (unsigned)s_sEnv.psOta->u32Received, (unsigned)s_sEnv.psOta->u32ExpectedSize);
+    return 0;
+}
+
+static int xCmdOtaAbort(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)psV; (void)n;
+    if (!s_sEnv.psOta) return -221;
+    vEl15OtaAbort(s_sEnv.psOta);
+    s_sEnv.bOtaCommitReq = false;
+    return 0;
+}
+
+static int xCmdOtaCommit(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)psV; (void)n;
+    if (!bEl15OtaCanCommit(s_sEnv.psOta, s_ctrl)) return -221;
+    s_sEnv.bOtaCommitReq = true;
+    return 0;
+}
+
 // ###################################### table ##################################################
 
 static const scpi_cmd_t s_el15_cmds[] = {
@@ -426,6 +521,15 @@ static const scpi_cmd_t s_el15_cmds[] = {
     { "DISPlay:STATe",                          0, NULL,      0, NULL,              NULL, 0, xCmdDispStatQry,  "Display power state and PWM duty" },
     { "DISPlay:PLOT:WINDow",                    0, P_WIN_S,   1, xCmdPlotWinSet,    NULL, 0, xCmdPlotWinQry,   "Non-clearing plot interval (5|15|30|60|300 s)" },
     { "SENSe:SAMPling:RATE",                    0, P_RATE,    1, xCmdRateSet,       NULL, 0, xCmdRateQry,      "24-bit ADC sample rate (40..2000 SPS)" },
+    { "DATA:LOG:COUNt",                         0, NULL,      0, NULL,              NULL, 0, xCmdLogCountQry,  "Persistent session and event log counts" },
+    { "DATA:LOG:CLEar",                         0, NULL,      0, xCmdLogClear,      NULL, 0, NULL,             "Clear persistent LittleFS session/event logs" },
+    { "SYSTem:OTA:BEGin",                       0, P_OTA_BEG, 2, xCmdOtaBeg,        NULL, 0, NULL,             "Begin staged OTA (requires SYST:DIAG ON)" },
+    { "SYSTem:OTA:DATA",                        0, P_HEXSTR,  1, xCmdOtaData,       NULL, 0, NULL,             "Append hex OTA chunk into LittleFS stage" },
+    { "SYSTem:OTA:POSition",                    0, NULL,      0, NULL,              NULL, 0, xCmdOtaPosQry,    "Staged OTA byte offset" },
+    { "SYSTem:OTA:VERify",                      0, NULL,      0, NULL,              NULL, 0, xCmdOtaVerQry,    "Verify staged OTA CRC32 and vector table" },
+    { "SYSTem:OTA:STATus",                      0, NULL,      0, NULL,              NULL, 0, xCmdOtaStatQry,   "OTA state, received, expected bytes" },
+    { "SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,      NULL, 0, NULL,             "Abort and remove staged OTA file" },
+    { "SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,     NULL, 0, NULL,             "Commit verified OTA via SRAM flash routine" },
 };
 
 static const scpi_table_t s_el15_tab = {

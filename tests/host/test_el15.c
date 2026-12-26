@@ -7,7 +7,9 @@
 #include "el15_hist.h"
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
+#include "el15_ota.h"
 #include "el15_scpi.h"
+#include "el15_storage.h"
 #include "el15_ui.h"
 
 #include <assert.h>
@@ -491,6 +493,122 @@ static void test_ui_all_screens_strip_render(void)
     printf("[PASS] test_ui_all_screens_strip_render\n");
 }
 
+// Strict 1->0 NOR Flash simulator (64 sectors x 2 KiB = 128 KiB) to verify LittleFS + OTA
+typedef struct {
+    uint8_t au8Mem[64U * 2048U];
+} mock_nor_t;
+
+static int xNorRd(uint32_t u32Blk, uint32_t u32Off, void *pvBuf, uint32_t u32Len, void *pvCtx)
+{
+    mock_nor_t *psN = (mock_nor_t *)pvCtx;
+    assert(u32Blk < 64U && u32Off + u32Len <= 2048U);
+    memcpy(pvBuf, &psN->au8Mem[u32Blk * 2048U + u32Off], u32Len);
+    return 0;
+}
+
+static int xNorWr(uint32_t u32Blk, uint32_t u32Off, const void *pvBuf, uint32_t u32Len, void *pvCtx)
+{
+    mock_nor_t *psN = (mock_nor_t *)pvCtx;
+    assert(u32Blk < 64U && u32Off + u32Len <= 2048U);
+    const uint8_t *pu8Src = (const uint8_t *)pvBuf;
+    uint8_t *pu8Dst = &psN->au8Mem[u32Blk * 2048U + u32Off];
+    for (uint32_t i = 0U; i < u32Len; i++) {
+        // Strict NOR invariant: cannot program 0 bit back to 1 without sector erase
+        assert((pu8Src[i] & ~pu8Dst[i]) == 0U);
+        pu8Dst[i] &= pu8Src[i];
+    }
+    return 0;
+}
+
+static int xNorEr(uint32_t u32Blk, void *pvCtx)
+{
+    mock_nor_t *psN = (mock_nor_t *)pvCtx;
+    assert(u32Blk < 64U);
+    memset(&psN->au8Mem[u32Blk * 2048U], 0xFF, 2048U);
+    return 0;
+}
+
+static void test_littlefs_storage_and_scpi_ota(void)
+{
+    static mock_nor_t sNor;
+    memset(sNor.au8Mem, 0xFF, sizeof(sNor.au8Mem));
+    el15_blkdev_t sDev = { xNorRd, xNorWr, xNorEr, &sNor, 2048U, 64U };
+
+    el15_storage_t sSt;
+    assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
+
+    // 1. Atomic profile persistence across unmount/remount
+    el15_prof_store_t sP1, sP2;
+    vEl15ProfInit(&sP1);
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(xEl15ProfSelect(&sP1, 1U, &g_ctrl) == 0);
+    assert(xEl15StorageSaveProfiles(&sSt, &sP1) == 0);
+
+    // 2. 24-byte CRC-8 session telemetry + freestanding fault event logs
+    el15_sess_rec_t sRec = { 1000U, 120000, 20000, 500U, 6000U, 3550, 1U, 0U };
+    assert(xEl15StorageAppendSession(&sSt, sRec) == 0);
+    assert(xEl15StorageAppendEvent(&sSt, 1200U, -300, EL15_FLT_OVP) == 0);
+    assert(sSt.u32SessCount == 1U && sSt.u32EvtCount == 1U);
+
+    vEl15StorageUnmount(&sSt);
+    assert(xEl15StorageMount(&sSt, &sDev, false) == 0);
+    assert(sSt.u32SessCount == 1U && sSt.u32EvtCount == 1U);
+    assert(xEl15StorageLoadProfiles(&sSt, &sP2) == 0);
+    assert(sP2.u8LastUsedIdx == 1U && sP2.u8HasLastUsed == 1U);
+
+    el15_sess_rec_t sRdRec;
+    el15_evt_rec_t  sRdEvt;
+    assert(xEl15StorageReadSession(&sSt, 0U, &sRdRec) == 0 && sRdRec.i32Volt_100uV == 120000);
+    assert(xEl15StorageReadEvent(&sSt, 0U, &sRdEvt) == 0 && sRdEvt.u16FaultMask == EL15_FLT_OVP);
+
+    // 3. Stage-Verify-Then-RAM-Commit OTA via SCPI (requires SYST:DIAG ON)
+    el15_ota_t sOta;
+    vEl15OtaInit(&sOta, &sSt);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15ScpiBindStorage(&sSt, &sOta);
+
+    assert(strcmp(exec_scpi("DATA:LOG:COUN?"), "1,1") == 0);
+    exec_scpi("DATA:LOG:CLE");
+    assert(strcmp(exec_scpi("DATA:LOG:COUN?"), "0,0") == 0);
+
+    // Build valid 32-byte Cortex-M4 image (MSP=0x20038000, Reset=0x0800118D)
+    uint8_t au8Img[32];
+    memset(au8Img, 0xAA, sizeof(au8Img));
+    uint32_t u32Msp = 0x20038000UL, u32Rst = 0x0800118DUL;
+    memcpy(au8Img + 0U, &u32Msp, 4U);
+    memcpy(au8Img + 4U, &u32Rst, 4U);
+    uint32_t u32Crc = el15_crc32(au8Img, sizeof(au8Img));
+
+    // Must reject OTA when SYST:DIAG is OFF
+    char acCmd[160];
+    snprintf(acCmd, sizeof(acCmd), "SYST:OTA:BEG 32,\"%08X\"", (unsigned)u32Crc);
+    exec_scpi(acCmd);
+    assert(sOta.eState == el15OTA_IDLE);
+
+    // Unlock SYST:DIAG ON, stage 32 bytes in 2 hex chunks, verify, and check commit gate
+    exec_scpi("SYST:DIAG ON");
+    exec_scpi(acCmd);
+    assert(sOta.eState == el15OTA_STAGING);
+
+    char acHex[40];
+    for (int half = 0; half < 2; half++) {
+        for (int i = 0; i < 16; i++) {
+            snprintf(&acHex[i * 2], 3, "%02X", (unsigned)au8Img[half * 16 + i]);
+        }
+        snprintf(acCmd, sizeof(acCmd), "SYST:OTA:DATA \"%s\"", acHex);
+        exec_scpi(acCmd);
+    }
+    assert(strcmp(exec_scpi("SYST:OTA:POS?"), "32") == 0);
+    assert(strcmp(exec_scpi("SYST:OTA:VER?"), "1") == 0);
+    assert(strcmp(exec_scpi("SYST:OTA:STAT?"), "VERIFIED,32,32") == 0);
+    assert(bEl15OtaCanCommit(&sOta, &g_ctrl));
+    exec_scpi("SYST:OTA:COMM");
+    assert(psEl15ScpiEnv()->bOtaCommitReq == true);
+
+    vEl15StorageUnmount(&sSt);
+    printf("[PASS] test_littlefs_storage_and_scpi_ota\n");
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -501,6 +619,7 @@ int main(void)
     test_hist_non_clearing_and_spikes();
     test_adc_autodetect_and_strip_and_new_scpi();
     test_ui_all_screens_strip_render();
+    test_littlefs_storage_and_scpi_ota();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

@@ -1,6 +1,8 @@
+LFS_FLAGS := -DLFS_NO_MALLOC -DLFS_NO_DEBUG -DLFS_NO_WARN -DLFS_NO_ERROR -DLFS_NO_ASSERT
+
 CC       := clang
-CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g \
-            -Icore -Iproto -Iui -Ithird_party/scpi/include -Idumper
+CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g $(LFS_FLAGS) \
+            -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Idumper
 SANFLAG  := -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS  := -lm
 
@@ -8,10 +10,10 @@ ARM_CC      := arm-none-eabi-gcc
 ARM_OBJCOPY := arm-none-eabi-objcopy
 ARM_SIZE    := arm-none-eabi-size
 ARM_FLAGS   := -std=c11 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard \
-               -ffreestanding -Os -ffunction-sections -fdata-sections \
+               -ffreestanding -Os -ffunction-sections -fdata-sections $(LFS_FLAGS) \
                -Wall -Wextra -Werror \
                -Ibsp/at32f403a/inc_freestanding -Ibsp/at32f403a \
-               -Icore -Iproto -Iui -Ithird_party/scpi/include -Idumper
+               -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Idumper
 ARM_LDFLAGS := -T bsp/at32f403a/el15_at32f403a.ld -nostdlib -nostartfiles \
                -Wl,--gc-sections
 
@@ -19,6 +21,8 @@ CORE_SRCS := \
 	third_party/scpi/scpi.c \
 	third_party/scpi/scpi_ieee.c \
 	third_party/scpi/scpi_line.c \
+	third_party/littlefs/lfs.c \
+	third_party/littlefs/lfs_util.c \
 	core/el15_rx_ring.c \
 	core/el15_safety.c \
 	core/el15_ctrl.c \
@@ -26,6 +30,8 @@ CORE_SRCS := \
 	core/el15_disp_pwr.c \
 	core/el15_hist.c \
 	core/el15_adc_drv.c \
+	core/el15_storage.c \
+	core/el15_ota.c \
 	ui/el15_gfx_strip.c \
 	ui/el15_ui.c \
 	proto/el15_scpi.c
@@ -68,6 +74,7 @@ arm-fw: | build
 		bsp/at32f403a/startup_at32f403a.c \
 		bsp/at32f403a/el15_bsp_clk.c \
 		bsp/at32f403a/el15_bsp_io.c \
+		bsp/at32f403a/el15_flash_nzw.c \
 		bsp/at32f403a/el15_usbd_cdc.c \
 		bsp/at32f403a/el15_lcd_xmc.c \
 		bsp/at32f403a/el15_libc_min.c \

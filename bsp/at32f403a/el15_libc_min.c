@@ -52,12 +52,43 @@ size_t strlen(const char *s)
     return n;
 }
 
+char *strcpy(char *dst, const char *src)
+{
+    char *d = dst;
+    while ((*d++ = *src++) != '\0') {}
+    return dst;
+}
+
 char *strncpy(char *dst, const char *src, size_t n)
 {
     size_t i = 0;
     for (; i < n && src[i]; i++) dst[i] = src[i];
     for (; i < n; i++) dst[i] = '\0';
     return dst;
+}
+
+size_t strspn(const char *s, const char *accept)
+{
+    size_t n = 0;
+    while (s[n]) {
+        const char *a = accept;
+        bool found = false;
+        while (*a) { if (*a == s[n]) { found = true; break; } a++; }
+        if (!found) break;
+        n++;
+    }
+    return n;
+}
+
+size_t strcspn(const char *s, const char *reject)
+{
+    size_t n = 0;
+    while (s[n]) {
+        const char *r = reject;
+        while (*r) { if (*r == s[n]) return n; r++; }
+        n++;
+    }
+    return n;
 }
 
 int strcmp(const char *a, const char *b)
