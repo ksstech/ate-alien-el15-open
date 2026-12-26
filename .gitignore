@@ -8,3 +8,10 @@ __pycache__/
 *.map
 *.o
 backup_*/
+
+# Private local configuration and secrets (never commit)
+credentials.h
+**/credentials.h
+.env
+*.key
+*.pem

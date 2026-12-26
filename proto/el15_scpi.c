@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_scpi.c — Keysight EL30000 / SCPI-99 command table built on z-comp/scpi
 #include "el15_scpi.h"
 

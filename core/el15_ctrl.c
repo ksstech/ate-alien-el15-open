@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_ctrl.c — EL15 load control state machine
 #include "el15_ctrl.h"
 

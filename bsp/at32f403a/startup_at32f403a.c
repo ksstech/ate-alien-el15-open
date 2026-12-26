@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // startup_at32f403a.c — Minimal bare-metal Cortex-M4F startup (zero heap)
 #include "at32_regs.h"
 

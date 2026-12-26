@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_scpi.h — Keysight EL30000 / SCPI-99 command layer for Alientek EL15
 #ifndef EL15_SCPI_H
 #define EL15_SCPI_H

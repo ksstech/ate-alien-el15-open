@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // dumper_main.c — Stage 0 minimal READ-ONLY flash & option-byte dumper
 //
 // P1 SAFETY:

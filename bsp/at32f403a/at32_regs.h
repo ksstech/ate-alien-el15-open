@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // at32_regs.h — Minimal verified register definitions for AT32F403A
 // Addresses cross-checked against v2_seg1.bin literal pools (docs/HARDWARE_MAP.md)
 #ifndef EL15_AT32_REGS_H

@@ -1,6 +1,8 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // test_el15.c — Comprehensive host C unit & safety tests (ASan + UBSan)
 #include "el15_ctrl.h"
+#include "el15_disp_pwr.h"
+#include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
 
@@ -239,12 +241,63 @@ static void test_rx_ring_overflow_and_reset(void)
     printf("[PASS] test_rx_ring_overflow_and_reset\n");
 }
 
+static void test_profiles_and_disp_pwr(void)
+{
+    el15_prof_store_t sStore;
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sStore);
+    assert(bEl15ProfVerify(&sStore));
+
+    // Before selection, MODE banner shows default slot 0
+    uint8_t u8Idx = 99U;
+    const el15_profile_t *psP = psEl15ProfModeBanner(&sStore, &u8Idx);
+    assert(psP && u8Idx == 0U && strcmp(psP->acName, "DEFAULT CC") == 0);
+
+    // Select slot 1 -> load forced OFF, MODE banner updates to last-used slot 1
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    assert(xEl15ProfSelect(&sStore, 1U, &g_ctrl) == 0);
+    assert(!g_ctrl.load_on);
+    assert(g_ctrl.opmode == EL15_OPMODE_BATT);
+    psP = psEl15ProfModeBanner(&sStore, &u8Idx);
+    assert(psP && u8Idx == 1U && strcmp(psP->acName, "LI-ION 1S 1A") == 0);
+
+    // Tamper check fails CRC32
+    sStore.asProf[1].u32Ovp_mV = 99999U;
+    assert(!bEl15ProfVerify(&sStore));
+    assert(psEl15ProfModeBanner(&sStore, &u8Idx) == NULL);
+
+    // Display dimming, screen saver, and 4 wakeup sources
+    el15_disp_pwr_t sDisp;
+    vEl15DispPwrInit(&sDisp, 0U);
+    assert(u8El15DispPwrDuty_pct(&sDisp) == 73U); // level 7 = 7*9+10
+    vEl15DispPwrTick(&sDisp, 300000U);
+    assert(sDisp.eState == el15DISP_DIM && u8El15DispPwrDuty_pct(&sDisp) == 19U);
+    vEl15DispPwrTick(&sDisp, 1800000U);
+    assert(sDisp.eState == el15DISP_SLEEP && u8El15DispPwrDuty_pct(&sDisp) == 0U);
+
+    // Wake on KEY absorbs wake press
+    assert(bEl15DispPwrWake(&sDisp, el15WAKE_KEY, 1800100U) == true);
+    assert(sDisp.eState == el15DISP_ACTIVE && u8El15DispPwrDuty_pct(&sDisp) == 73U);
+    assert(bEl15DispPwrWake(&sDisp, el15WAKE_KEY, 1800200U) == false);
+
+    // Wake on ALARM, ERROR, CYCLE_END
+    vEl15DispPwrTick(&sDisp, 4000000U);
+    assert(sDisp.eState == el15DISP_SLEEP);
+    assert(bEl15DispPwrWake(&sDisp, el15WAKE_ALARM, 4000010U) == true && sDisp.eLastWake == el15WAKE_ALARM);
+    vEl15DispPwrTick(&sDisp, 6000000U);
+    assert(bEl15DispPwrWake(&sDisp, el15WAKE_ERROR, 6000010U) == true && sDisp.eLastWake == el15WAKE_ERROR);
+    vEl15DispPwrTick(&sDisp, 8000000U);
+    assert(bEl15DispPwrWake(&sDisp, el15WAKE_CYCLE_END, 8000010U) == true && sDisp.eLastWake == el15WAKE_CYCLE_END);
+    printf("[PASS] test_profiles_and_disp_pwr\n");
+}
+
 int main(void)
 {
     test_safety_all_faults();
     test_battery_and_integration();
     test_scpi_full_surface();
     test_rx_ring_overflow_and_reset();
+    test_profiles_and_disp_pwr();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

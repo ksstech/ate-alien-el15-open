@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_safety.c — P1 hard-limit safety supervisor
 #include "el15_safety.h"
 

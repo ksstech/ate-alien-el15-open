@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_main.c — Complete AT32F403A bare-metal firmware entry point (zero heap)
 //
 // P1 SAFETY:

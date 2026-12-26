@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT
+/* SPDX-License-Identifier: AGPL-3.0-or-later
  * Linker script for Alientek EL15 (AT32F403AVGT7: 1024 KB Flash, 224 KB SRAM)
  * Verified from v2_seg1.bin disassembly (docs/DECOMPILED_FIRMWARE.md):
  *   - 0x08000000..0x08000FFF (  4 KB): Stock DFU bootloader — NEVER TOUCHED

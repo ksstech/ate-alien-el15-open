@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // dumper_proto.h — Stage 0 minimal read-only flash backup wire protocol
 //
 // Frame format (binary, little-endian, USB-CDC or HID 64-byte vendor report):

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_sim.c — Host-native EL15 SCPI simulator (TCP raw socket, default port 5025)
 // Simulates physical load response + CC/CV/CR/CP + battery discharge + faults.
 #include "el15_ctrl.h"
