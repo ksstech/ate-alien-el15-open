@@ -232,10 +232,11 @@ int main(void)
     scpi_t sBtCtx; memset(&sBtCtx, 0, sizeof(sBtCtx));
     sBtCtx.pfWrite = xBtWrite; sBtCtx.Chan = 1;
 
-    // 1 kHz SysTick at HCLK = 240 MHz
+    // 1 kHz SysTick at HCLK = 240 MHz; clear PRIMASK (DFU bootloader jumps with IRQs disabled!)
     SYST_RVR = (el15CLK_HCLK_HZ / 1000UL) - 1UL;
     SYST_CVR = 0U;
     SYST_CSR = 7U;
+    __asm__ volatile("cpsie i" ::: "memory");
 
     vHwWdtInit();
 
@@ -314,6 +315,7 @@ int main(void)
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
             }
             vEl15BspBacklightDuty_pct(u8El15DispPwrDuty_pct(&g_sDisp));
+            vEl15BspFanDuty_pct((uint8_t)(g_sCtrl.meas.fan_speed * 20U));
         }
 
         if ((u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake

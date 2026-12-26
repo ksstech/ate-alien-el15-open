@@ -6,7 +6,15 @@
 
 #include <stddef.h>
 
-// TMR3 register offsets (verified AT32F403A RM)
+// TMR2 (fan PB3) & TMR3 (backlight PC9) register offsets (verified AT32F403A RM + v2_seg1)
+#define TMR2_CTRL1      REG32(TMR2_BASE + 0x00UL)
+#define TMR2_SWEVT      REG32(TMR2_BASE + 0x14UL)
+#define TMR2_CM1        REG32(TMR2_BASE + 0x18UL)
+#define TMR2_CCTRL      REG32(TMR2_BASE + 0x20UL)
+#define TMR2_DIV        REG32(TMR2_BASE + 0x28UL)
+#define TMR2_PR         REG32(TMR2_BASE + 0x2CUL)
+#define TMR2_C2DT       REG32(TMR2_BASE + 0x38UL)
+
 #define TMR3_CTRL1      REG32(TMR3_BASE + 0x00UL)
 #define TMR3_CM2        REG32(TMR3_BASE + 0x1CUL)
 #define TMR3_CCTRL      REG32(TMR3_BASE + 0x20UL)
@@ -80,6 +88,15 @@ void vEl15BspBacklightDuty_pct(uint8_t u8Duty_pct)
     TMR3_C4DT = (uint32_t)u8Duty_pct * 10UL;
 }
 
+void vEl15BspFanDuty_pct(uint8_t u8Duty_pct)
+{
+    if (u8Duty_pct > 100U) {
+        u8Duty_pct = 100U;
+    }
+    // Verified v2_seg1:0x0800983C (PWM Mode B + C2P=1 -> 0 = PB3 LOW = OFF, 100 = FULL ON)
+    TMR2_C2DT = (uint32_t)u8Duty_pct;
+}
+
 uint16_t u16El15BspAdc2Read(void)
 {
     ADC2_OSQ1 = 0UL;       // 1 conversion
@@ -104,9 +121,24 @@ uint16_t u16El15BspKeysSample(void)
 
 void vEl15BspIoInit(void)
 {
-    // Enable IOMUX + GPIOA..E + ADC2 on APB2, TMR3 + DAC on APB1
+    // Enable IOMUX + GPIOA..E + ADC2 on APB2, TMR2 + TMR3 + DAC on APB1
     CRM_APB2EN |= (1UL << 0) | (1UL << 2) | (1UL << 3) | (1UL << 4) | (1UL << 5) | (1UL << 6) | (1UL << 10);
-    CRM_APB1EN |= (1UL << 1) | (1UL << 29);
+    CRM_APB1EN |= (1UL << 0) | (1UL << 1) | (1UL << 29);
+
+    // Disable JTAG (keep SWD) to release PB3 for TMR2_CH2 fan PWM (v2_seg1:0x08013E86)
+    IOMUX_REMAP6 = (IOMUX_REMAP6 & ~(7UL << 16)) | (2UL << 16);
+
+    // PB3 -> TMR2_CH2 fan PWM (TMR2_GMUX_01: IOMUX_REMAP4 bits[5:4]=1, v2_seg1:0x0800975C)
+    // Start at 0% (PB3 LOW = fan OFF)
+    IOMUX_REMAP4 = (IOMUX_REMAP4 & ~(3UL << 4)) | (1UL << 4);
+    vGpioCfgPin(GPIOB_BASE, 3U, 0xBU); // AF PP 50 MHz
+    TMR2_DIV   = 5999UL;               // 60 MHz / 6000 = 10 kHz tick
+    TMR2_PR    = 99UL;                 // 100 Hz PWM
+    TMR2_C2DT  = 0UL;                  // Fan OFF at boot
+    TMR2_CM1   = (7UL << 12) | (1UL << 11); // CH2 PWM Mode B + preload
+    TMR2_CCTRL = (1UL << 5) | (1UL << 4);   // C2P=1 (active low) | C2EN
+    TMR2_SWEVT = (1UL << 0);
+    TMR2_CTRL1 = (1UL << 7) | (1UL << 0);   // PRBEN | TMREN
 
     // PA4, PA5 analog for DAC_OUT1/2; force 0 before enabling DAC (P1)
     vGpioCfgPin(GPIOA_BASE, 4U, 0x0U);
