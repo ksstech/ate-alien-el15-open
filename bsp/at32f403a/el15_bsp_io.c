@@ -6,7 +6,18 @@
 
 #include <stddef.h>
 
-// TMR2 (fan PB3) & TMR3 (backlight PC9) register offsets (verified AT32F403A RM + v2_seg1)
+// TMR1 (fan PA9 CH2, buzzer PA10 CH3), TMR2 (aux PB3 CH2), TMR3 (backlight PC9 CH4)
+#define TMR1_CTRL1      REG32(TMR1_BASE + 0x00UL)
+#define TMR1_SWEVT      REG32(TMR1_BASE + 0x14UL)
+#define TMR1_CM1        REG32(TMR1_BASE + 0x18UL)
+#define TMR1_CM2        REG32(TMR1_BASE + 0x1CUL)
+#define TMR1_CCTRL      REG32(TMR1_BASE + 0x20UL)
+#define TMR1_DIV        REG32(TMR1_BASE + 0x28UL)
+#define TMR1_PR         REG32(TMR1_BASE + 0x2CUL)
+#define TMR1_C2DT       REG32(TMR1_BASE + 0x38UL)
+#define TMR1_C3DT       REG32(TMR1_BASE + 0x3CUL)
+#define TMR1_BRK        REG32(TMR1_BASE + 0x44UL)
+
 #define TMR2_CTRL1      REG32(TMR2_BASE + 0x00UL)
 #define TMR2_SWEVT      REG32(TMR2_BASE + 0x14UL)
 #define TMR2_CM1        REG32(TMR2_BASE + 0x18UL)
@@ -90,11 +101,13 @@ void vEl15BspBacklightDuty_pct(uint8_t u8Duty_pct)
 
 void vEl15BspFanDuty_pct(uint8_t u8Duty_pct)
 {
-    if (u8Duty_pct > 100U) {
+    if (u8Duty_pct < 10U) {
+        u8Duty_pct = 0U;
+    } else if (u8Duty_pct > 100U) {
         u8Duty_pct = 100U;
     }
-    // Verified v2_seg1:0x0800983C (PWM Mode B + C2P=1 -> 0 = PB3 LOW = OFF, 100 = FULL ON)
-    TMR2_C2DT = (uint32_t)u8Duty_pct;
+    // Verified v2_seg1:0x08006210..0x08006232 (TMR1_CH2 on PA9: <10% = 0 = OFF)
+    TMR1_C2DT = (uint32_t)u8Duty_pct;
 }
 
 uint16_t u16El15BspAdc2Read(void)
@@ -121,20 +134,35 @@ uint16_t u16El15BspKeysSample(void)
 
 void vEl15BspIoInit(void)
 {
-    // Enable IOMUX + GPIOA..E + ADC2 on APB2, TMR2 + TMR3 + DAC on APB1
-    CRM_APB2EN |= (1UL << 0) | (1UL << 2) | (1UL << 3) | (1UL << 4) | (1UL << 5) | (1UL << 6) | (1UL << 10);
+    // Enable IOMUX + GPIOA..E + ADC2 + TMR1 on APB2, TMR2 + TMR3 + DAC on APB1
+    CRM_APB2EN |= (1UL << 0) | (1UL << 2) | (1UL << 3) | (1UL << 4) | (1UL << 5) | (1UL << 6) | (1UL << 10) | (1UL << 11);
     CRM_APB1EN |= (1UL << 0) | (1UL << 1) | (1UL << 29);
 
-    // Disable JTAG (keep SWD) to release PB3 for TMR2_CH2 fan PWM (v2_seg1:0x08013E86)
+    // Disable JTAG (keep SWD) to release PB3 (v2_seg1:0x08013E86)
     IOMUX_REMAP6 = (IOMUX_REMAP6 & ~(7UL << 16)) | (2UL << 16);
 
-    // PB3 -> TMR2_CH2 fan PWM (TMR2_GMUX_01: IOMUX_REMAP4 bits[5:4]=1, v2_seg1:0x0800975C)
-    // Start at 0% (PB3 LOW = fan OFF)
+    // PA9 (TMR1_CH2 = cooling fan PWM) + PA10 (TMR1_CH3 = buzzer), v2_seg1:0x08003290..0x080033DC
+    // APB2*2 = 240 MHz: DIV=95 -> 2.5 MHz tick, PR=99 -> 25 kHz PWM; C2DT=0 (fan OFF), C3DT=0 (buzzer OFF)
+    IOMUX_REMAP4 = (IOMUX_REMAP4 & ~0xFUL) | 1UL;
+    vGpioCfgPin(GPIOA_BASE, 9U, 0xBU);  // PA9 AF PP 50 MHz (fan PWM)
+    vGpioCfgPin(GPIOA_BASE, 10U, 0xBU); // PA10 AF PP 50 MHz (buzzer)
+    TMR1_DIV   = 95UL;
+    TMR1_PR    = 99UL;
+    TMR1_C2DT  = 0UL;                   // Fan OFF at boot
+    TMR1_C3DT  = 0UL;                   // Buzzer OFF at boot
+    TMR1_CM1   = (7UL << 12) | (1UL << 11); // CH2 PWM Mode B + preload
+    TMR1_CM2   = (7UL << 4)  | (1UL << 3);  // CH3 PWM Mode B + preload
+    TMR1_CCTRL = (1UL << 5) | (1UL << 4) | (1UL << 9) | (1UL << 8); // CH2+CH3 active-low enabled
+    TMR1_BRK   = (1UL << 15);           // OEN (Main Output Enable)
+    TMR1_SWEVT = (1UL << 0);
+    TMR1_CTRL1 = (1UL << 7) | (1UL << 0);
+
+    // PB3 -> TMR2_CH2 aux/power PWM (TMR2_GMUX_01: IOMUX_REMAP4 bits[5:4]=1, v2_seg1:0x0800975C)
     IOMUX_REMAP4 = (IOMUX_REMAP4 & ~(3UL << 4)) | (1UL << 4);
     vGpioCfgPin(GPIOB_BASE, 3U, 0xBU); // AF PP 50 MHz
     TMR2_DIV   = 5999UL;               // 60 MHz / 6000 = 10 kHz tick
     TMR2_PR    = 99UL;                 // 100 Hz PWM
-    TMR2_C2DT  = 0UL;                  // Fan OFF at boot
+    TMR2_C2DT  = 0UL;                  // OFF at boot
     TMR2_CM1   = (7UL << 12) | (1UL << 11); // CH2 PWM Mode B + preload
     TMR2_CCTRL = (1UL << 5) | (1UL << 4);   // C2P=1 (active low) | C2EN
     TMR2_SWEVT = (1UL << 0);

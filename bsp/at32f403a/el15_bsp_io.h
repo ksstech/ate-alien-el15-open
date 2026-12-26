@@ -10,18 +10,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Verified 9 physical keypad pins from v2_seg1.bin:0x08019914..0x0801994B
+// Verified 9 physical keypad pins (v2_seg1.bin:0x08019914..0x0801994B + live HW 2.0 map)
 typedef enum {
-    el15KEY_0_PE15 = 0,
-    el15KEY_1_PE14 = 1,
-    el15KEY_2_PB11 = 2,
-    el15KEY_3_PE13 = 3,
-    el15KEY_4_PB10 = 4,
-    el15KEY_5_PB0  = 5,
-    el15KEY_6_PE12 = 6,
-    el15KEY_7_PB1  = 7,
-    el15KEY_8_PD8  = 8,
-    el15KEY_COUNT  = 9
+    el15KEY_GEAR  = 0, // PE15 (Settings / DFU)
+    el15KEY_UP    = 1, // PE14
+    el15KEY_HOME  = 2, // PB11
+    el15KEY_LEFT  = 3, // PE13
+    el15KEY_OK    = 4, // PB10
+    el15KEY_RIGHT = 5, // PB0
+    el15KEY_BACK  = 6, // PE12
+    el15KEY_DOWN  = 7, // PB1
+    el15KEY_POWER = 8, // PD8
+    el15KEY_COUNT = 9
 } el15_key_id_t;
 
 // Initializes GPIO clocks, safe gate-OFF DAC state, 9 keypad inputs, PA1 sense, and TMR3_CH4 BL.

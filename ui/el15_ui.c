@@ -39,13 +39,9 @@ static void vDrawHeader(el15_strip_t *psSt, const char *pcTitle, const el15_ui_s
     vEl15StripRect(psSt, 0, 26, 320, 1, COL_BORDER);
     vEl15StripText(psSt, 6, 6, pcTitle, COL_TEXT, 2U);
 
-    if (psUi && psUi->u8LastKeyPlus1 > 0U) {
-        snprintf(acTmp, sizeof(acTmp), "%s K%u", psCtrl->bt_enabled ? "BT" : "USB",
-                 (unsigned)(psUi->u8LastKeyPlus1 - 1U));
-    } else {
-        snprintf(acTmp, sizeof(acTmp), "%s %.0fC", psCtrl->bt_enabled ? "BT" : "USB", psCtrl->meas.temp_c);
-    }
+    snprintf(acTmp, sizeof(acTmp), "%s %.0fC", psCtrl->bt_enabled ? "BT" : "USB", psCtrl->meas.temp_c);
     vEl15StripText(psSt, 152, 6, acTmp, psCtrl->bt_enabled ? COL_VOLT : COL_MUTED, 2U);
+    (void)psUi;
 
     bool bFault = el15_safety_is_tripped(&psCtrl->safety);
     uint16_t u16Pill = bFault ? COL_FAULT : (psCtrl->load_on ? COL_ON : COL_OFF);
@@ -65,18 +61,25 @@ static void vRenderMain(el15_strip_t *psSt, const el15_ctrl_t *psCtrl, const el1
     snprintf(acBuf, sizeof(acBuf), "%.3f V", psCtrl->meas.meas_v);
     vEl15StripBigNum(psSt, 16, 58, acBuf, COL_VOLT, 38);
 
-    // Persisted NVS profile banner
+    // Persisted NVS profile + color-coded OxP protection limits (P1 safety at-a-glance)
     vEl15StripRect(psSt, 6, 108, 308, 56, COL_CARD);
     vEl15StripRectOutline(psSt, 6, 108, 308, 56, COL_CURR);
     uint8_t u8Idx = 0U;
     const el15_profile_t *psP = psProf ? psEl15ProfModeBanner(psProf, &u8Idx) : NULL;
     if (psP) {
-        snprintf(acBuf, sizeof(acBuf), "P%u: %.16s", (unsigned)u8Idx, psP->acName);
-        vEl15StripText(psSt, 14, 116, acBuf, COL_TEXT, 2U);
-        snprintf(acBuf, sizeof(acBuf), "%.2fA  OVP %.0fV",
-                 (double)psP->u32Set_mA / 1000.0, (double)psP->u32Ovp_mV / 1000.0);
-        vEl15StripText(psSt, 14, 138, acBuf, COL_CURR, 2U);
+        snprintf(acBuf, sizeof(acBuf), "P%u: %.12s %.1fA", (unsigned)u8Idx, psP->acName,
+                 (double)psP->u32Set_mA / 1000.0);
+        vEl15StripText(psSt, 14, 115, acBuf, COL_TEXT, 2U);
     }
+    vEl15StripText(psSt, 14, 139, "OXP", COL_MUTED, 2U);
+    snprintf(acBuf, sizeof(acBuf), "%.0fV", psCtrl->safety.cfg.ovp_v);
+    vEl15StripText(psSt, 56, 139, acBuf, COL_VOLT, 2U);
+    snprintf(acBuf, sizeof(acBuf), "%.1fA", psCtrl->safety.cfg.ocp_a);
+    vEl15StripText(psSt, 104, 139, acBuf, COL_CURR, 2U);
+    snprintf(acBuf, sizeof(acBuf), "%.0fW", psCtrl->safety.cfg.opp_w);
+    vEl15StripText(psSt, 176, 139, acBuf, COL_POW, 2U);
+    snprintf(acBuf, sizeof(acBuf), "%.0fC", psCtrl->safety.cfg.otp_c);
+    vEl15StripText(psSt, 236, 139, acBuf, COL_FAULT, 2U);
 }
 
 static void vRenderMode(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)

@@ -252,7 +252,8 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
         } else if (*f == 's') {
             const char *s = va_arg(ap, const char *);
             if (!s) s = "(null)";
-            while (*s) vPutChar(buf, cap, &pos, *s++);
+            int n = 0;
+            while (*s && (prec < 0 || n < prec)) { vPutChar(buf, cap, &pos, *s++); n++; }
         } else if (*f == 'c') {
             vPutChar(buf, cap, &pos, (char)va_arg(ap, int));
         } else if (*f == 'f' || *f == 'g') {
