@@ -21,6 +21,8 @@ Protocol (wire-verified in rssdev10/el15/el15-app/src/hid_flash.rs):
 from __future__ import annotations
 
 import argparse
+import ctypes
+import ctypes.util
 import pathlib
 import sys
 import time
@@ -64,17 +66,70 @@ def select_segments(segs: list[atk_tool.AtkSegment], pair: str) -> list[atk_tool
     return segs[-2:]
 
 
+class _CtypesHidDevice:
+    """Zero-pip ctypes wrapper around system libhidapi (macOS/Linux)."""
+
+    def __init__(self, vid: int, pid: int):
+        lib = None
+        for cand in (
+            "/opt/homebrew/lib/libhidapi.dylib",
+            "/usr/local/lib/libhidapi.dylib",
+            ctypes.util.find_library("hidapi"),
+            ctypes.util.find_library("hidapi-hidraw"),
+        ):
+            if not cand:
+                continue
+            try:
+                lib = ctypes.CDLL(cand)
+                break
+            except OSError:
+                continue
+        if lib is None:
+            raise RuntimeError("Missing 'hidapi'. Install 'pip install hidapi' or 'brew install hidapi'.")
+        self._lib = lib
+        lib.hid_init.restype = ctypes.c_int
+        lib.hid_open.argtypes = [ctypes.c_ushort, ctypes.c_ushort, ctypes.c_wchar_p]
+        lib.hid_open.restype = ctypes.c_void_p
+        lib.hid_write.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+        lib.hid_write.restype = ctypes.c_int
+        lib.hid_read_timeout.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
+        lib.hid_read_timeout.restype = ctypes.c_int
+        lib.hid_close.argtypes = [ctypes.c_void_p]
+        lib.hid_close.restype = None
+
+        lib.hid_init()
+        self._dev = lib.hid_open(vid, pid, None)
+        if not self._dev:
+            raise RuntimeError(f"EL15 DFU HID device {vid:04X}:{pid:04X} not found. Enter DFU mode on USB-C.")
+
+    def write(self, data: bytes) -> int:
+        n = self._lib.hid_write(self._dev, data, len(data))
+        if n < 0:
+            raise OSError("hid_write failed")
+        return n
+
+    def read(self, length: int, timeout_ms: int = 3000) -> bytes:
+        buf = ctypes.create_string_buffer(length)
+        n = self._lib.hid_read_timeout(self._dev, buf, length, timeout_ms)
+        if n < 0:
+            raise OSError("hid_read_timeout failed")
+        return buf.raw[:n]
+
+    def close(self) -> None:
+        if self._dev:
+            self._lib.hid_close(self._dev)
+            self._dev = None
+
+
 def open_hid():
     try:
         import hid  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "Missing Python dependency 'hidapi'. Install with: pip install hidapi"
-        ) from exc
-    dev = hid.device()
-    dev.open(EL15_VID, EL15_PID)
-    dev.set_nonblocking(False)
-    return dev
+        dev = hid.device()
+        dev.open(EL15_VID, EL15_PID)
+        dev.set_nonblocking(False)
+        return dev
+    except ImportError:
+        return _CtypesHidDevice(EL15_VID, EL15_PID)
 
 
 def xfer(dev, pkt: bytes, timeout_ms: int = 3000) -> bytes:
