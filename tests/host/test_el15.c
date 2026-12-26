@@ -463,15 +463,16 @@ static void test_ui_all_screens_strip_render(void)
     }
 
     const el15_screen_e aeScreens[] = {
-        el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT
+        el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT,
+        el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG
     };
-    for (size_t s = 0; s < 6; s++) {
+    for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
         el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
         for (size_t px = 0; px < (size_t)el15LCD_W * el15LCD_H; px++) {
-            if (au16Fb[px] != 0x0861U) u32NonBg++;
+            if (au16Fb[px] != 0x0862U) u32NonBg++;
         }
         assert(u32NonBg > 10000U); // Substantial UI pixels drawn on every screen
     }

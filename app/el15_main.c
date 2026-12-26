@@ -171,31 +171,118 @@ static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
         return;
     }
     if (u8Key == (uint8_t)el15KEY_HOME) {
-        g_sUi.eScreen = (g_sUi.eScreen == el15SCR_MAIN) ? el15SCR_MODE : el15SCR_MAIN;
+        g_sUi.eScreen      = (g_sUi.eScreen == el15SCR_MAIN) ? el15SCR_MENU : el15SCR_MAIN;
+        g_sUi.u8ModeCursor = 0U;
         return;
     }
     if (u8Key == (uint8_t)el15KEY_POWER) {
-        // P1 safety: gate stays forced OFF until LTD2220 calibration & protection nets are verified
+        // P1 safety: gate stays forced OFF until active DAC control & protection trips are verified
         vHwGateOff();
         return;
     }
 
-    if (g_sUi.eScreen == el15SCR_MODE) {
-        if (u8Key == (uint8_t)el15KEY_LEFT)       g_sUi.u8ModeCursor = (uint8_t)((g_sUi.u8ModeCursor + 5U) % 6U);
-        else if (u8Key == (uint8_t)el15KEY_RIGHT) g_sUi.u8ModeCursor = (uint8_t)((g_sUi.u8ModeCursor + 1U) % 6U);
+    if (g_sUi.eScreen == el15SCR_MENU) {
+        uint8_t u8C = g_sUi.u8ModeCursor % 8U;
+        if (u8Key == (uint8_t)el15KEY_LEFT)       g_sUi.u8ModeCursor = (uint8_t)((u8C + 7U) % 8U);
+        else if (u8Key == (uint8_t)el15KEY_RIGHT) g_sUi.u8ModeCursor = (uint8_t)((u8C + 1U) % 8U);
         else if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
-            g_sUi.u8ModeCursor = (uint8_t)((g_sUi.u8ModeCursor + 3U) % 6U);
+            g_sUi.u8ModeCursor = (uint8_t)((u8C + 4U) % 8U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
-            if (g_sUi.u8ModeCursor < 4U) {
-                el15_ctrl_set_func(&g_sCtrl, (el15_func_e)g_sUi.u8ModeCursor);
-                g_sUi.eScreen = el15SCR_LOAD;
-            } else if (g_sUi.u8ModeCursor == 4U) {
-                g_sUi.eScreen = el15SCR_BATT;
-            } else {
-                g_sUi.eScreen = el15SCR_PLOT;
+            g_sUi.u8ModeCursor = 0U;
+            switch (u8C) {
+            case 0U: g_sUi.eScreen = el15SCR_MODE; break;
+            case 1U: g_sUi.eScreen = el15SCR_PROT; break;
+            case 2U: g_sUi.eScreen = el15SCR_BATT; break;
+            case 3U: g_sUi.eScreen = el15SCR_PLOT; break;
+            case 4U: g_sCtrl.remote_sense = !g_sCtrl.remote_sense; g_sUi.u8ModeCursor = 4U; break;
+            case 5U: g_sUi.eScreen = el15SCR_COMM; break;
+            case 6U: g_sUi.eScreen = el15SCR_DCR;  break;
+            case 7U: g_sUi.eScreen = el15SCR_DIAG; break;
             }
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             g_sUi.eScreen = el15SCR_MAIN;
+        }
+        return;
+    }
+
+    if (g_sUi.eScreen == el15SCR_MODE) {
+        uint8_t u8C = g_sUi.u8ModeCursor % 6U;
+        if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_LEFT) {
+            g_sUi.u8ModeCursor = (uint8_t)((u8C + 5U) % 6U);
+        } else if (u8Key == (uint8_t)el15KEY_DOWN || u8Key == (uint8_t)el15KEY_RIGHT) {
+            g_sUi.u8ModeCursor = (uint8_t)((u8C + 1U) % 6U);
+        } else if (u8Key == (uint8_t)el15KEY_OK) {
+            if (u8C < 4U) {
+                el15_ctrl_set_func(&g_sCtrl, (el15_func_e)u8C);
+                g_sUi.eScreen = el15SCR_LOAD;
+            } else if (u8C == 4U) {
+                el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_BATT);
+                g_sUi.eScreen = el15SCR_BATT;
+            } else {
+                el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_DCR);
+                g_sUi.eScreen = el15SCR_DCR;
+            }
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            g_sUi.eScreen = el15SCR_MENU;
+            g_sUi.u8ModeCursor = 0U;
+        }
+        return;
+    }
+
+    if (g_sUi.eScreen == el15SCR_PROT) {
+        uint8_t u8C = g_sUi.u8ModeCursor % 6U;
+        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8ModeCursor = (uint8_t)((u8C + 5U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8ModeCursor = (uint8_t)((u8C + 1U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
+            double dSign = (u8Key == (uint8_t)el15KEY_RIGHT) ? 1.0 : -1.0;
+            if (u8C == 0U) {
+                double v = g_sCtrl.safety.cfg.ovp_v + dSign * 1.0;
+                if (v >= 1.0 && v <= 62.0) g_sCtrl.safety.cfg.ovp_v = v;
+            } else if (u8C == 1U) {
+                double v = g_sCtrl.safety.cfg.ocp_a + dSign * 0.5;
+                if (v >= 0.5 && v <= 12.5) g_sCtrl.safety.cfg.ocp_a = v;
+            } else if (u8C == 2U) {
+                double v = g_sCtrl.safety.cfg.opp_w + dSign * 5.0;
+                if (v >= 5.0 && v <= 153.0) g_sCtrl.safety.cfg.opp_w = v;
+            } else if (u8C == 3U) {
+                double v = g_sCtrl.safety.cfg.otp_c + dSign * 5.0;
+                if (v >= 50.0 && v <= 90.0) g_sCtrl.safety.cfg.otp_c = v;
+            } else if (u8C == 4U) {
+                double v = g_sCtrl.safety.cfg.uvp_v + dSign * 0.5;
+                if (v < 0.0) v = 0.0;
+                if (v > 60.0) v = 60.0;
+                g_sCtrl.safety.cfg.uvp_v = v;
+                g_sCtrl.safety.cfg.uvp_enabled = (v > 0.0);
+            }
+        } else if (u8Key == (uint8_t)el15KEY_OK && u8C == 5U) {
+            el15_safety_clear(&g_sCtrl.safety);
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            g_sUi.eScreen = el15SCR_MENU;
+            g_sUi.u8ModeCursor = 1U;
+        }
+        return;
+    }
+
+    if (g_sUi.eScreen == el15SCR_COMM) {
+        uint8_t u8C = g_sUi.u8ModeCursor % 6U;
+        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8ModeCursor = (uint8_t)((u8C + 5U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8ModeCursor = (uint8_t)((u8C + 1U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_OK || u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
+            if (u8C == 1U) g_sCtrl.bt_enabled = !g_sCtrl.bt_enabled;
+            else if (u8C == 5U) g_sCtrl.remote_sense = !g_sCtrl.remote_sense;
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            g_sUi.eScreen = el15SCR_MENU;
+            g_sUi.u8ModeCursor = 5U;
+        }
+        return;
+    }
+
+    if (g_sUi.eScreen == el15SCR_DIAG) {
+        if (u8Key == (uint8_t)el15KEY_OK) {
+            g_sCtrl.diag_unlocked = !g_sCtrl.diag_unlocked;
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            g_sUi.eScreen = el15SCR_MENU;
+            g_sUi.u8ModeCursor = 7U;
         }
         return;
     }
@@ -219,15 +306,32 @@ static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.eScreen = el15SCR_PLOT;
         } else if (u8Key == (uint8_t)el15KEY_OK || u8Key == (uint8_t)el15KEY_RIGHT || u8Key == (uint8_t)el15KEY_DOWN) {
             g_sUi.eScreen = el15SCR_MODE;
+            g_sUi.u8ModeCursor = 0U;
         }
         return;
     }
 
-    // LOAD / BATT screens
-    if (u8Key == (uint8_t)el15KEY_BACK) {
+    // LOAD / BATT / DCR screens
+    if (u8Key == (uint8_t)el15KEY_OK) {
+        g_sUi.eScreen = el15SCR_MENU;
+        g_sUi.u8ModeCursor = 0U;
+    } else if (u8Key == (uint8_t)el15KEY_BACK) {
         g_sUi.eScreen = el15SCR_MODE;
+        g_sUi.u8ModeCursor = 0U;
     } else if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
         g_sUi.eScreen = el15SCR_PLOT;
+    } else if (g_sUi.eScreen == el15SCR_LOAD && (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN)) {
+        double dSign = (u8Key == (uint8_t)el15KEY_UP) ? 1.0 : -1.0;
+        if (g_sCtrl.func == EL15_FUNC_CURR) {
+            double v = g_sCtrl.curr_a + dSign * 0.1;
+            if (v >= 0.0 && v <= EL15_CURR_MAX) g_sCtrl.curr_a = v;
+        } else if (g_sCtrl.func == EL15_FUNC_VOLT) {
+            double v = g_sCtrl.volt_v + dSign * 0.5;
+            if (v >= EL15_VOLT_MIN && v <= EL15_VOLT_MAX) g_sCtrl.volt_v = v;
+        } else if (g_sCtrl.func == EL15_FUNC_POW) {
+            double v = g_sCtrl.pow_w + dSign * 1.0;
+            if (v >= 0.0 && v <= EL15_POW_MAX) g_sCtrl.pow_w = v;
+        }
     }
 }
 
@@ -262,7 +366,7 @@ int main(void)
     vEl15HistInit(&g_sHist);
     vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
     vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, (g_sAdc.eType == el15ADC_SC1641) ? 10U : 20U);
-    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.1");
+    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.2");
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
     vEl15ScpiBindDiag(&g_sHwDiag);

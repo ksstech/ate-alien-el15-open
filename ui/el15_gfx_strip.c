@@ -2,6 +2,9 @@
 // el15_gfx_strip.c — Zero-heap strip-clipped RGB565 primitives
 #include "el15_gfx_strip.h"
 #include "el15_font5x7.h"
+#include "el15_fonts.h"
+
+#include <stddef.h>
 
 static inline void vPlot(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, uint16_t u16Col)
 {
@@ -67,6 +70,25 @@ void vEl15StripRectOutline(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16
     vEl15StripRect(psSt, i16X, (int16_t)(i16Y + i16H - 1), i16W, 1, u16Col);
     vEl15StripRect(psSt, i16X, i16Y, 1, i16H, u16Col);
     vEl15StripRect(psSt, (int16_t)(i16X + i16W - 1), i16Y, 1, i16H, u16Col);
+}
+
+void vEl15StripRoundRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H, uint16_t u16Col)
+{
+    if (!psSt || i16W < 4 || i16H < 4) {
+        vEl15StripRect(psSt, i16X, i16Y, i16W, i16H, u16Col);
+        return;
+    }
+    vEl15StripRect(psSt, (int16_t)(i16X + 1), i16Y, (int16_t)(i16W - 2), 1, u16Col);
+    vEl15StripRect(psSt, i16X, (int16_t)(i16Y + 1), i16W, (int16_t)(i16H - 2), u16Col);
+    vEl15StripRect(psSt, (int16_t)(i16X + 1), (int16_t)(i16Y + i16H - 1), (int16_t)(i16W - 2), 1, u16Col);
+}
+
+void vEl15StripRoundCard(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H, uint16_t u16Fill, uint16_t u16Border)
+{
+    vEl15StripRoundRect(psSt, i16X, i16Y, i16W, i16H, u16Border);
+    if (i16W > 2 && i16H > 2) {
+        vEl15StripRoundRect(psSt, (int16_t)(i16X + 1), (int16_t)(i16Y + 1), (int16_t)(i16W - 2), (int16_t)(i16H - 2), u16Fill);
+    }
 }
 
 void vEl15StripText(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, uint8_t u8Scale)
@@ -151,4 +173,108 @@ void vEl15StripBigNum(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char
         }
         if (cx >= psSt->i16W) break;
     }
+}
+
+static inline uint16_t u16Blend2(uint16_t u16Bg, uint16_t u16Fg, uint8_t u8A)
+{
+    if (u8A == 3U) return u16Fg;
+    uint32_t br = (u16Bg >> 11) & 0x1FU, bg = (u16Bg >> 5) & 0x3FU, bb = u16Bg & 0x1FU;
+    uint32_t fr = (u16Fg >> 11) & 0x1FU, fg = (u16Fg >> 5) & 0x3FU, fb = u16Fg & 0x1FU;
+    uint32_t w  = (u8A == 2U) ? 2U : 1U;
+    uint32_t iw = 3U - w;
+    uint32_t r  = (fr * w + br * iw + 1U) / 3U;
+    uint32_t g  = (fg * w + bg * iw + 1U) / 3U;
+    uint32_t b  = (fb * w + bb * iw + 1U) / 3U;
+    return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static const el15_aafont_t *psSelectFont(el15_font_e eFont)
+{
+    if (eFont == el15FONT_LG) return &s_sFontLg14x24;
+    if (eFont == el15FONT_MD) return &s_sFontMd10x16;
+    return &s_sFontSm7x12;
+}
+
+static uint8_t u8DecodeGlyph(const uint8_t **pp, el15_font_e eFont)
+{
+    const uint8_t *p = *pp;
+    uint8_t u8Idx = (uint8_t)('?' - 0x20U);
+    if (eFont == el15FONT_LG) {
+        // Lg14x24 table: "0123456789.- VAWmΩ°C"
+        static const char acLg[] = "0123456789.- VAWm";
+        if (p[0] == 0xCEU && p[1] == 0xA9U) { *pp += 2; return 17U; } // Ω
+        if (p[0] == 0xC2U && p[1] == 0xB0U) { *pp += 2; return 18U; } // °
+        if (p[0] == 'C')                    { *pp += 1; return 19U; }
+        for (uint8_t i = 0U; acLg[i]; i++) {
+            if ((uint8_t)acLg[i] == p[0]) { *pp += 1; return i; }
+        }
+        *pp += 1;
+        return 12U; // space fallback
+    }
+    if (p[0] == 0xC2U && p[1] == 0xB0U) { *pp += 2; return 95U; } // °
+    if (p[0] == 0xCEU && p[1] == 0xA9U) { *pp += 2; return 96U; } // Ω
+    if (p[0] == 0xC2U && p[1] == 0xB5U) { *pp += 2; return 97U; } // µ
+    if (p[0] == 0xC2U && p[1] == 0xB1U) { *pp += 2; return 98U; } // ±
+    if (p[0] >= 0x20U && p[0] <= 0x7EU) { u8Idx = (uint8_t)(p[0] - 0x20U); }
+    *pp += 1;
+    return u8Idx;
+}
+
+int16_t i16El15StripMeasureAa(const char *pcStr, el15_font_e eFont)
+{
+    if (!pcStr) return 0;
+    const el15_aafont_t *psF = psSelectFont(eFont);
+    int16_t i16Count = 0;
+    const uint8_t *p = (const uint8_t *)pcStr;
+    while (*p) {
+        (void)u8DecodeGlyph(&p, eFont);
+        i16Count++;
+    }
+    return (int16_t)(i16Count * (int16_t)psF->u8W);
+}
+
+void vEl15StripTextAa(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, el15_font_e eFont)
+{
+    if (!psSt || !psSt->pu16Buf || !pcStr) return;
+    const el15_aafont_t *psF = psSelectFont(eFont);
+    if (i16Y + (int16_t)psF->u8H <= psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
+
+    int16_t i16RowStart = (psSt->i16Sy > i16Y) ? (int16_t)(psSt->i16Sy - i16Y) : 0;
+    int16_t i16RowEnd   = (int16_t)(psSt->i16Sy + psSt->i16Sh - i16Y);
+    if (i16RowEnd > (int16_t)psF->u8H) i16RowEnd = (int16_t)psF->u8H;
+
+    uint32_t u32GlyphSz = (uint32_t)psF->u8H * psF->u8RowBytes;
+    int16_t  i16CurX    = i16X;
+    const uint8_t *p    = (const uint8_t *)pcStr;
+    while (*p && i16CurX < psSt->i16W) {
+        uint8_t u8Idx = u8DecodeGlyph(&p, eFont);
+        if (i16CurX + (int16_t)psF->u8W > 0 && u8Idx < psF->u8Count) {
+            const uint8_t *pu8G = &psF->pu8Data[(uint32_t)u8Idx * u32GlyphSz];
+            for (int16_t r = i16RowStart; r < i16RowEnd; r++) {
+                const uint8_t *pu8Row = &pu8G[(uint32_t)r * psF->u8RowBytes];
+                uint16_t *pu16Dst = &psSt->pu16Buf[(int32_t)(i16Y + r - psSt->i16Sy) * psSt->i16W];
+                for (int16_t c = 0; c < (int16_t)psF->u8W; c++) {
+                    int16_t px = (int16_t)(i16CurX + c);
+                    if (px < 0 || px >= psSt->i16W) continue;
+                    uint8_t u8A = (pu8Row[c >> 2] >> ((c & 3) * 2)) & 3U;
+                    if (u8A != 0U) {
+                        pu16Dst[px] = u16Blend2(pu16Dst[px], u16Col, u8A);
+                    }
+                }
+            }
+        }
+        i16CurX = (int16_t)(i16CurX + (int16_t)psF->u8W);
+    }
+}
+
+void vEl15StripTextRightAa(el15_strip_t *psSt, int16_t i16RightX, int16_t i16Y, const char *pcStr, uint16_t u16Col, el15_font_e eFont)
+{
+    int16_t w = i16El15StripMeasureAa(pcStr, eFont);
+    vEl15StripTextAa(psSt, (int16_t)(i16RightX - w), i16Y, pcStr, u16Col, eFont);
+}
+
+void vEl15StripTextCenterAa(el15_strip_t *psSt, int16_t i16Cx, int16_t i16Y, const char *pcStr, uint16_t u16Col, el15_font_e eFont)
+{
+    int16_t w = i16El15StripMeasureAa(pcStr, eFont);
+    vEl15StripTextAa(psSt, (int16_t)(i16Cx - w / 2), i16Y, pcStr, u16Col, eFont);
 }
