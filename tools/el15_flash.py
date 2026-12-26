@@ -241,8 +241,8 @@ def cmd_flash(args: argparse.Namespace) -> int:
             raise RuntimeError("EL15 not responding in DFU mode (AF 10)")
 
         plen = resp[3]
+        dev_id = resp[4:8] if plen >= 4 else segs[0].dev_id
         if plen >= 4 and not args.force:
-            dev_id = resp[4:8]
             fw_id = segs[0].dev_id
             if dev_id[:2] != fw_id[:2]:
                 raise RuntimeError(
@@ -250,21 +250,22 @@ def cmd_flash(args: argparse.Namespace) -> int:
                 )
             if dev_id != fw_id:
                 print(
-                    f"Note: device HW/sub={dev_id.hex(' ')} (HW {dev_id[2]/10:.1f}), "
-                    f"image hdr={fw_id.hex(' ')} (model 0x0307 matched)"
+                    f"Note: adapting segment header DevID {fw_id.hex(' ')} -> {dev_id.hex(' ')} "
+                    f"(EL15 HW {dev_id[2]/10:.1f})"
                 )
 
         # Step 2: Flash each segment
         done = 0
         for sidx, seg in enumerate(segs, start=1):
-            print(f"[seg {sidx}/{len(segs)}] Sending header (AF 11)...")
-            r = xfer(dev, make_packet(0x11, 0x00, seg.header), timeout_ms=3000)
-            if not r or r[0] != 0xDF or r[1] != 0x11:
+            hdr = (dev_id + seg.header[4:]) if (plen >= 4 and dev_id[:2] == seg.dev_id[:2]) else seg.header
+            print(f"[seg {sidx}/{len(segs)}] Sending header (AF 11): {hdr.hex(' ')}...")
+            r = xfer(dev, make_packet(0x11, 0x00, hdr), timeout_ms=3000)
+            if not r or r[0] != 0xDF or r[1] != 0x11 or (len(r) >= 5 and r[4] != 0x00):
                 raise RuntimeError(f"seg{sidx} header rejected: {r[:8].hex(' ')}")
 
             print(f"[seg {sidx}/{len(segs)}] Erasing flash (AF 12)...")
             r = xfer(dev, make_packet(0x12, 0x00), timeout_ms=15000)
-            if not r or r[0] != 0xDF or r[1] != 0x12:
+            if not r or r[0] != 0xDF or r[1] != 0x12 or (len(r) >= 5 and r[4] != 0x00):
                 raise RuntimeError(f"seg{sidx} erase failed: {r[:8].hex(' ')}")
 
             data = seg.payload_enc
@@ -288,8 +289,8 @@ def cmd_flash(args: argparse.Namespace) -> int:
 
             print(f"[seg {sidx}/{len(segs)}] Committing (AF 14)...")
             r = xfer(dev, make_packet(0x14, 0x00), timeout_ms=10000)
-            if not r:
-                raise RuntimeError(f"seg{sidx} commit timed out")
+            if not r or r[0] != 0xDF or r[1] != 0x14 or (len(r) >= 5 and r[4] != 0x00):
+                raise RuntimeError(f"seg{sidx} commit failed: {r[:8].hex(' ') if r else 'timeout'}")
 
         # Step 3: Verify & reboot (AF 15)
         time.sleep(0.5)
