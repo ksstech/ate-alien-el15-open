@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Stage 0 Live `1,024 KiB` Flash Backup & Critical P1 NZW Bootloader Protection (`bsp/at32f403a/el15_flash_nzw.h`, `bsp/at32f403a/el15_usbd_cdc.c`, `tools/el15_flash.py`, `docs/HARDWARE_MAP.md`, `docs/TODO.md`):**
+  - Probed stock USB-HID DFU (`2E3C:5745`): `DF 10` confirmed `07 03 14 01` (EL15 HW `2.0`, bootloader date `2025-02-20`) and proved `AF 11` requires exact 4-byte `DevID` match (`0x14` for HW 2.0).
+  - Flashed Stage 0 `build/el15_dumper.atk` (`3,044 B`) to `0x08001000`; bare-metal AT32F403A USB-CDC (`1209:E115`) enumerated cleanly on first boot and completed a double-read SHA-256 verified `1,024 KiB` backup (`backup_el15/`, gitignored).
+  - Verified on silicon: `0x1FFFF7E0 = 1024 KiB` Flash, `EOPB0 = 0xFE` (`128 KiB` ZW / `224 KiB` SRAM), `FAP = 0xFF` (SWD readout protected), Stage-1 boot stub at `0x08000000` (`2,485 B`), **real `36 KiB` USB-HID DFU bootloader at `0x080C8000..0x080D0FFF`**, OEM NV at `0x080AF000` and `0x080E1000..0x080FBFFF`, and unit identity at `0x080FF800` (sector `511`).
+  - **P1 Critical Fix:** Hard-bounded `el15_flash_nzw.h` LittleFS partition strictly to **`0x08062000..0x080ADFFF` (`304 KiB` = `152 × 2 KiB` verified `0xFF`-empty sectors)** so `0x080C8000` DFU bootloader, stock `seg2`, and all OEM NV/calibration sectors can NEVER be erased.
 - **Live Hardware Discovery, `0x00` Protocol Alignment & ATORCH T3 USB-C Baseline (`proto/el15_atk_proto.c`, `tests/host/test_el15.c`, `docs/RESEARCH.md`, `docs/TODO.md`):**
   - Probed physical EL15 over local BLE (`FFF0`): verified **HW `V2.0` (`0x14`, `LTD2220`)**, stock **FW `V1.8` (`0x12`)**, device ID `0x0307`, BT name `"EL15"`, and exact broadcast identify reply `DF FF FF 00 02 07 03 17`.
   - Updated `proto/el15_atk_proto.c` to echo request `dev_id` on `0x00` broadcast identify (matching stock byte-for-byte) and updated ASan/UBSan test assertion in `tests/host/test_el15.c`.

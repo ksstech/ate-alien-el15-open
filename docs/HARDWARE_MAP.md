@@ -16,7 +16,7 @@ Extracted from official `atk_el15_v1.8.atk` (pair 2, `v2_seg1.bin` linked at `0x
 | **Flash** | **`1,024 KiB`** (`0x08000000..0x080FFFFF`, `2 KiB` sectors; `128 KiB` ZW / `896 KiB` NZW) | `v2_seg1:0x08006B6A` (`cmp r2, #0x80000`), `0x08002B3A` (`sector 501`) |
 | **USB-C Input** | Strictly **`5 V ⎓ 2 A`** nominal (`4.75–5.25 V`), NO USB-PD negotiation | *EL15 User Manual V1.3* Table 1.0 (PDF p. 4); exact brownout/abs-max **unverified** |
 | **Package** | LQFP100 (`GPIOA..GPIOE`) | Full `GPIOD`/`GPIOE` XMC + `SPI4` pins (`PE2..PE10`) |
-| **Protected Regions** | `0x08000000..0x08000FFF` (`4 KiB` bootloader) and `0x080FA000..0x080FFFFF` (`24 KiB` OEM NV/cal) | Must remain untouched during flashing |
+| **Protected Regions** | `0x08000000..0x08000FFF` (`4 KiB` Stage-1 boot stub) and **`0x080AF000..0x080FFFFF`** (`324 KiB`: OEM NV `0x080AF000`, **real `36 KiB` USB-HID DFU bootloader at `0x080C8000..0x080D0FFF`**, OEM settings/LIST/calibration `0x080E1000..0x080FBFFF`, unit identity sector `511` at `0x080FF800`) | **Verified from live Stage 0 `1,024 KiB` dump** (`2026-12-26`); safe empty NZW LittleFS window is **`0x08062000..0x080ADFFF` (`304 KiB`)** |
 
 ## 2. Active On-Chip Peripherals (`v2_seg1.bin` & `v2_seg2.bin`)
 

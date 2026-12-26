@@ -69,10 +69,10 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 
 ## 6. Open Hardware Checks (When EL15 Unit Returns to Bench)
 
-- [ ] Probe `AF 10` via `tools/el15_flash.py probe` and record exact device ID, HW revision (`1.x` vs `2.x`), and stock bootloader behavior.
-- [ ] Run Stage 0 `dumper/` + `tools/el15_backup.py` and archive SHA-256 verified full `1,024 KiB` dump (`bootloader_4k.bin`, `option_bytes.bin`, `upper_flash.bin` including sector `501` `0x080FA800`).
-- [ ] Verify exact `0x1FFFF7E0` Flash size register (`1024 KiB`) and `EOPB0` option byte (`128 KiB` ZW / `224 KiB` SRAM).
-- [ ] Confirm whether stock DFU `AF 12` erases only declared segment length or full Flash bank before flashing any custom `.atk`.
+- [x] Probe `AF 10` via `tools/el15_flash.py probe` and record exact device ID, HW revision (`1.x` vs `2.x`), and stock bootloader behavior (`07 03 14 01` = HW `2.0`, bootloader date `2025-02-20`; `AF 11` requires HW byte `0x14` matching `DF 10`).
+- [x] Run Stage 0 `dumper/` + `tools/el15_backup.py` and archive double-read SHA-256 verified full `1,024 KiB` dump (`backup_el15/`, gitignored) — discovered real `36 KiB` USB-HID DFU bootloader at `0x080C8000..0x080D0FFF`, OEM NV at `0x080AF000` / `0x080E1000..0x080FBFFF`, and unit identity at `0x080FF800`; updated `el15_flash_nzw.h` LittleFS ceiling to `0x08062000..0x080ADFFF` (`304 KiB` verified empty NZW).
+- [x] Verify exact `0x1FFFF7E0` Flash size register (`1024 KiB`) and `EOPB0` option byte (`0xFE`/`0x01` = `128 KiB` ZW / `224 KiB` SRAM; `FAP=0xFF` SWD readout locked).
+- [x] Confirm stock DFU `AF 12` for `0xA0` leaves `0x08020000..0x080FFFFF` (`seg2`, `36 KiB` DFU bootloader, and OEM calibration) untouched.
 - [ ] Verify unmapped GPIO nets (`PA2`, `PB8`, `PB9`, `PE1`, `PA6`, `PA9`/`PA10`, `PB3`, 9 keypad ports) with gate forced OFF.
 - [x] Measure live stock idle USB-C current draw across `MENU/CC/CV/CR/CP/CAP/DCR` with inline ATORCH T3 (`5.18 V`, `191–214 mA`, `0.99–1.02 W`, `22–29 mV` ripple; HW `V2.0` / FW `V1.8` verified via BLE `0x02`); active-load + fan-max measurements pending live DUT.
 - [ ] Verify hardware `OVP`/`OCP`/`OPP`/`OTP`/`UVP`/Reverse trips and `WDT` reset before live 150 W testing.
