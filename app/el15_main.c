@@ -53,6 +53,7 @@ static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option 
 typedef struct {
     el15_screen_e eScreen;
     uint8_t       u8Focus;
+    uint8_t       u8SubAction;
 } el15_nav_entry_t;
 
 #define el15NAV_STACK_MAX 8U
@@ -255,8 +256,9 @@ static void vLoadSettingsFromFlash(void)
 static void vNavPush(el15_screen_e eNext, uint8_t u8NextFocus)
 {
     if (g_u8NavDepth < el15NAV_STACK_MAX) {
-        g_asNavStack[g_u8NavDepth].eScreen = g_sUi.eScreen;
-        g_asNavStack[g_u8NavDepth].u8Focus = g_sUi.u8Focus;
+        g_asNavStack[g_u8NavDepth].eScreen     = g_sUi.eScreen;
+        g_asNavStack[g_u8NavDepth].u8Focus     = g_sUi.u8Focus;
+        g_asNavStack[g_u8NavDepth].u8SubAction = g_sUi.u8SubAction;
         g_u8NavDepth++;
     }
     g_sUi.eScreen = eNext;
@@ -267,8 +269,9 @@ static void vNavPop(el15_screen_e eFallback)
 {
     if (g_u8NavDepth > 0U) {
         g_u8NavDepth--;
-        g_sUi.eScreen = g_asNavStack[g_u8NavDepth].eScreen;
-        g_sUi.u8Focus = g_asNavStack[g_u8NavDepth].u8Focus;
+        g_sUi.eScreen     = g_asNavStack[g_u8NavDepth].eScreen;
+        g_sUi.u8Focus     = g_asNavStack[g_u8NavDepth].u8Focus;
+        g_sUi.u8SubAction = g_asNavStack[g_u8NavDepth].u8SubAction;
     } else {
         g_sUi.eScreen = eFallback;
         g_sUi.u8Focus = 0U;
@@ -280,6 +283,10 @@ static void vNavGoHome(void)
     g_u8NavDepth  = 0U;
     g_sUi.eScreen = g_eActiveOpScreen;
     g_sUi.u8Focus = 0U;
+    if (g_eActiveOpScreen == el15SCR_MAIN) {
+        uint8_t u8Idx = 0U;
+        if (psEl15ProfModeBanner(&g_sProf, &u8Idx)) g_sUi.u8SubAction = u8Idx;
+    }
 }
 
 // ###################################### DIGIT-EDIT POPOVER #####################################
@@ -289,7 +296,8 @@ enum {
     EDIT_SET_CC, EDIT_SET_CV, EDIT_SET_CR, EDIT_SET_CP,
     EDIT_BATT_I, EDIT_BATT_CUT,
     EDIT_DCR_I1, EDIT_DCR_I2,
-    EDIT_DISP_BRIG, EDIT_DISP_DIM
+    EDIT_DISP_BRIG, EDIT_DISP_DIM,
+    EDIT_PROF_SET, EDIT_PROF_CUT, EDIT_PROF_OVP, EDIT_PROF_OCP, EDIT_PROF_OPP, EDIT_PROF_OTP
 };
 
 static void vOpenNumEdit(uint8_t u8Target, const char *pcTitle, const char *pcUnit,
@@ -315,12 +323,53 @@ static void vOpenNumEdit(uint8_t u8Target, const char *pcTitle, const char *pcUn
 
 static double dMinD(double a, double b) { return (a < b) ? a : b; }
 
+static bool bPersistProfiles(void)
+{
+    if (!g_sStorage.bMounted) return false;
+    WDT_CMD = WDT_CMD_RELOAD;
+    int iRv = xEl15StorageSaveProfiles(&g_sStorage, &g_sProf);
+    WDT_CMD = WDT_CMD_RELOAD;
+    return (iRv == 0);
+}
+
 static void vCommitNumEdit(uint32_t u32Now_ms)
 {
     el15_num_edit_t *e = &g_sUi.sEdit;
     double dScale = 1.0;
     for (uint8_t i = 0U; i < e->u8FracDigs; i++) dScale *= 10.0;
     double dVal = (double)e->i32Val / dScale;
+
+    if (e->u8TargetId >= EDIT_PROF_SET) {
+        uint8_t u8Slot = g_sUi.u8SubAction % el15PROF_MAX;
+        el15_profile_t sP = g_sProf.asProf[u8Slot];
+        if (e->u8TargetId == EDIT_PROF_SET) {
+            if (sP.eOpMode == EL15_OPMODE_BATT || (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_CURR)) {
+                sP.u32Set_mA = (uint32_t)(dVal * 1000.0 + 0.5);
+            } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_VOLT) {
+                sP.u32Set_mV = (uint32_t)(dVal * 1000.0 + 0.5);
+            } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_RES) {
+                sP.u32Set_mOhm = (uint32_t)(dVal * 1000.0 + 0.5);
+            } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_POW) {
+                sP.u32Set_mW = (uint32_t)(dVal * 1000.0 + 0.5);
+            }
+        } else if (e->u8TargetId == EDIT_PROF_CUT) {
+            sP.u32BattCut_mV = (uint32_t)(dVal * 1000.0 + 0.5);
+        } else if (e->u8TargetId == EDIT_PROF_OVP) {
+            sP.u32Ovp_mV = (uint32_t)(dVal * 1000.0 + 0.5);
+        } else if (e->u8TargetId == EDIT_PROF_OCP) {
+            sP.u32Ocp_mA = (uint32_t)(dVal * 1000.0 + 0.5);
+        } else if (e->u8TargetId == EDIT_PROF_OPP) {
+            sP.u32Opp_mW = (uint32_t)(dVal * 1000.0 + 0.5);
+        } else if (e->u8TargetId == EDIT_PROF_OTP) {
+            sP.u16Otp_degC = (uint16_t)(dVal + 0.5);
+        }
+        e->bActive = false;
+        (void)xEl15ProfSave(&g_sProf, u8Slot, &sP);
+        bool bOk = bPersistProfiles();
+        vShowToast(bOk ? "Profile saved" : "Profile updated", bOk, u32Now_ms);
+        return;
+    }
+
     switch (e->u8TargetId) {
     case EDIT_OVP:       g_sCtrl.safety.cfg.ovp_v = dVal; break;
     case EDIT_OCP:       g_sCtrl.safety.cfg.ocp_a = dVal; break;
@@ -471,7 +520,17 @@ static void vHandleTextEditKey(uint8_t u8Key, uint32_t u32Now_ms)
         int iEnd = (int)el15TEXT_EDIT_MAX - 1;
         while (iEnd >= 0 && acTrim[iEnd] == ' ') acTrim[iEnd--] = '\0';
         t->bActive = false;
-        vSaveCurrentToProfileSlot(t->u8SlotIdx, acTrim, u32Now_ms);
+        if (t->u8SlotIdx < el15PROF_MAX && g_sProf.asProf[t->u8SlotIdx].u8Valid) {
+            el15_profile_t sP = g_sProf.asProf[t->u8SlotIdx];
+            memset(sP.acName, 0, sizeof(sP.acName));
+            if (acTrim[0]) strncpy(sP.acName, acTrim, el15PROF_NAME_MAX - 1U);
+            else           snprintf(sP.acName, sizeof(sP.acName), "PROF P%u", (unsigned)t->u8SlotIdx);
+            (void)xEl15ProfSave(&g_sProf, t->u8SlotIdx, &sP);
+            bool bOk = bPersistProfiles();
+            vShowToast(bOk ? "Name saved" : "Name updated", bOk, u32Now_ms);
+        } else {
+            vSaveCurrentToProfileSlot(t->u8SlotIdx, acTrim, u32Now_ms);
+        }
     } else if (u8Key == (uint8_t)el15KEY_BACK) {
         t->bActive = false;
         vShowToast("Save cancelled", false, u32Now_ms);
@@ -745,10 +804,73 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         else if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
             g_sUi.u8SubAction = (g_sUi.u8SubAction == 0U) ? 1U : 0U;
         } else if (u8Key == (uint8_t)el15KEY_OK) {
-            if (g_sUi.u8SubAction == 0U) vActivateProfileSlot(u8C, u32Now_ms);
-            else                         vOpenProfileNameEdit(u8C);
+            if (g_sUi.u8SubAction == 0U) {
+                vActivateProfileSlot(u8C, u32Now_ms);
+            } else {
+                // Direct profile editor: initialize slot if empty without disturbing live load
+                if (!g_sProf.asProf[u8C].u8Valid) {
+                    vSaveCurrentToProfileSlot(u8C, NULL, u32Now_ms);
+                }
+                vNavPush(el15SCR_PROF_EDIT, 0U);
+                g_sUi.u8SubAction = u8C;
+            }
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPop(el15SCR_MENU);
+        }
+        break;
+    }
+
+    case el15SCR_PROF_EDIT: {
+        uint8_t u8Slot = g_sUi.u8SubAction % el15PROF_MAX;
+        uint8_t u8F    = g_sUi.u8Focus % 9U;
+        el15_profile_t sP = g_sProf.asProf[u8Slot];
+        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8Focus = (uint8_t)((u8F + 8U) % 9U);
+        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 9U);
+        else if (u8Key == (uint8_t)el15KEY_OK) {
+            double dPOvp = (double)sP.u32Ovp_mV / 1000.0;
+            double dPOcp = (double)sP.u32Ocp_mA / 1000.0;
+            double dPOpp = (double)sP.u32Opp_mW / 1000.0;
+            switch (u8F) {
+            case 0U: vOpenProfileNameEdit(u8Slot); break;
+            case 1U: {
+                // Cycle CC -> CV -> CR -> CP -> BATT -> DCR
+                uint8_t u8M = (sP.eOpMode == EL15_OPMODE_BATT) ? 4U :
+                              (sP.eOpMode == EL15_OPMODE_DCR)  ? 5U : (uint8_t)sP.eFunc;
+                u8M = (uint8_t)((u8M + 1U) % 6U);
+                if (u8M < 4U)       { sP.eOpMode = EL15_OPMODE_FIXED; sP.eFunc = (el15_func_e)u8M; }
+                else if (u8M == 4U) { sP.eOpMode = EL15_OPMODE_BATT;  sP.eFunc = EL15_FUNC_CURR; }
+                else                { sP.eOpMode = EL15_OPMODE_DCR;   sP.eFunc = EL15_FUNC_CURR; }
+                (void)xEl15ProfSave(&g_sProf, u8Slot, &sP);
+                bool bOk = bPersistProfiles();
+                vShowToast(bOk ? "Mode saved" : "Mode updated", bOk, u32Now_ms);
+                break;
+            }
+            case 2U:
+                if (sP.eOpMode == EL15_OPMODE_BATT || (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_CURR)) {
+                    vOpenNumEdit(EDIT_PROF_SET, "Prof Curr", "A", (double)sP.u32Set_mA / 1000.0, 0.0, dMinD(EL15_CURR_MAX, dPOcp), 5U, 3U);
+                } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_VOLT) {
+                    vOpenNumEdit(EDIT_PROF_SET, "Prof Volt", "V", (double)sP.u32Set_mV / 1000.0, EL15_VOLT_MIN, dMinD(EL15_VOLT_MAX, dPOvp), 4U, 2U);
+                } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_RES) {
+                    vOpenNumEdit(EDIT_PROF_SET, "Prof Res", "Ω", (double)sP.u32Set_mOhm / 1000.0, EL15_RES_MIN, EL15_RES_MAX, 5U, 1U);
+                } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_POW) {
+                    vOpenNumEdit(EDIT_PROF_SET, "Prof Pow", "W", (double)sP.u32Set_mW / 1000.0, 0.0, dMinD(EL15_POW_MAX, dPOpp), 5U, 2U);
+                } else {
+                    vShowToast("DCR uses I1/I2 on DCR screen", false, u32Now_ms);
+                }
+                break;
+            case 3U: vOpenNumEdit(EDIT_PROF_CUT, "Prof Cutoff", "V", (double)sP.u32BattCut_mV / 1000.0, 0.1, dMinD(60.0, dPOvp), 4U, 2U); break;
+            case 4U: vOpenNumEdit(EDIT_PROF_OVP, "Prof OVP", "V", dPOvp, 0.5, 62.0,  4U, 2U); break;
+            case 5U: vOpenNumEdit(EDIT_PROF_OCP, "Prof OCP", "A", dPOcp, 0.1, 12.5,  4U, 2U); break;
+            case 6U: vOpenNumEdit(EDIT_PROF_OPP, "Prof OPP", "W", dPOpp, 0.5, 153.0, 4U, 1U); break;
+            case 7U: vOpenNumEdit(EDIT_PROF_OTP, "Prof OTP", "°C", (double)sP.u16Otp_degC, 50.0, 90.0, 2U, 0U); break;
+            case 8U:
+                sP.u8Sense4W = sP.u8Sense4W ? 0U : 1U;
+                (void)xEl15ProfSave(&g_sProf, u8Slot, &sP);
+                { bool bOk = bPersistProfiles(); vShowToast(bOk ? "Sense saved" : "Sense updated", bOk, u32Now_ms); }
+                break;
+            }
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            vNavPop(el15SCR_PROFILES);
         }
         break;
     }

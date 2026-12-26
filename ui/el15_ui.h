@@ -29,8 +29,9 @@ typedef enum {
     el15SCR_PROT     = 8,  // Protection thresholds editor
     el15SCR_COMM     = 9,  // USB/BLE/SPP/4W comm settings
     el15SCR_DIAG     = 10, // Diagnostics, self-test, SYST:DIAG & DFU/OTA
-    el15SCR_PROFILES = 11, // NVS test profiles P0..P9 (Load / Save)
-    el15SCR_SYSTEM   = 12, // Display brightness, dim, saver, buzzer, boot mode, *RST
+    el15SCR_PROFILES  = 11, // NVS test profiles P0..P7 (Load / Edit)
+    el15SCR_SYSTEM    = 12, // Display brightness, dim, saver, buzzer, boot mode, *RST
+    el15SCR_PROF_EDIT = 13, // Direct profile editor (Name, Mode, Setpoint, Cutoff, OxP, Sense)
 } el15_screen_e;
 
 typedef void (*el15_strip_flush_fn)(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd);
@@ -63,7 +64,7 @@ typedef struct {
     el15_screen_e     eScreen;
     uint8_t           u8Focus;        // Highlighted card/row/tile index on current screen
     el15_plot_ctrl_t *psPlot;         // Optional GRAPHS pause/cursor/pan controller
-    uint8_t           u8SubAction;    // PROFILES: 0=LOAD,1=SAVE; MAIN: valid profile idx (0..7)
+    uint8_t           u8SubAction;    // PROFILES: 0=LOAD,1=EDIT; MAIN: valid prof idx; PROF_EDIT: slot 0..7
     el15_num_edit_t   sEdit;          // Optional active digit-by-digit numeric edit popover
     el15_text_edit_t  sTextEdit;      // Optional active profile name text-edit popover
     uint8_t           u8HelpPage;     // 0=off, 1=context screen help, 2=global keys & SCPI help

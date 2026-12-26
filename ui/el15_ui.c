@@ -567,22 +567,35 @@ static void vRenderProtect(el15_strip_t *psSt, const el15_ui_state_t *psUi, cons
     vDrawFooter(psSt, "U/D:Select  OK:Edit/Clear  Back:Return");
 }
 
-// ###################################### 9. PROFILES (P0..P9 Load/Save) #########################
+// ###################################### 9. PROFILES (P0..P7 Load/Edit) #########################
+
+static void vFmtProfSetpoint(const el15_profile_t *psP, char *pcOut, size_t xSz)
+{
+    if (psP->eOpMode == EL15_OPMODE_BATT || (psP->eOpMode == EL15_OPMODE_FIXED && psP->eFunc == EL15_FUNC_CURR)) {
+        snprintf(pcOut, xSz, "%.2fA", (double)psP->u32Set_mA / 1000.0);
+    } else if (psP->eOpMode == EL15_OPMODE_FIXED && psP->eFunc == EL15_FUNC_VOLT) {
+        snprintf(pcOut, xSz, "%.2fV", (double)psP->u32Set_mV / 1000.0);
+    } else if (psP->eOpMode == EL15_OPMODE_FIXED && psP->eFunc == EL15_FUNC_RES) {
+        snprintf(pcOut, xSz, "%.1fΩ", (double)psP->u32Set_mOhm / 1000.0);
+    } else if (psP->eOpMode == EL15_OPMODE_FIXED && psP->eFunc == EL15_FUNC_POW) {
+        snprintf(pcOut, xSz, "%.1fW", (double)psP->u32Set_mW / 1000.0);
+    } else {
+        snprintf(pcOut, xSz, "2-PLS");
+    }
+}
 
 static void vRenderProfiles(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
 {
     char acBuf[40];
     uint8_t u8Sel = psUi->u8Focus % el15PROF_MAX;
-    bool bSave = (psUi->u8SubAction != 0U);
+    bool bEdit = (psUi->u8SubAction != 0U);
 
-    // Header strip with Load / Save action indicator
     vEl15StripRoundCard(psSt, 6, 22, 308, 18, COL_BLUE_BG, COL_BORDER);
     snprintf(acBuf, sizeof(acBuf), "NVS PROFILES (%u/%u)", (unsigned)(u8Sel + 1U), (unsigned)el15PROF_MAX);
     vEl15StripTextAa(psSt, 12, 25, acBuf, COL_TEXT, el15FONT_SM);
-    vDrawPill(psSt, 224, 24, 40, 14, !bSave ? COL_GREEN : COL_PILL_BG, !bSave ? COL_DARK : COL_MUTED, "LOAD");
-    vDrawPill(psSt, 268, 24, 42, 14, bSave ? COL_AMBER : COL_PILL_BG, bSave ? COL_DARK : COL_MUTED, "SAVE");
+    vDrawPill(psSt, 224, 24, 40, 14, !bEdit ? COL_GREEN : COL_PILL_BG, !bEdit ? COL_DARK : COL_MUTED, "LOAD");
+    vDrawPill(psSt, 268, 24, 42, 14, bEdit ? COL_AMBER : COL_PILL_BG, bEdit ? COL_DARK : COL_MUTED, "EDIT");
 
-    // 5-row scrolling window over P0..P9
     uint8_t u8First = (u8Sel >= 5U) ? (uint8_t)(u8Sel - 4U) : 0U;
     for (uint8_t r = 0U; r < 5U; r++) {
         uint8_t u8Idx = (uint8_t)(u8First + r);
@@ -595,15 +608,65 @@ static void vRenderProfiles(el15_strip_t *psSt, const el15_ui_state_t *psUi, con
             snprintf(acBuf, sizeof(acBuf), "P%u  %.14s", (unsigned)u8Idx, psP->acName);
             vEl15StripTextAa(psSt, 14, (int16_t)(y + 4), acBuf, COL_TEXT, el15FONT_SM);
             vDrawPill(psSt, 198, (int16_t)(y + 3), 36, 14, COL_PILL_BG, COL_CYAN, pcM);
-            snprintf(acBuf, sizeof(acBuf), "%.2fA", (double)psP->u32Set_mA / 1000.0);
+            vFmtProfSetpoint(psP, acBuf, sizeof(acBuf));
             vEl15StripTextRightAa(psSt, 306, (int16_t)(y + 4), acBuf, COL_GREEN, el15FONT_SM);
         } else {
-            snprintf(acBuf, sizeof(acBuf), "P%u  (Empty slot)", (unsigned)u8Idx);
+            snprintf(acBuf, sizeof(acBuf), "P%u  (Empty - EDIT to add)", (unsigned)u8Idx);
             vEl15StripTextAa(psSt, 14, (int16_t)(y + 4), acBuf, COL_MUTED, el15FONT_SM);
         }
     }
-    vDrawFooter(psSt, bSave ? "U/D:Slot  L/R:Mode  OK:Save  Back"
+    vDrawFooter(psSt, bEdit ? "U/D:Slot  L/R:Mode  OK:Edit  Back"
                             : "U/D:Slot  L/R:Mode  OK:Load  Back");
+}
+
+// ###################################### 9b. DIRECT PROFILE EDITOR ##############################
+
+static void vRenderProfEdit(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
+{
+    static const char *const apcLbl[9] = {
+        "Name", "Mode", "Setpoint", "Cutoff V (BATT)",
+        "OVP Limit", "OCP Limit", "OPP Limit", "OTP Limit", "Sense (XT30)"
+    };
+    uint8_t u8Slot = psUi->u8SubAction % el15PROF_MAX;
+    uint8_t u8Sel  = psUi->u8Focus % 9U;
+    const el15_profile_t *psP = (psProf && psProf->asProf[u8Slot].u8Valid) ? &psProf->asProf[u8Slot] : NULL;
+
+    char acBuf[40];
+    vEl15StripRoundCard(psSt, 6, 22, 308, 18, COL_BLUE_BG, COL_BORDER);
+    snprintf(acBuf, sizeof(acBuf), "EDIT PROFILE P%u (%u/9)", (unsigned)u8Slot, (unsigned)(u8Sel + 1U));
+    vEl15StripTextAa(psSt, 12, 25, acBuf, COL_TEXT, el15FONT_SM);
+    vEl15StripTextRightAa(psSt, 308, 25, "AUTO-SAVE", COL_GREEN, el15FONT_SM);
+
+    uint8_t u8First = (u8Sel >= 5U) ? (uint8_t)(u8Sel - 4U) : 0U;
+    for (uint8_t r = 0U; r < 5U; r++) {
+        uint8_t i = (uint8_t)(u8First + r);
+        int16_t y = (int16_t)(44 + r * 22);
+        vDrawFocusCard(psSt, 6, y, 308, 20, (i == u8Sel));
+        vEl15StripTextAa(psSt, 14, (int16_t)(y + 4), apcLbl[i], COL_TEXT, el15FONT_SM);
+
+        uint16_t u16Vc = COL_TEXT;
+        acBuf[0] = '\0';
+        if (psP) {
+            switch (i) {
+            case 0U: snprintf(acBuf, sizeof(acBuf), "%.14s", psP->acName); u16Vc = COL_CYAN; break;
+            case 1U:
+                snprintf(acBuf, sizeof(acBuf), "%s",
+                         (psP->eOpMode == EL15_OPMODE_BATT) ? "BATT" :
+                         (psP->eOpMode == EL15_OPMODE_DCR)  ? "DCR"  : pcFuncTag(psP->eFunc));
+                u16Vc = COL_GREEN;
+                break;
+            case 2U: vFmtProfSetpoint(psP, acBuf, sizeof(acBuf)); u16Vc = COL_CYAN; break;
+            case 3U: snprintf(acBuf, sizeof(acBuf), "%.2f V", (double)psP->u32BattCut_mV / 1000.0); u16Vc = COL_AMBER; break;
+            case 4U: snprintf(acBuf, sizeof(acBuf), "%.1f V", (double)psP->u32Ovp_mV / 1000.0); u16Vc = COL_YELLOW; break;
+            case 5U: snprintf(acBuf, sizeof(acBuf), "%.1f A", (double)psP->u32Ocp_mA / 1000.0); u16Vc = COL_CYAN; break;
+            case 6U: snprintf(acBuf, sizeof(acBuf), "%.1f W", (double)psP->u32Opp_mW / 1000.0); u16Vc = COL_MAGENTA; break;
+            case 7U: snprintf(acBuf, sizeof(acBuf), "%u °C", (unsigned)psP->u16Otp_degC); u16Vc = COL_AMBER; break;
+            case 8U: snprintf(acBuf, sizeof(acBuf), "%s", psP->u8Sense4W ? "4-WIRE" : "2-WIRE"); u16Vc = COL_YELLOW; break;
+            }
+        }
+        vEl15StripTextRightAa(psSt, 306, (int16_t)(y + 4), acBuf, u16Vc, el15FONT_SM);
+    }
+    vDrawFooter(psSt, "U/D:Field  OK:Edit/Cycle  Back:Profiles");
 }
 
 // ###################################### 10. COMM CONFIG ########################################
@@ -831,88 +894,384 @@ static void vRenderTextEditPopover(el15_strip_t *psSt, const el15_text_edit_t *p
                            "L/R:Pos  U/D:Char  OK:Save  Back:Esc", COL_MUTED, el15FONT_SM);
 }
 
-// ###################################### CONTEXT HELP OVERLAY (Hold Gear) #######################
+// ###################################### FOCUS-LINKED CONTEXT HELP (ISO 9241-13) ################
 
-static void vRenderHelpOverlay(el15_strip_t *psSt, el15_screen_e eScr, uint8_t u8Page)
+typedef struct {
+    const char *pcTitle;
+    const char *apcL[5];
+} el15_help_card_t;
+
+static void vResolveFocusHelp(el15_screen_e eScr, const el15_ui_state_t *psUi, el15_help_card_t *psOut)
+{
+    uint8_t f = psUi->u8Focus;
+    static const el15_help_card_t kMenu[8] = {
+        { "HELP: MENU > MODE (1/2)", {
+            "Select load mode: CC, CV, CR, CP,",
+            "Battery Test (BATT), or DCR Pulse.",
+            "Switching mode forces Load OFF (P1).",
+            "OK: Open mode list  | Back: Return",
+            "SCPI: FUNC <mode> ; FUNC:MODE <op>" } },
+        { "HELP: MENU > PROTECT (1/2)", {
+            "Configure latched safety trip limits:",
+            "OVP, OCP, OPP, OTP, UVP & Fault Clear.",
+            "Keep limits 5-20% above setpoint.",
+            "OK: Open limits     | Back: Return",
+            "SCPI: VOLT:PROT / CURR:PROT / POW:PROT" } },
+        { "HELP: MENU > GRAPHS (1/2)", {
+            "Live & frozen V/I/P trend plot.",
+            "5/15/30/60/300s switch never clears.",
+            "T1: 200Hz (15s)  T2: 10Hz min/max.",
+            "OK: Open plot       | Back: Return",
+            "SCPI: DISP:PLOT:WIND <5|15|30|60|300>" } },
+        { "HELP: MENU > PROFILES (1/2)", {
+            "8 named NVS test profiles (P0..P7).",
+            "Use L/R to pick LOAD or EDIT mode.",
+            "EDIT sets Name, Mode, Setpoint & OxP.",
+            "OK: Open profiles   | Back: Return",
+            "SCPI: PROF:LOAD / PROF:SAV / PROF:LIST?" } },
+        { "HELP: MENU > SENSE (1/2)", {
+            "Toggle 2-Wire (banana) vs 4-Wire",
+            "(XT30 Kelvin remote voltage sense).",
+            "Compensates lead drop; OVP stays at",
+            "input terminals. OK toggles & saves.",
+            "SCPI: VOLT:SENS INT | EXT" } },
+        { "HELP: MENU > COMM (1/2)", {
+            "USB-C CDC is always active for SCPI.",
+            "Toggle BLE+SPP radio & 4-Wire sense.",
+            "BT auto-demuxes SCPI and atk-xtool.",
+            "OK: Open comm cfg   | Back: Return",
+            "SCPI: SYST:COMM:BLE:ENAB / NAME" } },
+        { "HELP: MENU > SYSTEM (1/2)", {
+            "Configure LCD Brightness, Dim Level,",
+            "Screen Saver delay, Buzzer, Boot",
+            "Screen, or Factory Reset (*RST).",
+            "All changes persist to LittleFS.",
+            "SCPI: DISP:BRIG / SAV:TIM / BOOT:MODE" } },
+        { "HELP: MENU > DIAG (1/2)", {
+            "View firmware version, MCU/Flash",
+            "health, volatile SYST:DIAG unlock,",
+            "and bootloader DFU entry.",
+            "SYST:DIAG resets locked on *RST.",
+            "SCPI: *IDN? / DIAG:HW? / SYST:DIAG" } },
+    };
+    static const el15_help_card_t kMode[6] = {
+        { "HELP: MODE > CC (1/2)", {
+            "Constant Current (0.000 - 12.000 A).",
+            "Sinks fixed current regardless of V.",
+            "Setpoint capped at OCP limit.",
+            "OK: Enter CC mode (Load OFF first).",
+            "SCPI: FUNC CURR ; CURR <amps>" } },
+        { "HELP: MODE > CV (1/2)", {
+            "Constant Voltage (0.10 - 60.00 V).",
+            "Sinks current to hold DUT at target V.",
+            "Lower CV = higher load! Cap <= OVP.",
+            "OK: Enter CV mode (Load OFF first).",
+            "SCPI: FUNC VOLT ; VOLT <volts>" } },
+        { "HELP: MODE > CR (1/2)", {
+            "Constant Resistance (0.1 - 7500 Ohm).",
+            "Sinks I = V / R like a power resistor.",
+            "Default 7500 Ohm = minimum load.",
+            "OK: Enter CR mode (Load OFF first).",
+            "SCPI: FUNC RES ; RES <ohms>" } },
+        { "HELP: MODE > CP (1/2)", {
+            "Constant Power (0.00 - 150.00 W).",
+            "Sinks I = P / V up to 150 W max.",
+            "Setpoint capped at OPP limit.",
+            "OK: Enter CP mode (Load OFF first).",
+            "SCPI: FUNC POW ; POW <watts>" } },
+        { "HELP: MODE > BATT (1/2)", {
+            "Battery Capacity Discharge Test.",
+            "Integrates Ah/Wh at fixed Disch I",
+            "and stops Load when V <= Cutoff V.",
+            "OK: Enter BATT test (Load OFF first).",
+            "SCPI: FUNC:MODE BATT ; BATT:LEV / CUT" } },
+        { "HELP: MODE > DCR (1/2)", {
+            "DC Internal Resistance (mOhm).",
+            "Applies 2-step I1/I2 pulse: R=dV/dI.",
+            "Use 4-Wire XT30 sense for accuracy.",
+            "OK: Enter DCR test (Load OFF first).",
+            "SCPI: FUNC:MODE DCR ; MEAS:DCR?" } },
+    };
+    static const el15_help_card_t kProt[6] = {
+        { "HELP: PROTECT > OVP (1/2)", {
+            "Over-Voltage Protection (0.5-62.0 V).",
+            "Latches Load OFF if DUT V > OVP.",
+            "Set 5-20% above CV / expected DUT V.",
+            "OK: Edit & save to Flash.",
+            "SCPI: VOLT:PROT <volts>" } },
+        { "HELP: PROTECT > OCP (1/2)", {
+            "Over-Current Protection (0.1-12.5 A).",
+            "Latches Load OFF if I > OCP.",
+            "Set 10-20% above CC / BATT / DCR I.",
+            "OK: Edit & save to Flash.",
+            "SCPI: CURR:PROT <amps>" } },
+        { "HELP: PROTECT > OPP (1/2)", {
+            "Over-Power Protection (0.5-153.0 W).",
+            "Protects 150 W MOSFET stage from",
+            "excess power dissipation.",
+            "OK: Edit & save to Flash.",
+            "SCPI: POW:PROT <watts>" } },
+        { "HELP: PROTECT > OTP (1/2)", {
+            "Over-Temperature Trip (50 - 90 C).",
+            "Monitored continuously on heatsink",
+            "NTC (PA6). Latches Load OFF on trip.",
+            "OK: Edit & save to Flash.",
+            "SCPI: SYST:TEMP:PROT <degC>" } },
+        { "HELP: PROTECT > UVP (1/2)", {
+            "Under-Voltage Protection (0 = OFF).",
+            "When > 0 V and Load ON, trips if",
+            "input drops below UVP threshold.",
+            "OK: Edit (0.00 disables) & save.",
+            "SCPI: VOLT:OFF <volts>" } },
+        { "HELP: PROTECT > CLEAR (1/2)", {
+            "Clears latched fault register once",
+            "the physical fault condition is gone.",
+            "Load ON stays blocked while tripped.",
+            "OK: Clear latched faults now.",
+            "SCPI: INP:PROT:CLE ; INP:PROT:TRIP?" } },
+    };
+    static const el15_help_card_t kLoad[3] = {
+        { "HELP: LOAD > SETPOINT (1/2)", {
+            "Edit target value for active mode.",
+            "Popover caps max at active OxP limit.",
+            "Red SET > OxP! warning blocks Load ON.",
+            "OK: Open Digit Popover & save.",
+            "SCPI: CURR / VOLT / RES / POW" } },
+        { "HELP: LOAD > PLOT & TIME (1/2)", {
+            "Shows elapsed timer, Ah/Wh & load R.",
+            "Press OK to open live V/I/P waveform",
+            "without clearing recorded history.",
+            "Back from PLOT returns to this screen.",
+            "SCPI: MEAS:AHO? / MEAS:WHO? / ETIM?" } },
+        { "HELP: LOAD > OxP SUMMARY (1/2)", {
+            "Displays active OVP/OCP/OPP/OTP.",
+            "Press OK to jump directly to PROTECT",
+            "and edit safety thresholds.",
+            "Back from PROTECT returns right here.",
+            "SCPI: VOLT:PROT? ; CURR:PROT?" } },
+    };
+    static const el15_help_card_t kBatt[4] = {
+        { "HELP: BATT > DISCH I (1/2)", {
+            "Constant battery discharge current",
+            "(0.05 - 12.00 A, capped at OCP).",
+            "Red >OCP! warns if current > OCP.",
+            "OK: Open Digit Popover & save.",
+            "SCPI: BATT:LEV <amps>" } },
+        { "HELP: BATT > CUTOFF V (1/2)", {
+            "End-of-discharge voltage (0.1-60 V).",
+            "Automatically turns Load OFF when",
+            "battery V drops to/below Cutoff V.",
+            "OK: Open Digit Popover & save.",
+            "SCPI: BATT:CUT <volts>" } },
+        { "HELP: BATT > RESET Ah/Wh (1/2)", {
+            "Clears accumulated Ah, Wh, and",
+            "elapsed discharge timer to zero.",
+            "Does not change Disch I or Cutoff V.",
+            "OK: Zero battery counters now.",
+            "SCPI: MEAS:AHO? ; MEAS:WHO?" } },
+        { "HELP: BATT > GRAPHS (1/2)", {
+            "Opens live 5-300 s discharge curve.",
+            "Hold trace with OK to inspect voltage",
+            "sag with exact cursor popup.",
+            "OK: Open GRAPHS  | Back: Return here.",
+            "SCPI: DISP:PLOT:WIND <sec>" } },
+    };
+    static const el15_help_card_t kDcr[3] = {
+        { "HELP: DCR > I1 PULSE (1/2)", {
+            "Low current step for 2-pulse DCR.",
+            "Range 0.05 - 12.00 A (capped at OCP).",
+            "Keep I1 < I2 (e.g. 0.50 A / 2.00 A).",
+            "OK: Open Digit Popover & save.",
+            "SCPI: MEAS:DCR?" } },
+        { "HELP: DCR > I2 PULSE (1/2)", {
+            "High current step for 2-pulse DCR.",
+            "R_int = (V1 - V2) / (I2 - I1).",
+            "Use 4W XT30 leads for mOhm accuracy.",
+            "OK: Open Digit Popover & save.",
+            "SCPI: VOLT:SENS EXT ; MEAS:DCR?" } },
+        { "HELP: DCR > RUN PULSE (1/2)", {
+            "Runs a brief 2-step load pulse to",
+            "calculate DC internal resistance.",
+            "Requires DAC calibration enabled.",
+            "OK: Trigger measurement.",
+            "SCPI: MEAS:DCR?" } },
+    };
+    static const el15_help_card_t kMain[2] = {
+        { "HELP: IDLE > PROFILE (1/2)", {
+            "Quick-launch saved NVS profiles.",
+            "L/R steps across valid slots (P0..P7).",
+            "OK loads profile & opens its mode.",
+            "Create/edit slots in MENU > PROFILES.",
+            "SCPI: PROF:LOAD <0..7> ; PROF:LIST?" } },
+        { "HELP: IDLE > OxP LIMITS (1/2)", {
+            "Active OVP / OCP / OPP / OTP summary.",
+            "Passive voltmeter runs with Load OFF.",
+            "OK jumps directly to PROTECT editor.",
+            "Back from PROTECT returns to IDLE.",
+            "SCPI: VOLT:PROT? ; CURR:PROT?" } },
+    };
+    static const el15_help_card_t kSys[6] = {
+        { "HELP: SYS > BRIGHTNESS (1/2)", {
+            "Active LCD backlight level (1 - 10).",
+            "Maps linearly to 1 kHz PWM (19-100%).",
+            "Lower levels reduce USB-C power draw.",
+            "OK: Open Digit Popover & save.",
+            "SCPI: DISP:BRIG <1..10>" } },
+        { "HELP: SYS > DIM LEVEL (1/2)", {
+            "Backlight level while dimmed (0-10).",
+            "0 = backlight OFF during dim period.",
+            "Any key or fault wakes immediately.",
+            "OK: Open Digit Popover & save.",
+            "SCPI: DISP:DIM:LEV <0..10>" } },
+        { "HELP: SYS > SCREEN SAVER (1/2)", {
+            "Idle time before LCD sleep (0% BL).",
+            "Cycles: OFF / 1 / 5 / 10 / 30 min.",
+            "Tip: Hold Home 1s to sleep now.",
+            "OK: Cycle delay & save to Flash.",
+            "SCPI: DISP:SAV:TIM <sec>" } },
+        { "HELP: SYS > BUZZER (1/2)", {
+            "Audible feedback volume (OFF, 1..4).",
+            "Drives onboard buzzer on PA10.",
+            "Persists across reboots in LittleFS.",
+            "OK: Cycle level & save to Flash.",
+            "SCPI: SYST:ERR?" } },
+        { "HELP: SYS > BOOT SCREEN (1/2)", {
+            "Screen displayed after power-up:",
+            "MAIN (standby) or CC/CV/CR/CP/BATT/DCR.",
+            "Load ALWAYS powers up OFF (P1 safe).",
+            "OK: Cycle boot screen & save.",
+            "SCPI: SYST:BOOT:MODE <screen>" } },
+        { "HELP: SYS > FACTORY *RST (1/2)", {
+            "Restores default setpoints, OxP,",
+            "brightness, and locks SYST:DIAG.",
+            "Does NOT erase saved NVS profiles.",
+            "OK: Reset defaults now & save.",
+            "SCPI: *RST" } },
+    };
+    static const el15_help_card_t kComm[6] = {
+        { "HELP: COMM > USB-CDC (1/2)", {
+            "Single-cable USB-C power + SCPI.",
+            "Always active at 1209:E115 CDC-ACM.",
+            "Supports hands-free SRAM SCPI OTA.",
+            "Read-only status row.",
+            "SCPI: *IDN? ; SYST:HELP:HEAD?" } },
+        { "HELP: COMM > BLE RADIO (1/2)", {
+            "Enables/disables onboard BT module.",
+            "Advertises BLE FFF0 + Classic SPP.",
+            "Turning OFF saves ~15-20 mA USB draw.",
+            "OK: Toggle radio & save to Flash.",
+            "SCPI: SYST:COMM:BLE:ENAB ON|OFF" } },
+        { "HELP: COMM > BT PROFILE (1/2)", {
+            "Dual-mode BLE + SPP serial bridge.",
+            "Auto-demuxes ASCII SCPI and binary",
+            "atk-xtool frames simultaneously.",
+            "Read-only status row.",
+            "SCPI: SYST:COMM:BLE:ENAB?" } },
+        { "HELP: COMM > BT NAME (1/2)", {
+            "Bluetooth broadcast name (<= 9 ch).",
+            "Configure via SCPI command below.",
+            "Takes effect on BT radio re-init.",
+            "Default: EL15.",
+            "SCPI: SYST:COMM:BLE:NAME \"NAME\"" } },
+        { "HELP: COMM > FAILSAFE (1/2)", {
+            "Action if remote link drops while",
+            "load is running: P1 default forces",
+            "Load OFF for bench safety.",
+            "Read-only P1 policy.",
+            "SCPI: INP OFF" } },
+        { "HELP: COMM > SENSE 4W (1/2)", {
+            "Switches 2-Wire banana vs 4-Wire",
+            "XT30 Kelvin voltage sensing.",
+            "Eliminates high-current lead IR drop.",
+            "OK: Toggle 2W/4W & save to Flash.",
+            "SCPI: VOLT:SENS INT | EXT" } },
+    };
+    static const el15_help_card_t kDiag[2] = {
+        { "HELP: DIAG > SYST:DIAG (1/2)", {
+            "Volatile gate required before DFU",
+            "or SCPI OTA firmware commits.",
+            "Automatically re-locks on *RST/boot.",
+            "OK: Toggle LOCKED / UNLOCKED.",
+            "SCPI: SYST:DIAG ON | OFF" } },
+        { "HELP: DIAG > ENTER DFU (1/2)", {
+            "Reboots into stock USB-HID DFU.",
+            "Requires SYST:DIAG UNLOCKED first.",
+            "Note: Hands-free SCPI OTA needs no",
+            "DFU button hold.",
+            "SCPI: SYST:DFU" } },
+    };
+
+    switch (eScr) {
+    case el15SCR_MENU:     *psOut = kMenu[f % 8U]; return;
+    case el15SCR_MODE:     *psOut = kMode[f % 6U]; return;
+    case el15SCR_PROT:     *psOut = kProt[f % 6U]; return;
+    case el15SCR_LOAD:     *psOut = kLoad[f % 3U]; return;
+    case el15SCR_BATT:     *psOut = kBatt[f % 4U]; return;
+    case el15SCR_DCR:      *psOut = kDcr[f % 3U];  return;
+    case el15SCR_MAIN:     *psOut = kMain[f % 2U]; return;
+    case el15SCR_SYSTEM:   *psOut = kSys[f % 6U];  return;
+    case el15SCR_COMM:     *psOut = kComm[f % 6U]; return;
+    case el15SCR_DIAG:     *psOut = kDiag[f % 2U]; return;
+    case el15SCR_PROFILES:
+        psOut->pcTitle = (psUi->u8SubAction == 0U) ? "HELP: PROFILES (LOAD) (1/2)"
+                                                   : "HELP: PROFILES (EDIT) (1/2)";
+        psOut->apcL[0] = "U/D : Select slot P0..P7.";
+        psOut->apcL[1] = "L/R : Switch LOAD vs EDIT mode.";
+        psOut->apcL[2] = (psUi->u8SubAction == 0U) ? "OK  : Load slot & open its mode."
+                                                   : "OK  : Open direct field editor.";
+        psOut->apcL[3] = "Empty slots can be created in EDIT.";
+        psOut->apcL[4] = "SCPI: PROF:LOAD / PROF:SAV / PROF:LIST?";
+        return;
+    case el15SCR_PROF_EDIT:
+        psOut->pcTitle = "HELP: EDIT PROFILE (1/2)";
+        psOut->apcL[0] = "Edit Name, Mode, Setpoint, Cutoff,";
+        psOut->apcL[1] = "OVP, OCP, OPP, OTP & 2W/4W directly.";
+        psOut->apcL[2] = "Each OK saves to Flash without";
+        psOut->apcL[3] = "disturbing the live load.";
+        psOut->apcL[4] = "Back: Return to PROFILES list.";
+        return;
+    case el15SCR_PLOT:
+        psOut->pcTitle = (psUi->psPlot && psUi->psPlot->bPaused) ? "HELP: PLOT (HOLD) (1/2)"
+                                                                 : "HELP: PLOT (LIVE) (1/2)";
+        psOut->apcL[0] = "U/D : Window 5/15/30/60/300s (no clr)";
+        psOut->apcL[1] = "OK  : Toggle LIVE <-> HOLD snapshot";
+        psOut->apcL[2] = "L/R : Pan cursor (T1 200Hz -> T2 10Hz)";
+        psOut->apcL[3] = "Back: HOLD -> LIVE -> Previous screen";
+        psOut->apcL[4] = "SCPI: DISP:PLOT:WIND <5|15|30|60|300>";
+        return;
+    default:
+        psOut->pcTitle = "HELP: INSTRUMENT (1/2)";
+        psOut->apcL[0] = "U/D/L/R : Move cyan Focus Ring";
+        psOut->apcL[1] = "OK      : Open / Edit / Save Flash";
+        psOut->apcL[2] = "Back    : Abort or step 1 level up";
+        psOut->apcL[3] = "Hold Gear: Context Help anytime";
+        psOut->apcL[4] = "SCPI: SYST:HELP:HEAD? / SYNT? / JSON?";
+        return;
+    }
+}
+
+static void vRenderHelpOverlay(el15_strip_t *psSt, el15_screen_e eScr, const el15_ui_state_t *psUi)
 {
     const int16_t px = 8, py = 22, pw = 304, ph = 130;
     vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
     vEl15StripRoundRect(psSt, (int16_t)(px + 1), (int16_t)(py + 1), (int16_t)(pw - 2), 19, COL_BLUE_BG);
 
-    const char *pcTitle = "HELP: GLOBAL & SCPI (2/2)";
-    const char *apcLines[6] = { "", "", "", "", "", "" };
-
-    if (u8Page == 1U) {
-        switch (eScr) {
-        case el15SCR_MAIN:
-            pcTitle = "HELP: IDLE / STANDBY (1/2)";
-            apcLines[0] = "U/D : Switch Focus (PROF vs OxP)";
-            apcLines[1] = "L/R : Cycle saved Profiles (P0..P7)";
-            apcLines[2] = "OK  : Load profile or edit OxP limits";
-            apcLines[3] = "Back: Open MODE selector";
-            apcLines[4] = "Gear: Open MENU  (Hold = Help)";
-            break;
-        case el15SCR_LOAD:
-            pcTitle = "HELP: CC/CV/CR/CP LOAD (1/2)";
-            apcLines[0] = "U/D : Focus SET / PLOT / OxP card";
-            apcLines[1] = "OK  : Edit setpoint or open Plot/OxP";
-            apcLines[2] = "NOTE: Setpoint > OxP blocks Load ON";
-            apcLines[3] = "Back: Return to MODE selector";
-            apcLines[4] = "Pwr : Load ON/OFF (Hold = Lock Keys)";
-            break;
-        case el15SCR_BATT:
-            pcTitle = "HELP: BATTERY TEST (1/2)";
-            apcLines[0] = "L/R : Focus Disch I / Cutoff / Rst / Plot";
-            apcLines[1] = "OK  : Edit & save value / Reset / Plot";
-            apcLines[2] = "NOTE: Cutoff stops discharge safely";
-            apcLines[3] = "Back: Return to MODE selector";
-            apcLines[4] = "Pwr : Load ON/OFF (Hold = Lock Keys)";
-            break;
-        case el15SCR_DCR:
-            pcTitle = "HELP: DCR RESISTANCE (1/2)";
-            apcLines[0] = "L/R : Focus I1 / I2 / RUN PULSE";
-            apcLines[1] = "OK  : Edit pulse current or run test";
-            apcLines[2] = "NOTE: 4W XT30 improves mOhm accuracy";
-            apcLines[3] = "Back: Return to MODE selector";
-            apcLines[4] = "Gear: Open MENU  (Hold = Help)";
-            break;
-        case el15SCR_PLOT:
-            pcTitle = "HELP: GRAPHS / PLOT (1/2)";
-            apcLines[0] = "U/D : Window 5/15/30/60/300s (no clear)";
-            apcLines[1] = "OK  : Toggle LIVE <-> HOLD snapshot";
-            apcLines[2] = "L/R : Pan cursor (T1 200Hz -> T2 10Hz)";
-            apcLines[3] = "Back: Exit HOLD -> LIVE -> Previous";
-            apcLines[4] = "Pwr : Emergency Load OFF works in HOLD";
-            break;
-        case el15SCR_PROFILES:
-            pcTitle = "HELP: NVS PROFILES (1/2)";
-            apcLines[0] = "U/D : Select slot P0..P7";
-            apcLines[1] = "L/R : Toggle LOAD vs SAVE mode";
-            apcLines[2] = "OK  : Load slot OR Name & Save to Flash";
-            apcLines[3] = "SCPI: PROF:SAV <0..7>,\"NAME\"";
-            apcLines[4] = "Back: Return to MENU";
-            break;
-        default:
-            pcTitle = "HELP: MENU & SETTINGS (1/2)";
-            apcLines[0] = "U/D/L/R : Move cyan Focus Ring";
-            apcLines[1] = "OK      : Open / Popover / Save Flash";
-            apcLines[2] = "Popover : L/R Pos, U/D Val, OK Save";
-            apcLines[3] = "Back    : Abort edit or go 1 level up";
-            apcLines[4] = "Home    : Active screen (Hold = Sleep)";
-            break;
-        }
+    el15_help_card_t sCard;
+    if (psUi->u8HelpPage == 1U) {
+        vResolveFocusHelp(eScr, psUi, &sCard);
     } else {
-        apcLines[0] = "Gear : MENU      | Hold 1s: HELP";
-        apcLines[1] = "Home : Operating | Hold 1s: LCD Sleep";
-        apcLines[2] = "Pwr  : Load OFF  | Hold 1s: Key Lock";
-        apcLines[3] = "Back : 1 lvl up  | Popover: Abort";
-        apcLines[4] = "SCPI : SYST:HELP:HEAD? / SYNT? / JSON?";
+        sCard.pcTitle  = "HELP: GLOBAL & SCPI (2/2)";
+        sCard.apcL[0]  = "Gear : MENU      | Hold 1s: HELP";
+        sCard.apcL[1]  = "Home : Operating | Hold 1s: LCD Sleep";
+        sCard.apcL[2]  = "Pwr  : Load OFF  | Hold 1s: Key Lock";
+        sCard.apcL[3]  = "Back : 1 lvl up  | Popover: Abort";
+        sCard.apcL[4]  = "SCPI : SYST:HELP:HEAD? / SYNT? / JSON?";
     }
 
-    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), pcTitle, COL_TEXT, el15FONT_SM);
+    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), sCard.pcTitle, COL_TEXT, el15FONT_SM);
     for (int i = 0; i < 5; i++) {
         uint16_t col = (i == 4) ? COL_CYAN : COL_TEXT;
-        vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 27 + i * 16), apcLines[i], col, el15FONT_SM);
+        vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 27 + i * 16), sCard.apcL[i], col, el15FONT_SM);
     }
     vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 15),
                            "L/R:Page (1/2)   OK / Back:Close", COL_AMBER, el15FONT_SM);
@@ -948,8 +1307,9 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
     case el15SCR_PROT:     pcTag = "PROT"; u16Col = COL_RED; break;
     case el15SCR_COMM:     pcTag = "COMM"; u16Col = COL_CYAN; break;
     case el15SCR_DIAG:     pcTag = "DIAG"; u16Col = COL_MAGENTA; break;
-    case el15SCR_PROFILES: pcTag = "PROF"; u16Col = COL_AMBER; break;
-    case el15SCR_SYSTEM:   pcTag = "SYS";  u16Col = COL_MAGENTA; break;
+    case el15SCR_PROFILES:  pcTag = "PROF"; u16Col = COL_AMBER; break;
+    case el15SCR_SYSTEM:    pcTag = "SYS";  u16Col = COL_MAGENTA; break;
+    case el15SCR_PROF_EDIT: pcTag = "EDIT"; u16Col = COL_AMBER; break;
     }
 
     for (int16_t y = 0; y < (int16_t)el15LCD_H; y = (int16_t)(y + (int16_t)el15STRIP_H)) {
@@ -962,22 +1322,23 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
         vDrawTopBar(&sSt, pcTag, u16Col, psCtrl);
 
         switch (eScr) {
-        case el15SCR_MAIN:     vRenderMain(&sSt, psUi, psCtrl, psProf); break;
-        case el15SCR_MODE:     vRenderMode(&sSt, psUi, psProf); break;
-        case el15SCR_LOAD:     vRenderLoad(&sSt, psUi, psCtrl); break;
-        case el15SCR_PLOT:     vRenderPlot(&sSt, psUi, psCtrl, psHist); break;
-        case el15SCR_BATT:     vRenderBatt(&sSt, psUi, psCtrl); break;
-        case el15SCR_FAULT:    vRenderFault(&sSt, psCtrl); break;
-        case el15SCR_MENU:     vRenderMenu(&sSt, psUi, psCtrl); break;
-        case el15SCR_DCR:      vRenderDcr(&sSt, psUi, psCtrl); break;
-        case el15SCR_PROT:     vRenderProtect(&sSt, psUi, psCtrl); break;
-        case el15SCR_COMM:     vRenderComm(&sSt, psUi, psCtrl); break;
-        case el15SCR_DIAG:     vRenderDiag(&sSt, psUi, psCtrl); break;
-        case el15SCR_PROFILES: vRenderProfiles(&sSt, psUi, psProf); break;
-        case el15SCR_SYSTEM:   vRenderSystem(&sSt, psUi, psCtrl, psDisp); break;
+        case el15SCR_MAIN:      vRenderMain(&sSt, psUi, psCtrl, psProf); break;
+        case el15SCR_MODE:      vRenderMode(&sSt, psUi, psProf); break;
+        case el15SCR_LOAD:      vRenderLoad(&sSt, psUi, psCtrl); break;
+        case el15SCR_PLOT:      vRenderPlot(&sSt, psUi, psCtrl, psHist); break;
+        case el15SCR_BATT:      vRenderBatt(&sSt, psUi, psCtrl); break;
+        case el15SCR_FAULT:     vRenderFault(&sSt, psCtrl); break;
+        case el15SCR_MENU:      vRenderMenu(&sSt, psUi, psCtrl); break;
+        case el15SCR_DCR:       vRenderDcr(&sSt, psUi, psCtrl); break;
+        case el15SCR_PROT:      vRenderProtect(&sSt, psUi, psCtrl); break;
+        case el15SCR_COMM:      vRenderComm(&sSt, psUi, psCtrl); break;
+        case el15SCR_DIAG:      vRenderDiag(&sSt, psUi, psCtrl); break;
+        case el15SCR_PROFILES:  vRenderProfiles(&sSt, psUi, psProf); break;
+        case el15SCR_SYSTEM:    vRenderSystem(&sSt, psUi, psCtrl, psDisp); break;
+        case el15SCR_PROF_EDIT: vRenderProfEdit(&sSt, psUi, psProf); break;
         }
         if (eScr != el15SCR_FAULT && psUi->u8HelpPage > 0U) {
-            vRenderHelpOverlay(&sSt, eScr, psUi->u8HelpPage);
+            vRenderHelpOverlay(&sSt, eScr, psUi);
         } else if (eScr != el15SCR_FAULT && psUi->sTextEdit.bActive) {
             vRenderTextEditPopover(&sSt, &psUi->sTextEdit);
         } else if (eScr != el15SCR_FAULT && psUi->sEdit.bActive) {

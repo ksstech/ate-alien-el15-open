@@ -491,7 +491,7 @@ static void test_ui_all_screens_strip_render(void)
     const el15_screen_e aeScreens[] = {
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT,
         el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG,
-        el15SCR_PROFILES, el15SCR_SYSTEM
+        el15SCR_PROFILES, el15SCR_SYSTEM, el15SCR_PROF_EDIT
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
         el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
