@@ -27,6 +27,7 @@ CORE_SRCS := \
 	core/el15_hist.c \
 	core/el15_adc_drv.c \
 	ui/el15_gfx_strip.c \
+	ui/el15_ui.c \
 	proto/el15_scpi.c
 
 .PHONY: all test sim arm-dumper arm-fw arm-all clean

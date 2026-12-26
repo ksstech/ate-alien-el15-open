@@ -8,6 +8,7 @@
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
+#include "el15_ui.h"
 
 #include <assert.h>
 #include <math.h>
@@ -431,6 +432,65 @@ static void test_adc_autodetect_and_strip_and_new_scpi(void)
     printf("[PASS] test_adc_autodetect_and_strip_and_new_scpi\n");
 }
 
+static void vHostFlushFb(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd)
+{
+    uint16_t *pu16Fb = (uint16_t *)pvUd;
+    assert(i16Y >= 0 && i16H > 0 && (i16Y + i16H) <= (int16_t)el15LCD_H);
+    memcpy(&pu16Fb[(size_t)i16Y * el15LCD_W], pu16Px, (size_t)i16H * el15LCD_W * sizeof(uint16_t));
+}
+
+static void test_ui_all_screens_strip_render(void)
+{
+    static uint16_t au16Fb[el15LCD_W * el15LCD_H];
+    static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    static el15_hist_t sH;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sH);
+    el15_ctrl_update_meas(&g_ctrl, 12.345, 2.500, 38.0, 1.0, 1200);
+    for (uint32_t i = 0U; i < 600U; i++) {
+        int32_t v = (i == 300U) ? 240000 : 123450;
+        vEl15HistPush(&sH, v, 25000);
+    }
+
+    const el15_screen_e aeScreens[] = {
+        el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT
+    };
+    for (size_t s = 0; s < 6; s++) {
+        el15_ui_state_t sUi = { aeScreens[s], 1U };
+        memset(au16Fb, 0, sizeof(au16Fb));
+        vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
+        uint32_t u32NonBg = 0U;
+        for (size_t px = 0; px < (size_t)el15LCD_W * el15LCD_H; px++) {
+            if (au16Fb[px] != 0x0861U) u32NonBg++;
+        }
+        assert(u32NonBg > 10000U); // Substantial UI pixels drawn on every screen
+    }
+
+    // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U };
+    vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
+    FILE *pf = fopen("build/ui_plot.ppm", "wb");
+    if (pf) {
+        fprintf(pf, "P6\n%u %u\n255\n", (unsigned)el15LCD_W, (unsigned)el15LCD_H);
+        for (size_t px = 0; px < (size_t)el15LCD_W * el15LCD_H; px++) {
+            uint16_t c = au16Fb[px];
+            uint8_t rgb[3] = {
+                (uint8_t)(((c >> 11) & 0x1FU) * 255U / 31U),
+                (uint8_t)(((c >> 5)  & 0x3FU) * 255U / 63U),
+                (uint8_t)((c & 0x1FU) * 255U / 31U)
+            };
+            fwrite(rgb, 1, 3, pf);
+        }
+        fclose(pf);
+    }
+    printf("[PASS] test_ui_all_screens_strip_render\n");
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -440,6 +500,7 @@ int main(void)
     test_profiles_and_disp_pwr();
     test_hist_non_clearing_and_spikes();
     test_adc_autodetect_and_strip_and_new_scpi();
+    test_ui_all_screens_strip_render();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

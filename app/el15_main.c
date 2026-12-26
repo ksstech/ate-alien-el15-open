@@ -13,6 +13,7 @@
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
+#include "el15_ui.h"
 #include "el15_usbd_cdc.h"
 
 #include <string.h>
@@ -23,6 +24,7 @@ static el15_prof_store_t g_sProf;
 static el15_disp_pwr_t   g_sDisp;
 static el15_hist_t       g_sHist; // 60 KiB static 2-tier non-clearing 5/15/30/60/300 s ring
 static el15_adc_drv_t    g_sAdc;
+static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
 static uint8_t           g_au8UsbRx[1024];
@@ -74,6 +76,13 @@ static int xUsbWrite(const void *p, int n, void *ud)
     return iSent;
 }
 
+static void vFlushLcdStrip(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd)
+{
+    (void)pvUd;
+    vEl15LcdXmcSetWin(0U, (uint16_t)i16Y, (uint16_t)(el15LCD_W - 1U), (uint16_t)(i16Y + i16H - 1));
+    vEl15LcdXmcBlitRgb565(pu16Px, (uint32_t)el15LCD_W * (uint32_t)i16H);
+}
+
 static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCtx)
 {
     uint8_t u8Byte = 0U;
@@ -110,9 +119,8 @@ int main(void)
     el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
 
-    // Strip rasterizer sanity clear
-    el15_strip_t sSt = { g_au16Strip, (int16_t)el15LCD_W, 0, (int16_t)el15STRIP_H };
-    vEl15StripFill(&sSt, 0x0861U);
+    // Strip rasterizer initial boot-standby frame
+    vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp, g_au16Strip, vFlushLcdStrip, NULL);
 
     el15_rx_ring_init(&g_sUsbRing, g_au8UsbRx, sizeof(g_au8UsbRx));
     el15_rx_ring_init(&g_sBtRing,  g_au8BtRx,  sizeof(g_au8BtRx));
@@ -133,6 +141,7 @@ int main(void)
     vHwWdtInit();
 
     uint32_t u32LastCtrl_ms = 0U;
+    uint32_t u32LastUi_ms   = 0U;
     for (;;) {
         uint32_t u32Now_ms = g_u32Ms;
         vEl15UsbdCdcPoll();
@@ -162,6 +171,14 @@ int main(void)
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
             }
             vEl15BspBacklightDuty_pct(u8El15DispPwrDuty_pct(&g_sDisp));
+        }
+
+        if ((u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake
+            u32LastUi_ms = u32Now_ms;
+            if (g_sDisp.eState != el15DISP_SLEEP) {
+                vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp,
+                                   g_au16Strip, vFlushLcdStrip, NULL);
+            }
         }
 
         if (el15_safety_can_kick_wdt(&g_sCtrl.safety, u32Now_ms)) {
