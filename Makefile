@@ -52,7 +52,10 @@ sim: build/el15_sim
 # Stage 0 minimal read-only flash dumper (linked at 0x08001000 -> .atk)
 arm-dumper: | build
 	$(ARM_CC) $(ARM_FLAGS) $(ARM_LDFLAGS) -Wl,-Map=build/el15_dumper.map \
-		bsp/at32f403a/startup_at32f403a.c dumper/dumper_main.c \
+		bsp/at32f403a/startup_at32f403a.c \
+		bsp/at32f403a/el15_bsp_clk.c \
+		bsp/at32f403a/el15_usbd_cdc.c \
+		dumper/dumper_main.c \
 		-o build/el15_dumper.elf
 	$(ARM_SIZE) build/el15_dumper.elf
 	$(ARM_OBJCOPY) -O binary build/el15_dumper.elf build/el15_dumper.bin
@@ -63,6 +66,7 @@ arm-fw: | build
 	$(ARM_CC) $(ARM_FLAGS) $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
 		bsp/at32f403a/startup_at32f403a.c \
 		bsp/at32f403a/el15_bsp_clk.c \
+		bsp/at32f403a/el15_usbd_cdc.c \
 		bsp/at32f403a/el15_lcd_xmc.c \
 		bsp/at32f403a/el15_libc_min.c \
 		app/el15_main.c $(CORE_SRCS) \

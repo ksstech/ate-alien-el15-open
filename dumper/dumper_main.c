@@ -9,6 +9,8 @@
 //     4 KB bootloader, and upper flash (0x08020000..end_of_flash).
 #include "at32_regs.h"
 #include "dumper_proto.h"
+#include "el15_bsp_clk.h"
+#include "el15_usbd_cdc.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -26,18 +28,15 @@ static uint32_t dmp_crc32(const uint8_t *data, size_t len)
     return ~crc;
 }
 
-// Transport hooks (wired to USB-CDC/HID in hardware bring-up stage)
+// Single-cable USB-C CDC transport (AT32F403A USBD 0x40005C00 + HICK48/ACC)
 static void tx_byte(uint8_t b)
 {
-    // Placeholder: USART1 TX until USB-CDC descriptor is verified on hardware
-    while ((USART1_STS & (1UL << 7)) == 0U) {}
-    USART1_DT = b;
+    vEl15UsbdCdcPutByteBlocking(b);
 }
 
 static uint8_t rx_byte(void)
 {
-    while ((USART1_STS & (1UL << 5)) == 0U) {}
-    return (uint8_t)(USART1_DT & 0xFFU);
+    return u8El15UsbdCdcGetByteBlocking();
 }
 
 static void put_u16_le(uint8_t *p, uint16_t v)
@@ -101,6 +100,7 @@ static void send_rsp(uint8_t cmd, uint8_t status, uint32_t addr, const uint8_t *
     for (int i = 0; i < 4; i++) {
         tx_byte(cb[i]);
     }
+    vEl15UsbdCdcFlush();
 }
 
 static int addr_allowed(uint32_t addr, uint32_t len)
@@ -125,6 +125,9 @@ int main(void)
 {
     uint8_t req[12];
     uint8_t info[80];
+
+    vEl15BspClockInit240MHz();
+    vEl15UsbdCdcInit();
 
     for (;;) {
         // Wait for request magic 0x5A

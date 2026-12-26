@@ -18,9 +18,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import pathlib
+import select
 import struct
 import sys
+import termios
+import time
 import zlib
 
 DMP_MAGIC_REQ = 0x5A
@@ -145,19 +149,101 @@ def run_backup(transport, out_dir: pathlib.Path) -> dict:
     return manifest
 
 
+class SerialCdcTransport:
+    """POSIX raw TTY transport for AT32F403A USB-CDC Stage 0 dumper (zero external deps)."""
+
+    def __init__(self, port: str, timeout_s: float = 2.0):
+        self.timeout_s = timeout_s
+        self.fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        attrs = termios.tcgetattr(self.fd)
+        # Raw 8N1, no echo, no flow control
+        attrs[0] = 0
+        attrs[1] = 0
+        attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+        attrs[3] = 0
+        attrs[4] = termios.B115200
+        attrs[5] = termios.B115200
+        termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+        termios.tcflush(self.fd, termios.TCIOFLUSH)
+
+    def close(self) -> None:
+        if self.fd >= 0:
+            os.close(self.fd)
+            self.fd = -1
+
+    def _read_exact(self, n: int) -> bytes:
+        out = bytearray()
+        deadline = time.monotonic() + self.timeout_s
+        while len(out) < n:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                raise TimeoutError(f"USB-CDC read timeout ({len(out)}/{n} bytes)")
+            r, _, _ = select.select([self.fd], [], [], rem)
+            if not r:
+                raise TimeoutError(f"USB-CDC read timeout ({len(out)}/{n} bytes)")
+            chunk = os.read(self.fd, n - len(out))
+            if chunk:
+                out.extend(chunk)
+        return bytes(out)
+
+    def exchange(self, req: bytes) -> bytes:
+        for attempt in range(3):
+            try:
+                termios.tcflush(self.fd, termios.TCIFLUSH)
+                mv = memoryview(req)
+                sent = 0
+                while sent < len(req):
+                    _, w, _ = select.select([], [self.fd], [], self.timeout_s)
+                    if not w:
+                        raise TimeoutError("USB-CDC write timeout")
+                    sent += os.write(self.fd, mv[sent:])
+                # Sync on response magic 0xA5
+                hdr = bytearray()
+                while True:
+                    b = self._read_exact(1)
+                    if b[0] == DMP_MAGIC_RSP:
+                        hdr.extend(b)
+                        break
+                hdr.extend(self._read_exact(8))
+                length = struct.unpack_from("<H", hdr, 7)[0]
+                if length > 1024:
+                    raise ValueError(f"Implausible response length: {length}")
+                tail = self._read_exact(length + 4)
+                return bytes(hdr) + tail
+            except (TimeoutError, ValueError):
+                if attempt == 2:
+                    raise
+                time.sleep(0.05)
+        raise RuntimeError("Unreachable")
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Stage 0 EL15 verified flash backup client")
     p.add_argument("-o", "--out-dir", default="backup_el15", help="Output directory")
+    p.add_argument("-p", "--port", default=None, help="USB-CDC serial port (e.g. /dev/cu.usbmodemEL150001)")
+    p.add_argument("--reboot-dfu", action="store_true", help="Send DMP_CMD_REBOOT_DFU after verified backup")
     p.add_argument("--mock", action="store_true", help="Run against in-memory mock dumper")
     p.add_argument("--flash-kb", type=int, default=1024, help="Mock flash size in KB (AT32F403AVGT7 = 1024)")
     args = p.parse_args(argv)
 
-    if not args.mock:
-        print("Serial/USB transport awaits hardware bring-up; use --mock to self-test.", file=sys.stderr)
+    if args.mock:
+        transport = MockDumper(args.flash_kb)
+    elif args.port:
+        transport = SerialCdcTransport(args.port)
+    else:
+        print("Specify --port <usb-cdc-tty> for live EL15 backup, or --mock to self-test.", file=sys.stderr)
         return 2
 
-    manifest = run_backup(MockDumper(args.flash_kb), pathlib.Path(args.out_dir))
-    print(f"Verified mock backup saved to {args.out_dir}:")
+    try:
+        manifest = run_backup(transport, pathlib.Path(args.out_dir))
+        if args.reboot_dfu:
+            verify_rsp(transport.exchange(pack_req(DMP_CMD_REBOOT_DFU)))
+    finally:
+        if hasattr(transport, "close"):
+            transport.close()
+
+    label = "mock" if args.mock else "LIVE"
+    print(f"Verified {label} backup saved to {args.out_dir}:")
     print(f"  Flash: {manifest['flash_kb']} KB, SRAM: {manifest['sram_kb']} KB, UID: {manifest['uid_hex']}")
     for name, meta in manifest["files"].items():
         print(f"  {name:<18} {meta['base']} ({meta['size']:>7,} B) sha256={meta['sha256'][:16]}...")

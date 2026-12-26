@@ -12,6 +12,7 @@
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
+#include "el15_usbd_cdc.h"
 
 #include <string.h>
 
@@ -58,8 +59,19 @@ static int xBtWrite(const void *p, int n, void *ud)
 
 static int xUsbWrite(const void *p, int n, void *ud)
 {
-    (void)p; (void)ud;
-    return n; // Wired to USBD-CDC IN endpoint at hardware bring-up
+    (void)ud;
+    if (!p || n <= 0) return 0;
+    const uint8_t *pu8 = (const uint8_t *)p;
+    int iSent = 0;
+    while (iSent < n) {
+        uint32_t u32W = u32El15UsbdCdcWrite(pu8 + iSent, (uint32_t)(n - iSent));
+        if (u32W == 0U) {
+            vEl15UsbdCdcPoll();
+            if (!bEl15UsbdCdcReady()) break;
+        }
+        iSent += (int)u32W;
+    }
+    return iSent;
 }
 
 static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCtx)
@@ -85,6 +97,7 @@ int main(void)
     // P1: Force gate OFF before clocks or peripherals initialize
     vHwGateOff();
     vEl15BspClockInit240MHz();
+    vEl15UsbdCdcInit();
 
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
     vEl15ProfInit(&g_sProf);
@@ -118,6 +131,12 @@ int main(void)
     uint32_t u32LastCtrl_ms = 0U;
     for (;;) {
         uint32_t u32Now_ms = g_u32Ms;
+        vEl15UsbdCdcPoll();
+        uint8_t au8UsbTmp[64];
+        uint32_t u32Got = u32El15UsbdCdcRead(au8UsbTmp, sizeof(au8UsbTmp));
+        if (u32Got > 0U) {
+            el15_rx_ring_push(&g_sUsbRing, au8UsbTmp, u32Got);
+        }
         vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx);
         vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx);
 
