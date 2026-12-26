@@ -39,6 +39,10 @@ void el15_ctrl_reset(el15_ctrl_t *c)
     c->pow_w         = 0.0;
     c->batt_a        = 1.0;
     c->batt_cutoff_v = 3.0;
+    c->dcr_i1_a      = 0.5;
+    c->dcr_i2_a      = 2.0;
+    c->buzzer_level  = 1U;
+    c->boot_mode     = 0U;
     c->panel_locked  = false;
     c->remote_sense  = false;
     c->diag_unlocked = false; // Always re-lock on *RST

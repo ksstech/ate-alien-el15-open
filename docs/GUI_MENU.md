@@ -2,18 +2,18 @@
 
 **Display:** 1.9" IPS Color LCD, **320 × 170 px** (landscape, RGB565, **NON-TOUCH**, zero-LVGL direct rendering via `z-comp/gui_basic` + `fonts`)  
 **Physical Controls (per *EL15 User Manual V1.3* §2.1–2.2 — 9 buttons, NO rotary encoder, NO touch):**
-- `⚙` — Enter/exit Settings (hold while plugging USB-C = stock DFU)
-- `⌂` — Return to Main (`HOME`) Interface
-- `↩` — Exit / Back / Return
-- `⏻` — Single click: Load ON/OFF · Long press: Lock/Unlock keypad
-- `▲` / `▼` — Move Up/Down / Increment/Decrement selected digit (hold to repeat)
-- `◀` / `▶` — Move Left/Right / Move active digit cursor (hold to repeat)
-- `OK` — Confirm / Open / Acknowledge fault
+- `⚙` — Open/toggle `MENU` (hold while plugging USB-C = stock DFU)
+- `⌂` — Short press: Active operating screen (`LOAD`/`BATT`/`DCR` or `MAIN`) · Long press (`>= 1.0 s`): Display Sleep now
+- `↩` — Consistent 1-level-up Back (pops navigation stack, aborts popover, exits `PLOT` Pause → Live)
+- `⏻` — Short press: Immediate P1 Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
+- `▲` / `▼` — Move Focus Ring / Change selected digit in Popover / Change `PLOT` window (auto-repeats on hold)
+- `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace (auto-repeats on hold)
+- `OK` — Drill down / Open Digit-Edit Popover / Toggle / Save & persist to LittleFS / Acknowledge fault
 
 > **Full-Color Pixel-Accurate Mockups:** Open [`docs/ui/index.html`](ui/index.html) in any browser to view all 10 `320×170` screens inside an EL15 bezel with the real 9-button keypad, zoom toggle, and hardware input bounds overlay. Regenerate anytime with `python3 tools/gen_ui_mockups.py`.
 
 > [!IMPORTANT]
-> **P1 Safety Rule:** Holding **⚙** while plugging in USB-C always enters the stock DFU bootloader (`0x08000000`). On the running UI, any latched fault overrides the center view with a high-contrast red banner showing the fault name and requiring explicit acknowledge (`INP:PROT:CLE` or encoder press after fault clears).
+> **P1 Safety Rule:** Holding **⚙** while plugging in USB-C always enters the stock DFU bootloader (`0x08000000`). On the running UI, any latched fault overrides the center view with a high-contrast red banner showing the fault name and requiring explicit acknowledge (`INP:PROT:CLE`, `OK`, or `↩` after fault clears).
 
 ---
 
@@ -35,19 +35,20 @@ Shown on every screen:
 ## 2. Screen Hierarchy
 
 ```text
-HOME (Live Instrument)
- ├─ [Short Press Load Btn] ── Toggle LOAD ON/OFF (blocked if fault latched)
- ├─ [Turn Encoder] ────────── Live setpoint adjust (active mode, fine/coarse)
- ├─ [Long Press Encoder] ──── Unlock panel (if SYST:RWL locked)
- └─ [Press ⚙] ─────────────── MENU (2×4 Icon Tile Grid)
+ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
+ ├─ [Short Press ⏻] ──────── Emergency Load OFF (any screen) / Toggle Load ON
+ ├─ [Long Press ⏻ ≥ 1 s] ─── Toggle Keypad Lock (LCK)
+ ├─ [Long Press ⌂ ≥ 1 s] ─── Immediate Display Sleep (backlight 0%, any key wakes)
+ ├─ [▲▼◀▶ + OK] ──────────── Move cyan Focus Ring & open Digit-Edit Popover (persists to LittleFS)
+ └─ [Press ⚙] ────────────── MENU (2×4 Zero-Duplication Tile Grid)
                                ├─ 1. MODE      ── CC / CV / CR / CP / BATT / DCR
                                ├─ 2. PROTECT   ── OVP / OCP / OPP / OTP / UVP / Clear
-                               ├─ 3. BATTERY   ── Discharge A, Cutoff V, Reset Ah/Wh
-                               ├─ 4. GRAPHS    ── Live V/I/P trend (5 / 15 / 60 / 300 s)
-                               ├─ 5. SENSE     ── 2-Wire (INT) / 4-Wire XT30 (EXT)
+                               ├─ 3. GRAPHS    ── Live/Paused V/I/P trend (5 / 15 / 30 / 60 / 300 s)
+                               ├─ 4. PROFILES  ── P0..P9 NVS Load / Save
+                               ├─ 5. SENSE     ── 2-Wire (INT) / 4-Wire XT30 (EXT) toggle
                                ├─ 6. COMM      ── USB-CDC / BT (BLE+SPP) / Name / Failsafe
-                               ├─ 7. SYSTEM    ── Brightness, Buzzer, Sleep, *SAV/*RCL
-                               └─ 8. DIAG/INFO ── About, IDN, Self-Test, DIAG Unlock, DFU
+                               ├─ 7. SYSTEM    ── Brightness, Dim, Saver, Buzzer, Boot Mode, *RST
+                               └─ 8. DIAG      ── About, IDN, Self-Test, SYST:DIAG Unlock, DFU
 ```
 
 ---
@@ -135,7 +136,7 @@ Triggered immediately on any `EL15_FLT_*` bit:
 │                                                                │
 │      [ OVP ]  Over-Voltage  (65.12 V > 62.00 V)                │
 │                                                                │
-│      Press Encoder to Clear (once condition clears)            │
+│      Press OK or Back to Clear (once condition clears)         │
 └────────────────────────────────────────────────────────────────┘
 ```
 - Blocks `LOAD ON` until the physical fault condition clears **and** the user (or `INP:PROT:CLE`) explicitly clears the latch.

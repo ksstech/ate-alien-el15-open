@@ -81,6 +81,10 @@ typedef struct {
     double            pow_w;
     double            batt_a;
     double            batt_cutoff_v;
+    double            dcr_i1_a;
+    double            dcr_i2_a;
+    uint8_t           buzzer_level; // 0..4
+    uint8_t           boot_mode;    // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
     el15_meas_t       meas;
     el15_state_slot_t sav[EL15_SAV_SLOTS];
 } el15_ctrl_t;

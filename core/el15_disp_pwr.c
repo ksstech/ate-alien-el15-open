@@ -32,7 +32,7 @@ void vEl15DispPwrInit(el15_disp_pwr_t *psD, uint32_t u32Now_ms)
 
 void vEl15DispPwrTick(el15_disp_pwr_t *psD, uint32_t u32Now_ms)
 {
-    if (!psD) {
+    if (!psD || psD->eState == el15DISP_SLEEP) {
         return;
     }
     uint32_t u32Idle_ms = u32Now_ms - psD->u32LastAct_ms;
@@ -42,6 +42,13 @@ void vEl15DispPwrTick(el15_disp_pwr_t *psD, uint32_t u32Now_ms)
         psD->eState = el15DISP_DIM;
     } else {
         psD->eState = el15DISP_ACTIVE;
+    }
+}
+
+void vEl15DispPwrSleepNow(el15_disp_pwr_t *psD)
+{
+    if (psD) {
+        psD->eState = el15DISP_SLEEP;
     }
 }
 

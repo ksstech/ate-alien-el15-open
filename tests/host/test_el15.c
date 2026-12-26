@@ -464,10 +464,11 @@ static void test_ui_all_screens_strip_render(void)
 
     const el15_screen_e aeScreens[] = {
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT,
-        el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG
+        el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG,
+        el15SCR_PROFILES, el15SCR_SYSTEM
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
-        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, NULL };
+        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, NULL, false };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
@@ -481,7 +482,7 @@ static void test_ui_all_screens_strip_render(void)
     el15_ui_state_t sPop = {
         el15SCR_PROT, 0U, NULL, 0U,
         { true, "Edit OVP", "V", 6200, 50, 6200, 4U, 2U, 2U, 0U },
-        "LOAD LOCKED (DAC CAL PENDING)"
+        "Saved to Flash", true
     };
     memset(au16Fb, 0, sizeof(au16Fb));
     vEl15UiRenderFrame(&sPop, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
@@ -492,7 +493,7 @@ static void test_ui_all_screens_strip_render(void)
     assert(u32PopPx > 15000U);
 
     // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
-    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, NULL };
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, NULL, false };
     vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     FILE *pf = fopen("build/ui_plot.ppm", "wb");
     if (pf) {
@@ -562,6 +563,13 @@ static void test_littlefs_storage_and_scpi_ota(void)
     assert(xEl15ProfSelect(&sP1, 1U, &g_ctrl) == 0);
     assert(xEl15StorageSaveProfiles(&sSt, &sP1) == 0);
 
+    // 1b. Atomic persistent settings (/cfg/settings.bin) across unmount/remount
+    el15_settings_t sCfgOut, sCfgIn;
+    memset(&sCfgOut, 0, sizeof(sCfgOut));
+    sCfgOut.dOvp_V = 48.5; sCfgOut.dOcp_A = 6.25; sCfgOut.dBattCut_V = 3.15;
+    sCfgOut.u8ActiveLvl = 9U; sCfgOut.u8BuzzerLvl = 2U; sCfgOut.u8BootMode = 1U;
+    assert(xEl15StorageSaveSettings(&sSt, &sCfgOut) == 0);
+
     // 2. 24-byte CRC-8 session telemetry + freestanding fault event logs
     el15_sess_rec_t sRec = { 1000U, 120000, 20000, 500U, 6000U, 3550, 1U, 0U };
     assert(xEl15StorageAppendSession(&sSt, sRec) == 0);
@@ -573,6 +581,9 @@ static void test_littlefs_storage_and_scpi_ota(void)
     assert(sSt.u32SessCount == 1U && sSt.u32EvtCount == 1U);
     assert(xEl15StorageLoadProfiles(&sSt, &sP2) == 0);
     assert(sP2.u8LastUsedIdx == 1U && sP2.u8HasLastUsed == 1U);
+    assert(xEl15StorageLoadSettings(&sSt, &sCfgIn) == 0);
+    assert(fabs(sCfgIn.dOvp_V - 48.5) < 1e-6 && fabs(sCfgIn.dBattCut_V - 3.15) < 1e-6 &&
+           sCfgIn.u8ActiveLvl == 9U && sCfgIn.u8BuzzerLvl == 2U && sCfgIn.u8BootMode == 1U);
 
     el15_sess_rec_t sRdRec;
     el15_evt_rec_t  sRdEvt;
@@ -771,7 +782,7 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     assert(sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
 
     // 4. Render paused cursor + exact-value popup frame under ASan
-    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, NULL };
+    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, NULL, false };
     vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sLive, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
     // 5. Scroll RIGHT all the way to 0.0 s -> hard clamp END, stays PAUSED

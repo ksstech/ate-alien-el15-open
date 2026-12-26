@@ -17,6 +17,36 @@ extern "C" {
 #define el15LOG_LOOKAHEAD_SZ    64U
 #define el15LOG_MAX_SESSION_REC 4096U // 96 KiB circular session log ceiling
 #define el15LOG_MAX_EVENT_REC   512U  // 4 KiB circular freestanding error/fault ring
+#define el15SETTINGS_MAGIC      0x454C5331UL // "ELS1"
+
+// CRC32-protected persistent instrument settings (/cfg/settings.bin)
+typedef struct {
+    uint32_t u32Magic;
+    double   dOvp_V;
+    double   dOcp_A;
+    double   dOpp_W;
+    double   dOtp_degC;
+    double   dUvp_V;
+    double   dCurr_A;
+    double   dVolt_V;
+    double   dRes_Ohm;
+    double   dPow_W;
+    double   dBatt_A;
+    double   dBattCut_V;
+    double   dDcrI1_A;
+    double   dDcrI2_A;
+    uint32_t u32DimDelay_ms;
+    uint32_t u32SleepDelay_ms;
+    uint8_t  u8UvpEnabled;
+    uint8_t  u8ActiveLvl;
+    uint8_t  u8DimLvl;
+    uint8_t  u8BtEnabled;
+    uint8_t  u8RemoteSense;
+    uint8_t  u8BuzzerLvl;
+    uint8_t  u8BootMode;
+    uint8_t  u8Pad;
+    uint32_t u32Crc32;
+} el15_settings_t;
 
 // 24-byte CRC-8 binary session sample record
 typedef struct {
@@ -66,6 +96,10 @@ void    vEl15StorageUnmount(el15_storage_t *psSt);
 // Persistent CRC32 test profiles (/cfg/profiles.bin)
 int     xEl15StorageSaveProfiles(el15_storage_t *psSt, const el15_prof_store_t *psProf);
 int     xEl15StorageLoadProfiles(el15_storage_t *psSt, el15_prof_store_t *psProf);
+
+// Persistent CRC32 instrument settings (/cfg/settings.bin)
+int     xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg);
+int     xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg);
 
 // Persistent session telemetry log (/log/session.bin)
 int     xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec);

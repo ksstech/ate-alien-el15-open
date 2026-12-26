@@ -35,6 +35,8 @@ typedef struct {
 
 void    vEl15DispPwrInit(el15_disp_pwr_t *psD, uint32_t u32Now_ms);
 void    vEl15DispPwrTick(el15_disp_pwr_t *psD, uint32_t u32Now_ms);
+// Immediately enters display sleep (backlight 0%) until woken by event
+void    vEl15DispPwrSleepNow(el15_disp_pwr_t *psD);
 // Returns true if event woke a dimmed/sleeping screen (caller absorbs key press for P1 safety)
 bool    bEl15DispPwrWake(el15_disp_pwr_t *psD, el15_wake_src_e eSrc, uint32_t u32Now_ms);
 // Returns TMR3_CH4 PWM duty (0..100%) verified against v2_seg1:0x080093E4

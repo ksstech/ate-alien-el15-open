@@ -149,6 +149,57 @@ int xEl15StorageLoadProfiles(el15_storage_t *psSt, el15_prof_store_t *psProf)
     return 0;
 }
 
+int xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg)
+{
+    if (!psSt || !psSt->bMounted || !psCfg) {
+        return -1;
+    }
+    el15_settings_t sOut = *psCfg;
+    sOut.u32Magic = el15SETTINGS_MAGIC;
+    sOut.u8Pad    = 0U;
+    sOut.u32Crc32 = el15_crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
+
+    lfs_file_t sFile;
+    struct lfs_file_config sFc;
+    memset(&sFc, 0, sizeof(sFc));
+    sFc.buffer = psSt->au8FileBuf;
+    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/settings.tmp",
+                         LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sFc) != LFS_ERR_OK) {
+        return -2;
+    }
+    lfs_ssize_t xW = lfs_file_write(&psSt->sLfs, &sFile, &sOut, sizeof(sOut));
+    int iCl = lfs_file_close(&psSt->sLfs, &sFile);
+    if (xW != (lfs_ssize_t)sizeof(sOut) || iCl != LFS_ERR_OK) {
+        return -3;
+    }
+    return (lfs_rename(&psSt->sLfs, "/cfg/settings.tmp", "/cfg/settings.bin") == LFS_ERR_OK) ? 0 : -4;
+}
+
+int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
+{
+    if (!psSt || !psSt->bMounted || !psCfg) {
+        return -1;
+    }
+    el15_settings_t sTmp;
+    lfs_file_t sFile;
+    struct lfs_file_config sFc;
+    memset(&sFc, 0, sizeof(sFc));
+    sFc.buffer = psSt->au8FileBuf;
+    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/settings.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) {
+        return -2;
+    }
+    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, &sTmp, sizeof(sTmp));
+    (void)lfs_file_close(&psSt->sLfs, &sFile);
+    if (xR != (lfs_ssize_t)sizeof(sTmp) || sTmp.u32Magic != el15SETTINGS_MAGIC) {
+        return -3;
+    }
+    if (el15_crc32(&sTmp, offsetof(el15_settings_t, u32Crc32)) != sTmp.u32Crc32) {
+        return -4;
+    }
+    *psCfg = sTmp;
+    return 0;
+}
+
 int xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec)
 {
     if (!psSt || !psSt->bMounted) return -1;
