@@ -53,7 +53,9 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
   - [x] Switching intervals (`DISP:PLOT:WIND`) updates read cursor only — **never clears buffer**; min/max bars preserve `5 ms` spikes on `300 s` view (ASan/UBSan verified).
 - [x] **Persistent predefined test profiles (`core/el15_profile.{h,c}`):** Implemented 10 CRC32-verified NVS profiles with `psEl15ProfModeBanner()` and `PROF:LOAD` / `PROF:ACT?` SCPI commands (NVS LittleFS persistence wiring pending).
 - [x] **Display dimming, screen saver & auto-wakeup FSM (`core/el15_disp_pwr.{h,c}`):** Implemented verified `TMR3_CH4` PWM duty curve (`lvl*9 + 10`), configurable dim/sleep delays, auto-wakeup on `KEY`/`ALARM`/`ERROR`/`CYCLE_END`, and `DISP:BRIG` / `DISP:DIM:LEV` / `DISP:SAV:TIM` / `DISP:STAT?` SCPI commands.
-- [x] **Boot-standby `MAIN` screen SCPI setting (`SYSTem:BOOT:MODE`):** Implemented `MAIN|CC|CV|CR|CP|BATT|DCR` SCPI setting; on-device `ui/el15_ui.{h,c}` screen rendering pending.
+- [x] **Optional compile-gated `atk-xtool` BT compatibility (`proto/el15_atk_proto.{h,c}`, `ATK_PROTO=1|0`):** Implemented all 9 opcodes (`0x00`, `0x02..0x0A`) with `0xAF`-vs-ASCII auto-demux on `USART1` BT, `100 ms` partial-frame timeout, P1 fault/mode guards, and verbatim `protocol.md` ASan/UBSan tests (`1,840 B` Flash, `56 B` SRAM; `0 B` when `ATK_PROTO=0`).
+- [x] **Interactive `GRAPHS` (`PLOT`) pause, zoom, pan, cursor & popup (`ui/el15_plot_ctrl.{h,c}`, `core/el15_hist.{h,c}`, `ui/el15_ui.c`):** Implemented full `60 KiB` freeze snapshot (`OK` pause, `◀/▶` cursor + edge pan across Tier 1 → Tier 2 + `START`/`END` hard clamp, `▲/▼` cursor-anchored period zoom, `↩` Pause → Live → Exit, and auto-flipping exact-value popup; ASan/UBSan verified).
+- [x] **Boot-standby `MAIN` screen SCPI setting (`SYSTem:BOOT:MODE`):** Implemented `MAIN|CC|CV|CR|CP|BATT|DCR` SCPI setting and `MAIN` standby voltmeter screen in `ui/el15_ui.c`.
 - [ ] **Idle power optimization (`SYST:POW:ECO`):** Auto screen dim/sleep, `WFI` idle, progressive soft-start fan ramp to reduce USB-C inrush.
 
 ---

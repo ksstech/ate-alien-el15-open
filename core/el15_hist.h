@@ -45,6 +45,7 @@ typedef struct {
     int32_t i32IMax_100uA;
     int32_t i32IAvg_100uA;
     bool    bValid;
+    bool    bIsTier2; // true when sourced from Tier 2 (10 Hz min/max/avg envelope)
 } el15_hist_col_t;
 
 typedef struct {
@@ -72,6 +73,13 @@ int             xEl15HistSetWindow(el15_hist_t *psH, uint32_t u32Win_s);
 el15_hist_win_e eEl15HistGetWindow(const el15_hist_t *psH);
 // Query min/max/avg envelope for display column u16Col in [0, u16Cols) (0 = oldest, u16Cols-1 = newest)
 void            vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols, el15_hist_col_t *psOut);
+// Returns oldest recorded sample age in ms across Tier 1 & Tier 2 (max 300,000 ms).
+uint32_t        u32El15HistMaxAge_ms(const el15_hist_t *psH);
+// Query column within arbitrary panned viewport [u32RightAge_ms .. u32RightAge_ms + u32Win_ms].
+// Uses Tier 1 (200 Hz) if entire viewport fits inside Tier 1, else Tier 2 (10 Hz min/max/avg).
+void            vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
+                                      uint32_t u32Win_ms, uint16_t u16Col, uint16_t u16Cols,
+                                      el15_hist_col_t *psOut);
 
 #ifdef __cplusplus
 }

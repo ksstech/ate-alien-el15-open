@@ -91,34 +91,40 @@ el15_hist_win_e eEl15HistGetWindow(const el15_hist_t *psH)
     return psH ? psH->eWindow_s : el15WIN_60S;
 }
 
-void vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols, el15_hist_col_t *psOut)
+uint32_t u32El15HistMaxAge_ms(const el15_hist_t *psH)
 {
-    if (!psOut) {
-        return;
-    }
-    memset(psOut, 0, sizeof(*psOut));
-    if (!psH || u16Cols == 0U || u16Col >= u16Cols) {
-        return;
-    }
+    if (!psH) return 0U;
+    uint32_t u32T1_ms = (psH->u32T1Count > 0U) ? ((psH->u32T1Count - 1U) * 5U) : 0U;
+    uint32_t u32T2_ms = (psH->u32T2Count > 0U) ? (psH->u32T2Count * 100U) : 0U;
+    return (u32T2_ms > u32T1_ms) ? u32T2_ms : u32T1_ms;
+}
 
-    if (psH->eWindow_s == el15WIN_5S || psH->eWindow_s == el15WIN_15S) {
-        uint32_t u32Span = (uint32_t)psH->eWindow_s * el15HIST_T1_HZ; // 1000 or 3000
-        if (psH->u32T1Count == 0U) {
-            return;
-        }
+void vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
+                           uint32_t u32Win_ms, uint16_t u16Col, uint16_t u16Cols,
+                           el15_hist_col_t *psOut)
+{
+    if (!psOut) return;
+    memset(psOut, 0, sizeof(*psOut));
+    if (!psH || u16Cols == 0U || u16Col >= u16Cols || u32Win_ms == 0U) return;
+
+    uint32_t u32LeftAge_ms = u32RightAge_ms + u32Win_ms;
+    bool bUseT1 = (u32LeftAge_ms <= (el15HIST_T1_CAP * 5U)) && (psH->u32T1Count > 0U) &&
+                  (u32RightAge_ms < (psH->u32T1Count * 5U));
+
+    if (bUseT1) {
+        uint32_t u32Span = u32Win_ms / 5U;
+        if (u32Span == 0U) u32Span = 1U;
+        uint32_t u32BaseAge = u32RightAge_ms / 5U;
         uint32_t u32Start = ((uint32_t)u16Col * u32Span) / u16Cols;
         uint32_t u32End   = (((uint32_t)u16Col + 1U) * u32Span) / u16Cols;
         if (u32End <= u32Start) u32End = u32Start + 1U;
 
-        // Age offset from newest sample: u32Span - 1 is oldest, 0 is newest
         int32_t vMin = INT32_MAX, vMax = INT32_MIN, iMin = INT32_MAX, iMax = INT32_MIN;
         int64_t vSum = 0, iSum = 0;
         uint32_t n = 0U;
         for (uint32_t k = u32Start; k < u32End; k++) {
-            uint32_t u32Age = (u32Span - 1U) - k;
-            if (u32Age >= psH->u32T1Count) {
-                continue;
-            }
+            uint32_t u32Age = u32BaseAge + (u32Span - 1U) - k;
+            if (u32Age >= psH->u32T1Count) continue;
             uint32_t u32Idx = (psH->u32T1Head + el15HIST_T1_CAP - 1U - u32Age) % el15HIST_T1_CAP;
             int32_t v = psH->asT1[u32Idx].i32Volt_100uV;
             int32_t i = psH->asT1[u32Idx].i32Curr_100uA;
@@ -138,12 +144,13 @@ void vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols
             psOut->i32IMax_100uA = iMax;
             psOut->i32IAvg_100uA = (int32_t)(iSum / (int64_t)n);
             psOut->bValid        = true;
+            psOut->bIsTier2      = false;
         }
     } else {
-        uint32_t u32Span = (uint32_t)psH->eWindow_s * (el15HIST_T1_HZ / el15HIST_T2_DECIM); // 300, 600, 3000
-        if (psH->u32T2Count == 0U) {
-            return;
-        }
+        if (psH->u32T2Count == 0U) return;
+        uint32_t u32Span = u32Win_ms / 100U;
+        if (u32Span == 0U) u32Span = 1U;
+        uint32_t u32BaseAge = u32RightAge_ms / 100U;
         uint32_t u32Start = ((uint32_t)u16Col * u32Span) / u16Cols;
         uint32_t u32End   = (((uint32_t)u16Col + 1U) * u32Span) / u16Cols;
         if (u32End <= u32Start) u32End = u32Start + 1U;
@@ -152,10 +159,8 @@ void vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols
         int64_t vSum = 0, iSum = 0;
         uint32_t n = 0U;
         for (uint32_t k = u32Start; k < u32End; k++) {
-            uint32_t u32Age = (u32Span - 1U) - k;
-            if (u32Age >= psH->u32T2Count) {
-                continue;
-            }
+            uint32_t u32Age = u32BaseAge + (u32Span - 1U) - k;
+            if (u32Age >= psH->u32T2Count) continue;
             uint32_t u32Idx = (psH->u32T2Head + el15HIST_T2_CAP - 1U - u32Age) % el15HIST_T2_CAP;
             const el15_hist_t2_t *psB = &psH->asT2[u32Idx];
             int32_t bVMin = (int32_t)psB->u16VMin_mV * 10;
@@ -178,6 +183,16 @@ void vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols
             psOut->i32IMax_100uA = iMax;
             psOut->i32IAvg_100uA = (int32_t)(iSum / (int64_t)n);
             psOut->bValid        = true;
+            psOut->bIsTier2      = true;
         }
     }
+}
+
+void vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols, el15_hist_col_t *psOut)
+{
+    if (!psH) {
+        if (psOut) memset(psOut, 0, sizeof(*psOut));
+        return;
+    }
+    vEl15HistQuerySpanCol(psH, 0U, (uint32_t)psH->eWindow_s * 1000U, u16Col, u16Cols, psOut);
 }

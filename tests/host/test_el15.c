@@ -7,7 +7,9 @@
 #include "el15_hist.h"
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
+#include "el15_atk_proto.h"
 #include "el15_ota.h"
+#include "el15_plot_ctrl.h"
 #include "el15_scpi.h"
 #include "el15_storage.h"
 #include "el15_ui.h"
@@ -463,7 +465,7 @@ static void test_ui_all_screens_strip_render(void)
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT
     };
     for (size_t s = 0; s < 6; s++) {
-        el15_ui_state_t sUi = { aeScreens[s], 1U };
+        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
@@ -474,7 +476,7 @@ static void test_ui_all_screens_strip_render(void)
     }
 
     // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
-    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U };
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL };
     vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     FILE *pf = fopen("build/ui_plot.ppm", "wb");
     if (pf) {
@@ -609,6 +611,165 @@ static void test_littlefs_storage_and_scpi_ota(void)
     printf("[PASS] test_littlefs_storage_and_scpi_ota\n");
 }
 
+#if EL15_ENABLE_ATK_PROTO
+typedef struct {
+    uint8_t au8Buf[64];
+    int     iLen;
+} mock_atk_tx_t;
+
+static int xMockAtkTx(const void *pvData, int iLen, void *pvUd)
+{
+    mock_atk_tx_t *psTx = (mock_atk_tx_t *)pvUd;
+    assert(iLen > 0 && iLen <= (int)sizeof(psTx->au8Buf));
+    memcpy(psTx->au8Buf, pvData, (size_t)iLen);
+    psTx->iLen = iLen;
+    return iLen;
+}
+
+static void vFeedAtkFrame(el15_atk_proto_t *psAtk, uint16_t u16Dev, uint8_t u8Func,
+                          const uint8_t *pu8Dat, uint8_t u8Len, uint32_t u32Now_ms)
+{
+    uint8_t au8Fr[32];
+    au8Fr[0] = 0xAFU;
+    au8Fr[1] = (uint8_t)(u16Dev & 0xFFU);
+    au8Fr[2] = (uint8_t)(u16Dev >> 8);
+    au8Fr[3] = u8Func;
+    au8Fr[4] = u8Len;
+    if (u8Len > 0U && pu8Dat) memcpy(&au8Fr[5], pu8Dat, u8Len);
+    au8Fr[5U + u8Len] = u8El15AtkChecksum(au8Fr, (uint32_t)(5U + u8Len));
+    for (uint8_t i = 0U; i < (uint8_t)(6U + u8Len); i++) {
+        assert(bEl15AtkFeedByte(psAtk, au8Fr[i], u32Now_ms) == true);
+    }
+}
+
+static void test_atk_proto_and_scpi_coexistence(void)
+{
+    mock_atk_tx_t sTx = { .iLen = 0 };
+    el15_atk_proto_t sAtk;
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    el15_ctrl_update_meas(&g_ctrl, 12.5, 2.0, 35.0, 1.0, 2);
+    vEl15AtkInit(&sAtk, &g_ctrl, xMockAtkTx, &sTx, 20U);
+
+    // 1. Verbatim protocol.md identify: AF FF FF 00 00 53 -> DF 07 03 00 02 07 03 <chk>
+    const uint8_t au8IdReq[6] = { 0xAF, 0xFF, 0xFF, 0x00, 0x00, 0x53 };
+    for (int i = 0; i < 6; i++) assert(bEl15AtkFeedByte(&sAtk, au8IdReq[i], 10U));
+    assert(sTx.iLen == 8 && sTx.au8Buf[0] == 0xDF && sTx.au8Buf[3] == 0x00 &&
+           sTx.au8Buf[5] == 0x07 && sTx.au8Buf[6] == 0x03);
+    assert(u8El15AtkChecksum(sTx.au8Buf, 7U) == sTx.au8Buf[7]);
+
+    // 2. Verbatim real-time poll: AF 07 03 08 00 3F -> 22 B telemetry (total 28 B)
+    const uint8_t au8RtReq[6] = { 0xAF, 0x07, 0x03, 0x08, 0x00, 0x3F };
+    sTx.iLen = 0;
+    for (int i = 0; i < 6; i++) assert(bEl15AtkFeedByte(&sAtk, au8RtReq[i], 20U));
+    assert(sTx.iLen == 28 && sTx.au8Buf[0] == 0xDF && sTx.au8Buf[3] == 0x08 && sTx.au8Buf[4] == 22U);
+    assert(u8El15AtkChecksum(sTx.au8Buf, 27U) == sTx.au8Buf[27]);
+
+    // 3. Mode CV (0x09), setpoint 15.0 V, CAP current, BLE name
+    uint8_t u8Mode = 0x09U;
+    vFeedAtkFrame(&sAtk, 0x0307U, 0x03U, &u8Mode, 1U, 30U);
+    assert(g_ctrl.func == EL15_FUNC_VOLT && !g_ctrl.load_on);
+    float fSp = 15.0f;
+    uint8_t au8F[4];
+    memcpy(au8F, &fSp, 4U);
+    vFeedAtkFrame(&sAtk, 0x0307U, 0x04U, au8F, 4U, 40U);
+    assert(fabs(g_ctrl.volt_v - 15.0) < 0.001);
+
+    // 4. P1 safety: latched OVP fault blocks 0x09 Load ON; clear bit unlocks
+    el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.1, 0);
+    assert(el15_safety_is_tripped(&g_ctrl.safety));
+    uint8_t u8On = 0x04U;
+    vFeedAtkFrame(&sAtk, 0x0307U, 0x09U, &u8On, 1U, 50U);
+    assert(!g_ctrl.load_on); // Blocked by P1 safety!
+
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.1, 0);
+    uint8_t u8ClrOn = 0x06U; // bit1 clear + bit2 load ON
+    vFeedAtkFrame(&sAtk, 0x0307U, 0x09U, &u8ClrOn, 1U, 60U);
+    assert(g_ctrl.load_on && !el15_safety_is_tripped(&g_ctrl.safety));
+
+    // 5. Truncated 0xAF frame times out after 100 ms; ASCII SCPI passes cleanly untouched
+    assert(bEl15AtkFeedByte(&sAtk, 0xAFU, 100U) == true);
+    assert(bEl15AtkFeedByte(&sAtk, 0x07U, 105U) == true);
+    // 200 ms later -> timeout resets binary parser; '*' passes to SCPI (returns false)
+    assert(bEl15AtkFeedByte(&sAtk, (uint8_t)'*', 310U) == false);
+    assert(bEl15AtkFeedByte(&sAtk, (uint8_t)'I', 311U) == false);
+    printf("[PASS] test_atk_proto_and_scpi_coexistence\n");
+}
+#endif
+
+static void test_plot_pause_zoom_pan_and_popup(void)
+{
+    static el15_hist_t sLive;
+    static el15_hist_t sFreeze;
+    static uint16_t au16Fb[el15LCD_W * el15LCD_H];
+    static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    el15_plot_ctrl_t sPlot;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sLive);
+    assert(xEl15HistSetWindow(&sLive, 5U) == 0);
+    vEl15PlotInit(&sPlot, &sFreeze, 300U);
+
+    // Push 20.0 s @ 200 Hz (4000 samples): 40 V spike at -17.0 s (T2), 25 V spike at -3.0 s (T1)
+    for (uint32_t i = 0U; i < 4000U; i++) {
+        int32_t v = 120000;
+        if (i == 600U)  v = 400000; // Age = 3400 * 5 ms = 17.0 s (Tier 2!)
+        if (i == 3400U) v = 250000; // Age = 600  * 5 ms =  3.0 s (Tier 1!)
+        vEl15HistPush(&sLive, v, 20000);
+    }
+
+    // 1. Press OK -> enters PAUSED (HOLD) with full 20 s frozen snapshot
+    assert(eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_OK, 1U) == el15PLOT_ACT_NONE);
+    assert(sPlot.bPaused && sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == 0U && sPlot.bAtEndLimit);
+
+    // Live ring continues recording in background without altering frozen snapshot
+    for (uint32_t i = 0U; i < 200U; i++) vEl15HistPush(&sLive, 50000, 1000);
+    assert(u32El15HistMaxAge_ms(&sFreeze) == 20000U);
+
+    // 2. Scroll LEFT past the 5 s window left edge into Tier 2 (-17 s spike) and hit START clamp at -20 s
+    int32_t i32Seen40V = 0;
+    for (int step = 0; step < 300; step++) {
+        (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_LEFT, 5U);
+        el15_hist_col_t sCur;
+        vEl15PlotQueryCursor(&sPlot, &sLive, &sCur);
+        if (sCur.bValid && sCur.i32VMax_100uV >= 390000) {
+            i32Seen40V = sCur.i32VMax_100uV;
+            assert(sCur.bIsTier2); // Seamlessly switched from Tier 1 to Tier 2 past -15 s!
+        }
+    }
+    assert(i32Seen40V == 400000);
+    assert(sPlot.bAtStartLimit && sPlot.u32CursorAge_ms == 20000U); // Hard stop at oldest sample!
+
+    // 3. Move cursor to ~10 s, then zoom period UP (5->15->30->60 s) and DOWN -> cursor age stays anchored!
+    for (int step = 0; step < 120; step++) (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_RIGHT, 5U);
+    uint32_t u32Anchored_ms = sPlot.u32CursorAge_ms;
+    assert(u32Anchored_ms > 5000U && u32Anchored_ms < 15000U);
+    (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_UP, 1U); // 15 s
+    assert(sPlot.u32Win_ms == 15000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
+    (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_UP, 1U); // 30 s
+    assert(sPlot.u32Win_ms == 30000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
+    (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_DOWN, 1U); // 15 s
+    (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_DOWN, 1U); // 5 s
+    assert(sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
+
+    // 4. Render paused cursor + exact-value popup frame under ASan
+    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot };
+    vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sLive, &sDp, au16Strip, vHostFlushFb, au16Fb);
+
+    // 5. Scroll RIGHT all the way to 0.0 s -> hard clamp END, stays PAUSED
+    for (int step = 0; step < 200; step++) (void)eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_RIGHT, 5U);
+    assert(sPlot.bPaused && sPlot.u32CursorAge_ms == 0U && sPlot.bAtEndLimit);
+
+    // 6. BACK exits Pause -> LIVE; second BACK exits GRAPHS screen
+    assert(eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_BACK, 1U) == el15PLOT_ACT_NONE);
+    assert(!sPlot.bPaused);
+    assert(eEl15PlotHandleKey(&sPlot, &sLive, el15PKEY_BACK, 1U) == el15PLOT_ACT_EXIT_SCREEN);
+    printf("[PASS] test_plot_pause_zoom_pan_and_popup\n");
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -620,6 +781,10 @@ int main(void)
     test_adc_autodetect_and_strip_and_new_scpi();
     test_ui_all_screens_strip_render();
     test_littlefs_storage_and_scpi_ota();
+#if EL15_ENABLE_ATK_PROTO
+    test_atk_proto_and_scpi_coexistence();
+#endif
+    test_plot_pause_zoom_pan_and_popup();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

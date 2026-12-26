@@ -90,13 +90,21 @@ HOME (Live Instrument)
 | `UVP` | `OFF / 0.1 – 60.0 V` | `OFF` | `VOLT:OFF <v>` |
 | `Clear Fault` | Action | — | `INP:PROT:CLE` |
 
-### D. `COMM` Submenu
+### D. `GRAPHS` (`PLOT`) Submenu (Approved Key Allocation)
+- **Live vs Paused (`HOLD`):** Pressing **`OK`** (or **`◀`** from `LIVE`) freezes a full `60 KiB` snapshot of both history tiers (`15 s @ 200 Hz` Tier 1 + `300 s @ 10 Hz` Tier 2) while the live `200 Hz` ADC/safety loop and live ring keep recording uninterrupted in the background.
+- **`▲` / `▼`:** Select time window (`5 / 15 / 30 / 60 / 300 s`, non-clearing; `▲` = longer, `▼` = shorter). When `PAUSED`, the inspected cursor timestamp stays anchored and the viewport re-centers around it, automatically selecting Tier 1 (`<= 15 s` viewport) or Tier 2 `min/max/avg` (`> 15 s`).
+- **`◀` / `▶`:** Move cursor across frozen trace (`1 px` tap, `5 px` hold) and show an auto-flipping exact-value popup (`Δt`, `V` + `min..max`, `I` + `min..max`, `P`). Scrolling past the left/right edge of a zoomed window (e.g. `5 s`) smoothly pans across the full recorded buffer (`0..-15 s` Tier 1 → `-15..-300 s` Tier 2) and hard-clamps at `START` (oldest sample) or `END` (`0.0 s`, stays paused).
+- **`↩` (Back):** In `HOLD` exits Pause back to `LIVE`; in `LIVE` exits `GRAPHS` to previous screen.
+- **`⏻` (Power):** Always active (P1 safety) even while display is paused.
+
+### E. `COMM` Submenu
 - `USB-CDC SCPI`: `ON` (always active on USB-C data)
 - `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`)
+- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `1,840 B` Flash / `56 B` RAM)
 - `BT Mode`: `DUAL (BLE + SPP)` / `BLE Only` / `SPP Only`
-- `BT Name`: editable up to 9 chars (`SYST:COMM:BLE:NAME`)
+- `BT Name`: editable up to 9 chars (`SYST:COMM:BLE:NAME`, default `EL15`)
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety option)
-- `Remote Lock`: `UNLOCK` (or long-press encoder)
+- `Remote Lock`: `UNLOCK` (or long-press `⏻`)
 
 ### E. `SYSTEM` Submenu
 - `Brightness (Active)`: `1 – 10` (`TMR3_CH4` `PC9` PWM: `19% – 100%`, default `7` = `73%`)

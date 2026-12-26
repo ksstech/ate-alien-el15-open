@@ -2,6 +2,7 @@
 // el15_main.c — Complete AT32F403AVGT7 bare-metal firmware (zero heap, 124 KiB ZW Flash)
 #include "at32_regs.h"
 #include "el15_adc_drv.h"
+#include "el15_atk_proto.h"
 #include "el15_bsp_clk.h"
 #include "el15_bsp_io.h"
 #include "el15_config.h"
@@ -25,11 +26,14 @@ static volatile uint32_t g_u32Ms = 0U;
 static el15_ctrl_t       g_sCtrl;
 static el15_prof_store_t g_sProf;
 static el15_disp_pwr_t   g_sDisp;
-static el15_hist_t       g_sHist; // 60 KiB static 2-tier non-clearing 5/15/30/60/300 s ring
+static el15_hist_t       g_sHist;       // 60 KiB live 2-tier 5/15/30/60/300 s ring
+static el15_hist_t       g_sHistFreeze; // 60 KiB frozen snapshot for GRAPHS Pause/Inspect
+static el15_plot_ctrl_t  g_sPlot;
 static el15_adc_drv_t    g_sAdc;
 static el15_storage_t    g_sStorage;
 static el15_ota_t        g_sOta;
-static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U };
+static el15_atk_proto_t  g_sAtk;
+static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
 static uint8_t           g_au8UsbRx[1024];
@@ -92,7 +96,8 @@ static void vFlushLcdStrip(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, v
     vEl15LcdXmcBlitRgb565(pu16Px, (uint32_t)el15LCD_W * (uint32_t)i16H);
 }
 
-static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCtx)
+static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCtx,
+                         el15_atk_proto_t *psAtk, uint32_t u32Now_ms)
 {
     uint8_t u8Byte = 0U;
     for (;;) {
@@ -102,6 +107,10 @@ static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCt
         if (eEv == EL15_RX_POP_OVERFLOW) {
             vScpiAsmInit(psAsm);
             vScpiError(psCtx, -363, NULL);
+            continue;
+        }
+        // Compile-gated atk-xtool binary demux (0xAF frames) on BT channel; ASCII passes to SCPI
+        if (psAtk && bEl15AtkFeedByte(psAtk, u8Byte, u32Now_ms)) {
             continue;
         }
         int iRv = xScpiAsmFeed(psAsm, u8Byte);
@@ -130,6 +139,8 @@ int main(void)
     vEl15OtaInit(&g_sOta, &g_sStorage);
     vEl15DispPwrInit(&g_sDisp, 0U);
     vEl15HistInit(&g_sHist);
+    vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
+    vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, (g_sAdc.eType == el15ADC_SC1641) ? 10U : 20U);
     el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
@@ -170,8 +181,8 @@ int main(void)
         if (u32BtGot > 0U) {
             el15_rx_ring_push(&g_sBtRing, au8BtTmp, u32BtGot);
         }
-        vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx);
-        vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx);
+        vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx, NULL,    u32Now_ms);
+        vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx,  &g_sAtk, u32Now_ms);
 
         if ((u32Now_ms - u32LastCtrl_ms) >= 5U) { // 200 Hz control & history tick
             u32LastCtrl_ms = u32Now_ms;

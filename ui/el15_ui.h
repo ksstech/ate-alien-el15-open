@@ -7,6 +7,7 @@
 #include "el15_disp_pwr.h"
 #include "el15_gfx_strip.h"
 #include "el15_hist.h"
+#include "el15_plot_ctrl.h"
 #include "el15_profile.h"
 
 #include <stdint.h>
@@ -27,8 +28,9 @@ typedef enum {
 typedef void (*el15_strip_flush_fn)(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd);
 
 typedef struct {
-    el15_screen_e eScreen;
-    uint8_t       u8ModeCursor; // Highlighted tile 0..5 on MODE screen
+    el15_screen_e     eScreen;
+    uint8_t           u8ModeCursor; // Highlighted tile 0..5 on MODE screen
+    el15_plot_ctrl_t *psPlot;       // Optional GRAPHS pause/cursor/pan controller
 } el15_ui_state_t;
 
 // Renders one full 320x170 frame strip-by-strip into pu16StripBuf (320 * el15STRIP_H pixels).

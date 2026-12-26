@@ -149,9 +149,10 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
     vEl15StripText(psSt, 8, 154, acBuf, COL_MUTED, 1U);
 }
 
-static void vRenderPlot(el15_strip_t *psSt, const el15_ctrl_t *psCtrl, const el15_hist_t *psHist)
+static void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
+                        const el15_ctrl_t *psCtrl, const el15_hist_t *psHist)
 {
-    char acBuf[44];
+    char acBuf[56];
     const int16_t x0 = 10, y0 = 30, w = 300, h = 112;
     vEl15StripRect(psSt, x0, y0, w, h, COL_CARD);
     vEl15StripRectOutline(psSt, x0, y0, w, h, COL_BORDER);
@@ -161,30 +162,80 @@ static void vRenderPlot(el15_strip_t *psSt, const el15_ctrl_t *psCtrl, const el1
         vEl15StripRect(psSt, x0 + 1, (int16_t)(y0 + (h * g) / 4), w - 2, 1, 0x18E5U);
     }
 
-    if (psHist) {
-        // Auto-scale max over visible columns (floor: 5 V, 1 A)
-        int32_t i32VTop = 50000;  // 5.0 V in 0.1 mV
-        int32_t i32ITop = 10000;  // 1.0 A in 0.1 mA
-        el15_hist_col_t sCol;
-        for (uint16_t c = 0U; c < (uint16_t)w; c += 4U) {
-            vEl15HistQueryCol(psHist, c, (uint16_t)w, &sCol);
-            if (!sCol.bValid) continue;
-            if (sCol.i32VMax_100uV > i32VTop) i32VTop = sCol.i32VMax_100uV;
-            if (sCol.i32IMax_100uA > i32ITop) i32ITop = sCol.i32IMax_100uA;
+    const el15_plot_ctrl_t *psPlot = psUi ? psUi->psPlot : NULL;
+    const el15_hist_t *psSrc = psPlot ? psEl15PlotSource(psPlot, psHist) : psHist;
+    if (!psSrc) return;
+
+    uint32_t u32Right_ms = (psPlot && psPlot->bPaused) ? psPlot->u32ViewRightAge_ms : 0U;
+    uint32_t u32Win_ms   = (psPlot && psPlot->bPaused) ? psPlot->u32Win_ms : ((uint32_t)eEl15HistGetWindow(psSrc) * 1000U);
+
+    // Auto-scale max over visible columns (floor: 5 V, 1 A)
+    int32_t i32VTop = 50000;
+    int32_t i32ITop = 10000;
+    el15_hist_col_t sCol;
+    bool bAnyT2 = false;
+    for (uint16_t c = 0U; c < (uint16_t)w; c += 4U) {
+        vEl15HistQuerySpanCol(psSrc, u32Right_ms, u32Win_ms, c, (uint16_t)w, &sCol);
+        if (!sCol.bValid) continue;
+        if (sCol.bIsTier2) bAnyT2 = true;
+        if (sCol.i32VMax_100uV > i32VTop) i32VTop = sCol.i32VMax_100uV;
+        if (sCol.i32IMax_100uA > i32ITop) i32ITop = sCol.i32IMax_100uA;
+    }
+
+    // Render spike-preserving min/max vertical envelopes for V (cyan) and I (amber)
+    for (uint16_t c = 0U; c < (uint16_t)w; c++) {
+        vEl15HistQuerySpanCol(psSrc, u32Right_ms, u32Win_ms, c, (uint16_t)w, &sCol);
+        if (!sCol.bValid) continue;
+        int16_t vy0 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32VMax_100uV * (h - 4)) / i32VTop));
+        int16_t vy1 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32VMin_100uV * (h - 4)) / i32VTop));
+        int16_t iy0 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32IMax_100uA * (h - 4)) / i32ITop));
+        int16_t iy1 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32IMin_100uA * (h - 4)) / i32ITop));
+        vEl15StripVBar(psSt, (int16_t)(x0 + (int16_t)c), vy0, vy1, COL_VOLT);
+        vEl15StripVBar(psSt, (int16_t)(x0 + (int16_t)c), iy0, iy1, COL_CURR);
+    }
+
+    // Paused crosshair + auto-flipping exact value popup
+    if (psPlot && psPlot->bPaused) {
+        int16_t cx = (int16_t)(x0 + (int16_t)psPlot->u16CursorCol);
+        vEl15StripRect(psSt, cx, y0 + 1, 1, h - 2, COL_TEXT);
+
+        el15_hist_col_t sCur;
+        vEl15PlotQueryCursor(psPlot, psHist, &sCur);
+
+        // Place popup on opposite side of cursor so it never covers the crosshair
+        int16_t pw = 132, ph = 52;
+        int16_t px = (psPlot->u16CursorCol > 150U) ? (int16_t)(x0 + 6) : (int16_t)(x0 + w - pw - 6);
+        int16_t py = (int16_t)(y0 + 6);
+        vEl15StripRect(psSt, px, py, pw, ph, COL_HDR);
+        vEl15StripRectOutline(psSt, px, py, pw, ph, COL_SEL);
+
+        const char *pcLim = psPlot->bAtStartLimit ? " START" : (psPlot->bAtEndLimit ? " END" : "");
+        snprintf(acBuf, sizeof(acBuf), "T:-%.2fS%s", (double)psPlot->u32CursorAge_ms / 1000.0, pcLim);
+        vEl15StripText(psSt, (int16_t)(px + 5), (int16_t)(py + 5), acBuf, COL_TEXT, 1U);
+        if (sCur.bValid) {
+            double dV = (double)sCur.i32VAvg_100uV / 10000.0;
+            double dI = (double)sCur.i32IAvg_100uA / 10000.0;
+            if (sCur.bIsTier2 && sCur.i32VMax_100uV != sCur.i32VMin_100uV) {
+                snprintf(acBuf, sizeof(acBuf), "V:%.2f (%.1f-%.1f)",
+                         dV, (double)sCur.i32VMin_100uV / 10000.0, (double)sCur.i32VMax_100uV / 10000.0);
+            } else {
+                snprintf(acBuf, sizeof(acBuf), "V: %.4f V", dV);
+            }
+            vEl15StripText(psSt, (int16_t)(px + 5), (int16_t)(py + 17), acBuf, COL_VOLT, 1U);
+            snprintf(acBuf, sizeof(acBuf), "I: %.4f A", dI);
+            vEl15StripText(psSt, (int16_t)(px + 5), (int16_t)(py + 29), acBuf, COL_CURR, 1U);
+            snprintf(acBuf, sizeof(acBuf), "P: %.2f W", dV * dI);
+            vEl15StripText(psSt, (int16_t)(px + 5), (int16_t)(py + 41), acBuf, COL_POW, 1U);
+        } else {
+            vEl15StripText(psSt, (int16_t)(px + 5), (int16_t)(py + 24), "NO SAMPLE", COL_MUTED, 1U);
         }
-        // Render spike-preserving min/max vertical envelopes for V (cyan) and I (amber)
-        for (uint16_t c = 0U; c < (uint16_t)w; c++) {
-            vEl15HistQueryCol(psHist, c, (uint16_t)w, &sCol);
-            if (!sCol.bValid) continue;
-            int16_t vy0 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32VMax_100uV * (h - 4)) / i32VTop));
-            int16_t vy1 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32VMin_100uV * (h - 4)) / i32VTop));
-            int16_t iy0 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32IMax_100uA * (h - 4)) / i32ITop));
-            int16_t iy1 = (int16_t)(y0 + h - 2 - (int32_t)(((int64_t)sCol.i32IMin_100uA * (h - 4)) / i32ITop));
-            vEl15StripVBar(psSt, (int16_t)(x0 + (int16_t)c), vy0, vy1, COL_VOLT);
-            vEl15StripVBar(psSt, (int16_t)(x0 + (int16_t)c), iy0, iy1, COL_CURR);
-        }
-        snprintf(acBuf, sizeof(acBuf), "WIN:%us  V:%.2fV  I:%.2fA  [UP/DN:TIME]",
-                 (unsigned)eEl15HistGetWindow(psHist), psCtrl->meas.meas_v, psCtrl->meas.meas_i);
+
+        snprintf(acBuf, sizeof(acBuf), "HOLD %us %s [<-/->:CUR BACK:LIVE]",
+                 (unsigned)(u32Win_ms / 1000U), bAnyT2 ? "T2" : "T1");
+        vEl15StripText(psSt, 10, 152, acBuf, COL_CURR, 1U);
+    } else {
+        snprintf(acBuf, sizeof(acBuf), "LIVE %us V:%.2fV I:%.2fA [OK:HOLD]",
+                 (unsigned)(u32Win_ms / 1000U), psCtrl->meas.meas_v, psCtrl->meas.meas_i);
         vEl15StripText(psSt, 10, 152, acBuf, COL_TEXT, 1U);
     }
 }
@@ -250,7 +301,7 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
         case el15SCR_MAIN:  vRenderMain(&sSt, psCtrl, psProf); break;
         case el15SCR_MODE:  vRenderMode(&sSt, psUi, psProf); break;
         case el15SCR_LOAD:  vRenderLoad(&sSt, psCtrl); break;
-        case el15SCR_PLOT:  vRenderPlot(&sSt, psCtrl, psHist); break;
+        case el15SCR_PLOT:  vRenderPlot(&sSt, psUi, psCtrl, psHist); break;
         case el15SCR_BATT:  vRenderBatt(&sSt, psCtrl); break;
         case el15SCR_FAULT: vRenderFault(&sSt, psCtrl); break;
         }

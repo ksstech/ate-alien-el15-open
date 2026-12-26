@@ -21,4 +21,9 @@
   #define el15PRIV_BLE_ACL_MAC0 ""
 #endif
 
+// Optional compile-gated compatibility with Alientek atk-xtool binary BT protocol (0xAF/0xDF)
+#ifndef EL15_ENABLE_ATK_PROTO
+  #define EL15_ENABLE_ATK_PROTO 1
+#endif
+
 #endif // EL15_CONFIG_H
