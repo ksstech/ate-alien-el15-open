@@ -8,7 +8,7 @@
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
-static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, 660U, 0U, false };
+static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, 660U, 0U, -1, false };
 
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist)
 {
@@ -107,6 +107,7 @@ static const scpi_par_t P_OTA_BEG[] = {
     { "crc32", scpiT_STR, 0, NULL, 0, 0, 0, NULL },
 };
 static const scpi_par_t P_HEXSTR[]  = { { "hex", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
+static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1, NULL } };
 
 // ###################################### handlers ###############################################
 
@@ -454,6 +455,20 @@ static int xCmdOtaCommit(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static int xCmdFanPwmSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    s_sEnv.i8FanPwmOverride = (int8_t)psV[0].i;
+    return 0;
+}
+
+static int xCmdFanPwmQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    vScpiReply(psC, "%d", (int)s_sEnv.i8FanPwmOverride);
+    return 0;
+}
+
 static int xCmdDiagHwQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
@@ -524,6 +539,7 @@ static const scpi_cmd_t s_el15_cmds[] = {
 
     { "SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, cmd_temp_qry,   "Heatsink temperature (C)" },
     { "SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, cmd_fan_qry,    "Fan speed 0..5" },
+    { "SYSTem:FAN:PWM",                         0, P_FANPWM,  1, xCmdFanPwmSet,  NULL, 0, xCmdFanPwmQry,  "Fan PWM test override (-1=AUTO, 0..100%)" },
     { "SYSTem:REMote",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock front panel" },
     { "SYSTem:RWLock",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock front panel (alias)" },
     { "SYSTem:LOCal",                           0, NULL,      0, cmd_loc,        NULL, 0, NULL,           "Unlock front panel" },

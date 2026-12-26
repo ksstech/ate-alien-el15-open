@@ -356,7 +356,11 @@ int main(void)
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
             }
             vEl15BspBacklightDuty_pct(u8El15DispPwrDuty_pct(&g_sDisp));
-            vEl15BspFanDuty_pct((uint8_t)(g_sCtrl.meas.fan_speed * 20U));
+            const el15_scpi_env_t *psEnv = psEl15ScpiEnv();
+            uint8_t u8FanPct = (psEnv && psEnv->i8FanPwmOverride >= 0)
+                                   ? (uint8_t)psEnv->i8FanPwmOverride
+                                   : (uint8_t)(g_sCtrl.meas.fan_speed * 20U);
+            vEl15BspFanDuty_pct(u8FanPct);
         }
 
         if ((u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake

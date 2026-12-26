@@ -36,6 +36,7 @@ typedef struct {
     const el15_hw_diag_t *psDiag;
     uint16_t              u16AdcRate_sps;
     uint8_t               u8BootMode; // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
+    int8_t                i8FanPwmOverride; // -1=AUTO thermal, 0..100=manual test PWM %
     bool                  bOtaCommitReq;
 } el15_scpi_env_t;
 

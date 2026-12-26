@@ -77,11 +77,20 @@ void vEl15StripText(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *
     if (i16Y + i16H <= psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
 
     int16_t i16CurX = i16X;
-    for (const char *p = pcStr; *p; p++) {
-        unsigned char c = (unsigned char)*p;
-        if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 32U);
-        if (c < 0x20U || c > 0x5FU) c = '?';
-        const uint8_t *pu8Col = s_au8Font5x7[c - 0x20U];
+    for (const uint8_t *p = (const uint8_t *)pcStr; *p; p++) {
+        uint8_t u8Idx = (uint8_t)('?' - 0x20U);
+        if (p[0] == 0xC2U && p[1] == 0xB0U) {
+            u8Idx = el15GLYPH_DEG; p++;
+        } else if (p[0] == 0xCEU && p[1] == 0xA9U) {
+            u8Idx = el15GLYPH_OHM; p++;
+        } else if (p[0] == 0xC2U && p[1] == 0xB5U) {
+            u8Idx = el15GLYPH_MU; p++;
+        } else if (p[0] == 0xC2U && p[1] == 0xB1U) {
+            u8Idx = el15GLYPH_PM; p++;
+        } else if (p[0] >= 0x20U && p[0] <= 0x7EU) {
+            u8Idx = (uint8_t)(p[0] - 0x20U);
+        }
+        const uint8_t *pu8Col = s_au8Font5x7[u8Idx];
         for (int16_t col = 0; col < 5; col++) {
             uint8_t u8Bits = pu8Col[col];
             if (u8Bits == 0U) continue;

@@ -39,8 +39,8 @@ static void vDrawHeader(el15_strip_t *psSt, const char *pcTitle, const el15_ui_s
     vEl15StripRect(psSt, 0, 26, 320, 1, COL_BORDER);
     vEl15StripText(psSt, 6, 6, pcTitle, COL_TEXT, 2U);
 
-    snprintf(acTmp, sizeof(acTmp), "%s %.0fC", psCtrl->bt_enabled ? "BT" : "USB", psCtrl->meas.temp_c);
-    vEl15StripText(psSt, 152, 6, acTmp, psCtrl->bt_enabled ? COL_VOLT : COL_MUTED, 2U);
+    snprintf(acTmp, sizeof(acTmp), "%s %.0f°C", psCtrl->bt_enabled ? "BT" : "USB", psCtrl->meas.temp_c);
+    vEl15StripText(psSt, 138, 6, acTmp, psCtrl->bt_enabled ? COL_VOLT : COL_MUTED, 2U);
     (void)psUi;
 
     bool bFault = el15_safety_is_tripped(&psCtrl->safety);
@@ -71,15 +71,15 @@ static void vRenderMain(el15_strip_t *psSt, const el15_ctrl_t *psCtrl, const el1
                  (double)psP->u32Set_mA / 1000.0);
         vEl15StripText(psSt, 14, 115, acBuf, COL_TEXT, 2U);
     }
-    vEl15StripText(psSt, 14, 139, "OXP", COL_MUTED, 2U);
+    vEl15StripText(psSt, 14, 139, "OxP", COL_MUTED, 2U);
     snprintf(acBuf, sizeof(acBuf), "%.0fV", psCtrl->safety.cfg.ovp_v);
     vEl15StripText(psSt, 56, 139, acBuf, COL_VOLT, 2U);
     snprintf(acBuf, sizeof(acBuf), "%.1fA", psCtrl->safety.cfg.ocp_a);
-    vEl15StripText(psSt, 104, 139, acBuf, COL_CURR, 2U);
+    vEl15StripText(psSt, 102, 139, acBuf, COL_CURR, 2U);
     snprintf(acBuf, sizeof(acBuf), "%.0fW", psCtrl->safety.cfg.opp_w);
-    vEl15StripText(psSt, 176, 139, acBuf, COL_POW, 2U);
-    snprintf(acBuf, sizeof(acBuf), "%.0fC", psCtrl->safety.cfg.otp_c);
-    vEl15StripText(psSt, 236, 139, acBuf, COL_FAULT, 2U);
+    vEl15StripText(psSt, 172, 139, acBuf, COL_POW, 2U);
+    snprintf(acBuf, sizeof(acBuf), "%.0f°C", psCtrl->safety.cfg.otp_c);
+    vEl15StripText(psSt, 232, 139, acBuf, COL_FAULT, 2U);
 }
 
 static void vRenderMode(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
@@ -138,7 +138,10 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
     double dSet = (psCtrl->func == EL15_FUNC_CURR) ? psCtrl->curr_a :
                   (psCtrl->func == EL15_FUNC_VOLT) ? psCtrl->volt_v :
                   (psCtrl->func == EL15_FUNC_RES)  ? psCtrl->res_ohm : psCtrl->pow_w;
-    snprintf(acBuf, sizeof(acBuf), "%.2f", dSet);
+    const char *pcUnit = (psCtrl->func == EL15_FUNC_CURR) ? "A" :
+                         (psCtrl->func == EL15_FUNC_VOLT) ? "V" :
+                         (psCtrl->func == EL15_FUNC_RES)  ? "Ω" : "W";
+    snprintf(acBuf, sizeof(acBuf), "%.1f%s", dSet, pcUnit);
     vEl15StripText(psSt, 220, 130, acBuf, COL_TEXT, 2U);
 }
 
