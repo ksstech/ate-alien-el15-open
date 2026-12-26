@@ -12,9 +12,9 @@
 extern "C" {
 #endif
 
-#define el15PROF_MAX        10U
+#define el15PROF_MAX        8U
 #define el15PROF_NAME_MAX   16U
-#define el15PROF_MAGIC      0x454C5031UL // "ELP1"
+#define el15PROF_MAGIC      0x454C5032UL // "ELP2" (8-slot layout)
 
 typedef struct {
     char          acName[el15PROF_NAME_MAX];
@@ -48,7 +48,9 @@ typedef struct {
 
 void                  vEl15ProfInit(el15_prof_store_t *psStore);
 int                   xEl15ProfSave(el15_prof_store_t *psStore, uint8_t u8Idx, const el15_profile_t *psProf);
+int                   xEl15ProfDelete(el15_prof_store_t *psStore, uint8_t u8Idx);
 int                   xEl15ProfSelect(el15_prof_store_t *psStore, uint8_t u8Idx, el15_ctrl_t *psCtrl);
+uint8_t               u8El15ProfStepValid(const el15_prof_store_t *psStore, uint8_t u8Cur, int8_t i8Dir);
 const el15_profile_t *psEl15ProfModeBanner(const el15_prof_store_t *psStore, uint8_t *pu8Idx);
 bool                  bEl15ProfVerify(const el15_prof_store_t *psStore);
 

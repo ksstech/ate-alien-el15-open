@@ -48,12 +48,25 @@ typedef struct {
     uint8_t     u8TargetId;  // Caller parameter identifier
 } el15_num_edit_t;
 
+#define el15TEXT_EDIT_MAX 14U
+
+typedef struct {
+    bool        bActive;
+    const char *pcTitle;
+    char        acText[el15TEXT_EDIT_MAX + 1U];
+    uint8_t     u8Len;       // Editable character slots (<= el15TEXT_EDIT_MAX)
+    uint8_t     u8CursorPos; // 0..u8Len-1 (left to right)
+    uint8_t     u8SlotIdx;   // Target profile slot (0..7)
+} el15_text_edit_t;
+
 typedef struct {
     el15_screen_e     eScreen;
     uint8_t           u8Focus;        // Highlighted card/row/tile index on current screen
     el15_plot_ctrl_t *psPlot;         // Optional GRAPHS pause/cursor/pan controller
-    uint8_t           u8SubAction;    // PROFILES: 0=LOAD,1=SAVE; MAIN: preview profile idx (0..9)
+    uint8_t           u8SubAction;    // PROFILES: 0=LOAD,1=SAVE; MAIN: valid profile idx (0..7)
     el15_num_edit_t   sEdit;          // Optional active digit-by-digit numeric edit popover
+    el15_text_edit_t  sTextEdit;      // Optional active profile name text-edit popover
+    uint8_t           u8HelpPage;     // 0=off, 1=context screen help, 2=global keys & SCPI help
     const char       *pcToast;        // Optional short feedback toast in footer
     bool              bToastGood;     // true=green confirmation toast, false=amber notice toast
 } el15_ui_state_t;

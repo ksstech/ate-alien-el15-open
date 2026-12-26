@@ -44,7 +44,7 @@ static el15_cal_t        g_sCal;
 static el15_storage_t    g_sStorage;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
-static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, NULL, false };
+static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
 static uint32_t          g_u32ToastUntil_ms = 0U;
 static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
@@ -295,6 +295,9 @@ enum {
 static void vOpenNumEdit(uint8_t u8Target, const char *pcTitle, const char *pcUnit,
                          double dCur, double dMin, double dMax, uint8_t u8Total, uint8_t u8Frac)
 {
+    if (dMax < dMin) dMax = dMin;
+    if (dCur > dMax) dCur = dMax;
+    if (dCur < dMin) dCur = dMin;
     double dScale = 1.0;
     for (uint8_t i = 0U; i < u8Frac; i++) dScale *= 10.0;
     el15_num_edit_t *e = &g_sUi.sEdit;
@@ -309,6 +312,8 @@ static void vOpenNumEdit(uint8_t u8Target, const char *pcTitle, const char *pcUn
     e->u8CursorPos = (u8Frac > 0U) ? u8Frac : 0U;
     e->u8TargetId  = u8Target;
 }
+
+static double dMinD(double a, double b) { return (a < b) ? a : b; }
 
 static void vCommitNumEdit(uint32_t u32Now_ms)
 {
@@ -383,11 +388,15 @@ static void vActivateProfileSlot(uint8_t u8Slot, uint32_t u32Now_ms)
     vShowToast("Profile loaded", true, u32Now_ms);
 }
 
-static void vSaveCurrentToProfileSlot(uint8_t u8Slot, uint32_t u32Now_ms)
+static void vSaveCurrentToProfileSlot(uint8_t u8Slot, const char *pcName, uint32_t u32Now_ms)
 {
     el15_profile_t sP;
     memset(&sP, 0, sizeof(sP));
-    snprintf(sP.acName, sizeof(sP.acName), "USER P%u", (unsigned)u8Slot);
+    if (pcName && pcName[0]) {
+        strncpy(sP.acName, pcName, el15PROF_NAME_MAX - 1U);
+    } else {
+        snprintf(sP.acName, sizeof(sP.acName), "PROF P%u", (unsigned)u8Slot);
+    }
     sP.eFunc         = g_sCtrl.func;
     sP.eOpMode       = g_sCtrl.opmode;
     sP.u32Set_mV     = (uint32_t)(g_sCtrl.volt_v * 1000.0 + 0.5);
@@ -410,6 +419,68 @@ static void vSaveCurrentToProfileSlot(uint8_t u8Slot, uint32_t u32Now_ms)
     }
 }
 
+// Approved profile name charset: space, A-Z, 0-9, and special symbols
+static const char k_acNameChars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-_=~*%!#'.[]{}|\\/<>";
+static char g_acTextEditTitle[24];
+
+static void vOpenProfileNameEdit(uint8_t u8Slot)
+{
+    el15_text_edit_t *t = &g_sUi.sTextEdit;
+    memset(t, 0, sizeof(*t));
+    snprintf(g_acTextEditTitle, sizeof(g_acTextEditTitle), "Name Profile P%u", (unsigned)u8Slot);
+    t->bActive     = true;
+    t->pcTitle     = g_acTextEditTitle;
+    t->u8Len       = el15TEXT_EDIT_MAX;
+    t->u8CursorPos = 0U;
+    t->u8SlotIdx   = u8Slot;
+    memset(t->acText, ' ', el15TEXT_EDIT_MAX);
+    t->acText[el15TEXT_EDIT_MAX] = '\0';
+
+    char acSrc[el15PROF_NAME_MAX];
+    if (u8Slot < el15PROF_MAX && g_sProf.asProf[u8Slot].u8Valid && g_sProf.asProf[u8Slot].acName[0]) {
+        strncpy(acSrc, g_sProf.asProf[u8Slot].acName, sizeof(acSrc) - 1U);
+        acSrc[sizeof(acSrc) - 1U] = '\0';
+    } else {
+        snprintf(acSrc, sizeof(acSrc), "PROF P%u", (unsigned)u8Slot);
+    }
+    for (uint8_t i = 0U; i < el15TEXT_EDIT_MAX && acSrc[i]; i++) {
+        char ch = acSrc[i];
+        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+        if (strchr(k_acNameChars, ch)) t->acText[i] = ch;
+    }
+}
+
+static void vHandleTextEditKey(uint8_t u8Key, uint32_t u32Now_ms)
+{
+    el15_text_edit_t *t = &g_sUi.sTextEdit;
+    size_t xN = sizeof(k_acNameChars) - 1U;
+    if (u8Key == (uint8_t)el15KEY_LEFT) {
+        if (t->u8CursorPos > 0U) t->u8CursorPos--;
+    } else if (u8Key == (uint8_t)el15KEY_RIGHT) {
+        if (t->u8CursorPos + 1U < t->u8Len) t->u8CursorPos++;
+    } else if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
+        const char *p = strchr(k_acNameChars, t->acText[t->u8CursorPos]);
+        size_t xIdx = p ? (size_t)(p - k_acNameChars) : 0U;
+        if (u8Key == (uint8_t)el15KEY_UP) xIdx = (xIdx + 1U) % xN;
+        else                              xIdx = (xIdx + xN - 1U) % xN;
+        t->acText[t->u8CursorPos] = k_acNameChars[xIdx];
+    } else if (u8Key == (uint8_t)el15KEY_OK) {
+        char acTrim[el15TEXT_EDIT_MAX + 1U];
+        memcpy(acTrim, t->acText, el15TEXT_EDIT_MAX);
+        acTrim[el15TEXT_EDIT_MAX] = '\0';
+        int iEnd = (int)el15TEXT_EDIT_MAX - 1;
+        while (iEnd >= 0 && acTrim[iEnd] == ' ') acTrim[iEnd--] = '\0';
+        t->bActive = false;
+        vSaveCurrentToProfileSlot(t->u8SlotIdx, acTrim, u32Now_ms);
+    } else if (u8Key == (uint8_t)el15KEY_BACK) {
+        t->bActive = false;
+        vShowToast("Save cancelled", false, u32Now_ms);
+    } else if (u8Key == (uint8_t)el15KEY_HOME) {
+        t->bActive = false;
+        vNavGoHome();
+    }
+}
+
 static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
 {
     if (u8Key == (uint8_t)el15KEY_POWER) {
@@ -419,6 +490,8 @@ static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
     } else if (u8Key == (uint8_t)el15KEY_HOME && !g_sCtrl.panel_locked) {
         vEl15DispPwrSleepNow(&g_sDisp);
         vEl15BspBacklightDuty_pct(0U);
+    } else if (u8Key == (uint8_t)el15KEY_GEAR && !g_sCtrl.panel_locked) {
+        g_sUi.u8HelpPage = (g_sUi.u8HelpPage == 0U) ? 1U : 0U;
     }
 }
 
@@ -455,11 +528,29 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
 
     if (u8Key == (uint8_t)el15KEY_POWER) {
         vHwGateOff();
+        const char *pcConf = NULL;
         if (g_eActiveOpScreen == el15SCR_MAIN) {
             vShowToast("Select MODE first", false, u32Now_ms);
+        } else if (bEl15CtrlHasLimitConflict(&g_sCtrl, &pcConf)) {
+            vShowToast(pcConf ? pcConf : "SET > OxP LIMIT!", false, u32Now_ms);
         } else {
             vShowToast("LOAD LOCKED (DAC CAL PENDING)", false, u32Now_ms);
         }
+        return;
+    }
+
+    if (g_sUi.u8HelpPage > 0U) {
+        if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT ||
+            u8Key == (uint8_t)el15KEY_UP   || u8Key == (uint8_t)el15KEY_DOWN) {
+            g_sUi.u8HelpPage = (g_sUi.u8HelpPage == 1U) ? 2U : 1U;
+        } else {
+            g_sUi.u8HelpPage = 0U;
+        }
+        return;
+    }
+
+    if (g_sUi.sTextEdit.bActive) {
+        vHandleTextEditKey(u8Key, u32Now_ms);
         return;
     }
 
@@ -485,9 +576,9 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
             g_sUi.u8Focus = (uint8_t)(1U - u8F);
         } else if (u8F == 0U && u8Key == (uint8_t)el15KEY_LEFT) {
-            g_sUi.u8SubAction = (uint8_t)((g_sUi.u8SubAction + el15PROF_MAX - 1U) % el15PROF_MAX);
+            g_sUi.u8SubAction = u8El15ProfStepValid(&g_sProf, g_sUi.u8SubAction, -1);
         } else if (u8F == 0U && u8Key == (uint8_t)el15KEY_RIGHT) {
-            g_sUi.u8SubAction = (uint8_t)((g_sUi.u8SubAction + 1U) % el15PROF_MAX);
+            g_sUi.u8SubAction = u8El15ProfStepValid(&g_sProf, g_sUi.u8SubAction, +1);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) vActivateProfileSlot(g_sUi.u8SubAction % el15PROF_MAX, u32Now_ms);
             else           vNavPush(el15SCR_PROT, 0U);
@@ -557,10 +648,10 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
-                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, "Edit CC Set", "A", g_sCtrl.curr_a,  0.0, EL15_CURR_MAX, 5U, 3U);
-                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, "Edit CV Set", "V", g_sCtrl.volt_v,  EL15_VOLT_MIN, EL15_VOLT_MAX, 4U, 2U);
+                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, "Edit CC Set", "A", g_sCtrl.curr_a,  0.0, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 5U, 3U);
+                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, "Edit CV Set", "V", g_sCtrl.volt_v,  EL15_VOLT_MIN, dMinD(EL15_VOLT_MAX, g_sCtrl.safety.cfg.ovp_v), 4U, 2U);
                 else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, "Edit CR Set", "Ω", g_sCtrl.res_ohm, EL15_RES_MIN, EL15_RES_MAX, 5U, 1U);
-                else                                     vOpenNumEdit(EDIT_SET_CP, "Edit CP Set", "W", g_sCtrl.pow_w,   0.0, EL15_POW_MAX, 5U, 2U);
+                else                                     vOpenNumEdit(EDIT_SET_CP, "Edit CP Set", "W", g_sCtrl.pow_w,   0.0, dMinD(EL15_POW_MAX, g_sCtrl.safety.cfg.opp_w), 5U, 2U);
             } else if (u8F == 1U) {
                 vNavPush(el15SCR_PLOT, 0U);
             } else {
@@ -580,9 +671,9 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 4U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
-                vOpenNumEdit(EDIT_BATT_I, "Edit Disch I", "A", g_sCtrl.batt_a, 0.05, EL15_CURR_MAX, 4U, 2U);
+                vOpenNumEdit(EDIT_BATT_I, "Edit Disch I", "A", g_sCtrl.batt_a, 0.05, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
             } else if (u8F == 1U) {
-                vOpenNumEdit(EDIT_BATT_CUT, "Edit Cutoff V", "V", g_sCtrl.batt_cutoff_v, 0.1, 60.0, 4U, 2U);
+                vOpenNumEdit(EDIT_BATT_CUT, "Edit Cutoff V", "V", g_sCtrl.batt_cutoff_v, 0.1, dMinD(60.0, g_sCtrl.safety.cfg.ovp_v), 4U, 2U);
             } else if (u8F == 2U) {
                 g_sCtrl.meas.ah = 0.0;
                 g_sCtrl.meas.wh = 0.0;
@@ -604,8 +695,8 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         } else if (u8Key == (uint8_t)el15KEY_RIGHT || u8Key == (uint8_t)el15KEY_DOWN) {
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
-            if (u8F == 0U)      vOpenNumEdit(EDIT_DCR_I1, "Edit I1 Pulse", "A", g_sCtrl.dcr_i1_a, 0.05, EL15_CURR_MAX, 4U, 2U);
-            else if (u8F == 1U) vOpenNumEdit(EDIT_DCR_I2, "Edit I2 Pulse", "A", g_sCtrl.dcr_i2_a, 0.05, EL15_CURR_MAX, 4U, 2U);
+            if (u8F == 0U)      vOpenNumEdit(EDIT_DCR_I1, "Edit I1 Pulse", "A", g_sCtrl.dcr_i1_a, 0.05, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
+            else if (u8F == 1U) vOpenNumEdit(EDIT_DCR_I2, "Edit I2 Pulse", "A", g_sCtrl.dcr_i2_a, 0.05, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
             else                vShowToast("DCR LOCKED (DAC CAL PENDING)", false, u32Now_ms);
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPush(el15SCR_MODE, 5U);
@@ -655,7 +746,7 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.u8SubAction = (g_sUi.u8SubAction == 0U) ? 1U : 0U;
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (g_sUi.u8SubAction == 0U) vActivateProfileSlot(u8C, u32Now_ms);
-            else                         vSaveCurrentToProfileSlot(u8C, u32Now_ms);
+            else                         vOpenProfileNameEdit(u8C);
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPop(el15SCR_MENU);
         }
@@ -876,12 +967,12 @@ int main(void)
                                     u16LongFired |= u16Bit;
                                     vHandleKeyAction(k, u32Now_ms);
                                 }
-                            } else if (k != (uint8_t)el15KEY_HOME) {
+                            } else if (k != (uint8_t)el15KEY_HOME && k != (uint8_t)el15KEY_GEAR) {
                                 vHandleKeyAction(k, u32Now_ms);
                             }
                         } else if (u16Fall & u16Bit) {
-                            if ((k == (uint8_t)el15KEY_POWER || k == (uint8_t)el15KEY_HOME) &&
-                                !(u16LongFired & u16Bit)) {
+                            if ((k == (uint8_t)el15KEY_POWER || k == (uint8_t)el15KEY_HOME ||
+                                 k == (uint8_t)el15KEY_GEAR) && !(u16LongFired & u16Bit)) {
                                 vHandleKeyAction(k, u32Now_ms);
                             }
                             u16LongFired &= (uint16_t)(~u16Bit);
@@ -893,11 +984,11 @@ int main(void)
                 u8KeyStableCnt = 0U;
             }
 
-            // Hold handlers: >= 1000 ms long-press (Power=Lock, Home=Sleep) & D-pad repeat
+            // Hold handlers: >= 1000 ms long-press (Power=Lock, Home=Sleep, Gear=Help) & D-pad repeat
             for (uint8_t k = 0U; k < (uint8_t)el15KEY_COUNT; k++) {
                 uint16_t u16Bit = (uint16_t)(1U << k);
                 if (!(u16KeyStable & u16Bit)) continue;
-                if (k == (uint8_t)el15KEY_POWER || k == (uint8_t)el15KEY_HOME) {
+                if (k == (uint8_t)el15KEY_POWER || k == (uint8_t)el15KEY_HOME || k == (uint8_t)el15KEY_GEAR) {
                     if (!(u16LongFired & u16Bit) && (u32Now_ms - au32KeyDown_ms[k]) >= 1000U) {
                         u16LongFired |= u16Bit;
                         vHandleLongPress(k, u32Now_ms);

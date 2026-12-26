@@ -91,6 +91,8 @@ typedef struct {
 
 void     el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void));
 void     el15_ctrl_reset(el15_ctrl_t *c);
+// Returns true if active operating setpoint exceeds its OVP/OCP/OPP guardrail (P1 safety)
+bool     bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg);
 int      el15_ctrl_set_load(el15_ctrl_t *c, bool on);
 void     el15_ctrl_set_func(el15_ctrl_t *c, el15_func_e func);
 void     el15_ctrl_set_opmode(el15_ctrl_t *c, el15_opmode_e mode);

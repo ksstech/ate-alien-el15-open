@@ -101,6 +101,13 @@ static const scpi_par_t P_OTP[]     = { { "degC", scpiT_REAL, scpiPF_MMD, "C", 5
 static const scpi_par_t P_UVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.0, 60.0, 0.0, NULL } };
 static const scpi_par_t P_BCUT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.1, 60.0, 3.0, NULL } };
 static const scpi_par_t P_SLOT[]    = { { "slot", scpiT_INT, 0, NULL, 0, 9, 0, NULL } };
+static const scpi_par_t P_PSLOT[]   = { { "slot", scpiT_INT, 0, NULL, 0, (double)(el15PROF_MAX - 1U), 0, NULL } };
+static const scpi_par_t P_PDEL[]    = { { "slot", scpiT_INT, 0, NULL, 1, (double)(el15PROF_MAX - 1U), 1, NULL } };
+static const scpi_par_t P_PSAV[]    = {
+    { "slot", scpiT_INT, 0,          NULL, 0, (double)(el15PROF_MAX - 1U), 0, NULL },
+    { "name", scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL },
+};
+static const scpi_par_t P_OPTSTR[]  = { { "filter", scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_BLENAME[] = { { "name", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_OTA_BEG[] = {
     { "size",  scpiT_INT, 0, NULL, 16, (int32_t)el15OTA_MAX_BYTES, 0, NULL },
@@ -267,7 +274,70 @@ static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psC; (void)n;
     if (!s_sEnv.psProf) return -221;
-    return (xEl15ProfSelect(s_sEnv.psProf, (uint8_t)psV[0].i, s_ctrl) == 0) ? 0 : -221;
+    if (xEl15ProfSelect(s_sEnv.psProf, (uint8_t)psV[0].i, s_ctrl) != 0) return -221;
+    if (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
+        (void)xEl15StorageSaveProfiles(s_sEnv.psStorage, s_sEnv.psProf);
+    }
+    return 0;
+}
+
+static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    if (!s_sEnv.psProf || !s_ctrl) return -221;
+    uint8_t u8Slot = (uint8_t)psV[0].i;
+    el15_profile_t sP;
+    memset(&sP, 0, sizeof(sP));
+    if (bScpiGiven(psC, 1) && psV[1].s && psV[1].s[0]) {
+        strncpy(sP.acName, psV[1].s, el15PROF_NAME_MAX - 1U);
+    } else if (s_sEnv.psProf->asProf[u8Slot].u8Valid) {
+        strncpy(sP.acName, s_sEnv.psProf->asProf[u8Slot].acName, el15PROF_NAME_MAX - 1U);
+    } else {
+        snprintf(sP.acName, sizeof(sP.acName), "PROF P%u", (unsigned)u8Slot);
+    }
+    sP.eFunc         = s_ctrl->func;
+    sP.eOpMode       = s_ctrl->opmode;
+    sP.u32Set_mV     = (uint32_t)(s_ctrl->volt_v * 1000.0 + 0.5);
+    sP.u32Set_mA     = (uint32_t)((s_ctrl->opmode == EL15_OPMODE_BATT ? s_ctrl->batt_a : s_ctrl->curr_a) * 1000.0 + 0.5);
+    sP.u32Set_mOhm   = (uint32_t)(s_ctrl->res_ohm * 1000.0 + 0.5);
+    sP.u32Set_mW     = (uint32_t)(s_ctrl->pow_w * 1000.0 + 0.5);
+    sP.u32Ovp_mV     = (uint32_t)(s_ctrl->safety.cfg.ovp_v * 1000.0 + 0.5);
+    sP.u32Ocp_mA     = (uint32_t)(s_ctrl->safety.cfg.ocp_a * 1000.0 + 0.5);
+    sP.u32Opp_mW     = (uint32_t)(s_ctrl->safety.cfg.opp_w * 1000.0 + 0.5);
+    sP.u16Otp_degC   = (uint16_t)(s_ctrl->safety.cfg.otp_c + 0.5);
+    sP.u32Uvp_mV     = s_ctrl->safety.cfg.uvp_enabled ? (uint32_t)(s_ctrl->safety.cfg.uvp_v * 1000.0 + 0.5) : 0U;
+    sP.u32BattCut_mV = (uint32_t)(s_ctrl->batt_cutoff_v * 1000.0 + 0.5);
+    sP.u8Sense4W     = s_ctrl->remote_sense ? 1U : 0U;
+    sP.u8Valid       = 1U;
+    if (xEl15ProfSave(s_sEnv.psProf, u8Slot, &sP) != 0) return -221;
+    if (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
+        (void)xEl15StorageSaveProfiles(s_sEnv.psStorage, s_sEnv.psProf);
+    }
+    return 0;
+}
+
+static int xCmdProfDel(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psProf) return -221;
+    if (xEl15ProfDelete(s_sEnv.psProf, (uint8_t)psV[0].i) != 0) return -221;
+    if (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
+        (void)xEl15StorageSaveProfiles(s_sEnv.psStorage, s_sEnv.psProf);
+    }
+    return 0;
+}
+
+static int xCmdProfListQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psProf) return -221;
+    bool bFirst = true;
+    for (uint8_t i = 0U; i < el15PROF_MAX; i++) {
+        if (!s_sEnv.psProf->asProf[i].u8Valid) continue;
+        vScpiReplyAdd(psC, "%s%u:\"%s\"", bFirst ? "" : ",", (unsigned)i, s_sEnv.psProf->asProf[i].acName);
+        bFirst = false;
+    }
+    return 0;
 }
 
 static int xCmdProfActQry(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -469,6 +539,93 @@ static int xCmdFanPwmQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static const scpi_cmd_t s_el15_cmds[];
+static size_t xEl15CmdCount(void);
+
+static bool bStrCaseContains(const char *pcHay, const char *pcNeedle)
+{
+    if (!pcNeedle || !pcNeedle[0]) return true;
+    if (!pcHay) return false;
+    for (const char *h = pcHay; *h; h++) {
+        const char *a = h;
+        const char *b = pcNeedle;
+        while (*a && *b) {
+            char ca = (*a >= 'a' && *a <= 'z') ? (char)(*a - 32) : *a;
+            char cb = (*b >= 'a' && *b <= 'z') ? (char)(*b - 32) : *b;
+            if (ca != cb) break;
+            a++; b++;
+        }
+        if (*b == '\0') return true;
+    }
+    return false;
+}
+
+static bool bCmdMatchesFilter(const char *pcPath, const char *pcFilt)
+{
+    if (!pcFilt || !pcFilt[0]) return true;
+    if (bStrCaseContains(pcPath, pcFilt)) return true;
+    // Also match SCPI short-form (uppercase + ':' + '*', stripping lowercase and '[' ']')
+    char acShort[64];
+    size_t j = 0U;
+    for (size_t i = 0U; pcPath[i] && j + 1U < sizeof(acShort); i++) {
+        char ch = pcPath[i];
+        if ((ch >= 'A' && ch <= 'Z') || ch == ':' || ch == '*') {
+            acShort[j++] = ch;
+        }
+    }
+    acShort[j] = '\0';
+    return bStrCaseContains(acShort, pcFilt);
+}
+
+static int xCmdHelpSyntQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    if (!psC || !psC->pfWrite) return -221;
+    const char *pcFilt = (bScpiGiven(psC, 0) && psV[0].s && psV[0].s[0]) ? psV[0].s : NULL;
+    static const char *const apcT[] = { "", "INT", "REAL", "BOOL", "KW", "STR", "CLIST" };
+    char acLine[192];
+    size_t xCnt = xEl15CmdCount();
+    bool bAny = false;
+    for (size_t i = 0U; i < xCnt; i++) {
+        const scpi_cmd_t *c = &s_el15_cmds[i];
+        if (!bCmdMatchesFilter(c->pcPath, pcFilt)) continue;
+        int k = snprintf(acLine, sizeof(acLine), "%s", c->pcPath);
+        if (c->pfSet && c->nSet > 0U && c->psSet) {
+            for (uint8_t p = 0U; p < c->nSet && k < (int)sizeof(acLine) - 24; p++) {
+                const scpi_par_t *pr = &c->psSet[p];
+                const char *pcTy = (pr->Type < 7U) ? apcT[pr->Type] : "?";
+                k += snprintf(acLine + k, sizeof(acLine) - (size_t)k, "%s<%s:%s>",
+                              (p == 0U) ? " " : ",", pr->pcName ? pr->pcName : "v", pcTy);
+            }
+        }
+        if (c->pfQry && k < (int)sizeof(acLine) - 8) {
+            k += snprintf(acLine + k, sizeof(acLine) - (size_t)k, "%s?", c->pfSet ? " | " : "");
+        }
+        if (c->pcHelp && k < (int)sizeof(acLine) - 10) {
+            k += snprintf(acLine + k, sizeof(acLine) - (size_t)k, " ; %s", c->pcHelp);
+        }
+        if (k >= (int)sizeof(acLine) - 1) k = (int)sizeof(acLine) - 2;
+        acLine[k++] = '\n';
+        psC->pfWrite(acLine, k, psC->pvUd);
+        bAny = true;
+    }
+    if (!bAny) {
+        const char *pcNone = "NO MATCH\n";
+        psC->pfWrite(pcNone, (int)strlen(pcNone), psC->pvUd);
+    }
+    psC->bReplied = true;
+    return 0;
+}
+
+static int xCmdHelpJsonQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!psC || !psC->pfWrite) return -221;
+    (void)xScpiDumpJson(psC->pfWrite, psC->pvUd);
+    psC->bReplied = true;
+    return 0;
+}
+
 static int xCmdDiagHwQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
@@ -549,7 +706,12 @@ static const scpi_cmd_t s_el15_cmds[] = {
     { "SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,      NULL, 0, cmd_diag_qry,     "Volatile diagnostic/DFU unlock" },
     { "SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,       NULL, 0, NULL,             "Enter DFU (requires SYST:DIAG ON)" },
     { "SYSTem:BOOT:MODE",                       0, P_BOOT,    1, xCmdBootSet,       NULL, 0, xCmdBootQry,      "Power-up screen (MAIN|CC|CV|CR|CP|BATT|DCR)" },
-    { "PROFile:LOAD",                           0, P_SLOT,    1, xCmdProfLoad,      NULL, 0, NULL,             "Load persisted NVS profile 0..9" },
+    { "SYSTem:HELP:SYNTax",                     0, NULL,      0, NULL,              P_OPTSTR, 1, xCmdHelpSyntQry, "Command syntax & ranges [filter]" },
+    { "SYSTem:HELP:JSON",                       0, NULL,      0, NULL,              NULL, 0, xCmdHelpJsonQry,  "Full SCPI command table as JSON" },
+    { "PROFile:LOAD",                           0, P_PSLOT,   1, xCmdProfLoad,      NULL, 0, NULL,             "Load persisted NVS profile 0..7" },
+    { "PROFile:SAVe",                           0, P_PSAV,    2, xCmdProfSave,      NULL, 0, NULL,             "Save current settings to profile 0..7 [name]" },
+    { "PROFile:DELete",                         0, P_PDEL,    1, xCmdProfDel,       NULL, 0, NULL,             "Delete user NVS profile 1..7" },
+    { "PROFile:LIST",                           0, NULL,      0, NULL,              NULL, 0, xCmdProfListQry,  "List valid NVS profiles" },
     { "PROFile:ACTive",                         0, NULL,      0, NULL,              NULL, 0, xCmdProfActQry,   "Active/last-used NVS profile" },
     { "DISPlay:BRIGhtness",                     0, P_BRIG,    1, xCmdDispBrigSet,   NULL, 0, xCmdDispBrigQry,  "Active LCD brightness 1..10" },
     { "DISPlay:DIM:LEVel",                      0, P_DIMLVL,  1, xCmdDispDimLvlSet, NULL, 0, xCmdDispDimLvlQry,"Dim LCD brightness 0..10" },
@@ -568,6 +730,11 @@ static const scpi_cmd_t s_el15_cmds[] = {
     { "SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,     NULL, 0, NULL,             "Commit verified OTA via SRAM flash routine" },
     { "DIAGnostic:HW",                          0, NULL,      0, NULL,              NULL, 0, xCmdDiagHwQry,    "Hardware bring-up telemetry (LCD,ADC,keys,BT)" },
 };
+
+static size_t xEl15CmdCount(void)
+{
+    return sizeof(s_el15_cmds) / sizeof(s_el15_cmds[0]);
+}
 
 static const scpi_table_t s_el15_tab = {
     .pcName = "EL15",

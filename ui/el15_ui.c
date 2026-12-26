@@ -187,10 +187,16 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
         vEl15StripTextRightAa(psSt, 192, (int16_t)(ay[i] + 12), acBuf, acol[i], el15FONT_LG);
     }
 
-    // Focus 0: SETPOINT card (OK opens Digit-Edit Popover)
+    // Focus 0: SETPOINT card (OK opens Digit-Edit Popover; shows amber/red conflict if > OxP)
+    const char *pcConf = NULL;
+    bool bConf = bEl15CtrlHasLimitConflict(psCtrl, &pcConf);
     vDrawFocusCard(psSt, 202, 24, 114, 42, (u8F == 0U));
-    snprintf(acBuf, sizeof(acBuf), "SET (%s)", pcFuncTag(psCtrl->func));
-    vEl15StripTextAa(psSt, 209, 28, acBuf, (u8F == 0U) ? COL_SEL : COL_MUTED, el15FONT_SM);
+    if (bConf && pcConf) {
+        vEl15StripTextAa(psSt, 209, 28, pcConf, COL_RED, el15FONT_SM);
+    } else {
+        snprintf(acBuf, sizeof(acBuf), "SET (%s)", pcFuncTag(psCtrl->func));
+        vEl15StripTextAa(psSt, 209, 28, acBuf, (u8F == 0U) ? COL_SEL : COL_MUTED, el15FONT_SM);
+    }
     double dSet = (psCtrl->func == EL15_FUNC_CURR) ? psCtrl->curr_a :
                   (psCtrl->func == EL15_FUNC_VOLT) ? psCtrl->volt_v :
                   (psCtrl->func == EL15_FUNC_RES)  ? psCtrl->res_ohm : psCtrl->pow_w;
@@ -198,7 +204,7 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
                       (psCtrl->func == EL15_FUNC_VOLT) ? "V" :
                       (psCtrl->func == EL15_FUNC_RES)  ? "Ω" : "W";
     snprintf(acBuf, sizeof(acBuf), "%.2f %s", dSet, pcU);
-    vEl15StripTextRightAa(psSt, 310, 44, acBuf, COL_TEXT, el15FONT_MD);
+    vEl15StripTextRightAa(psSt, 310, 44, acBuf, bConf ? COL_AMBER : COL_TEXT, el15FONT_MD);
 
     // Focus 1: TIME / Ah-Wh / PLOT card (OK opens GRAPHS)
     vDrawFocusCard(psSt, 202, 70, 114, 39, (u8F == 1U));
@@ -269,17 +275,21 @@ static void vRenderBatt(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
     vEl15StripTextRightAa(psSt, 310, 77, acBuf, COL_TEXT, el15FONT_MD);
 
     // Bottom 4 interactive focusable cards (L/R moves cyan Focus Ring, OK edits/acts)
-    // Card 0: DISCH I setpoint
+    // Card 0: DISCH I setpoint (flags red if > OCP)
+    bool bOcpConf = (psCtrl->batt_a > psCtrl->safety.cfg.ocp_a + 1e-6);
     vDrawFocusCard(psSt, 4, 99, 75, 52, (u8F == 0U));
-    vEl15StripTextCenterAa(psSt, 41, 105, "DISCH I", (u8F == 0U) ? COL_SEL : COL_MUTED, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 41, 105, bOcpConf ? ">OCP!" : "DISCH I",
+                           bOcpConf ? COL_RED : ((u8F == 0U) ? COL_SEL : COL_MUTED), el15FONT_SM);
     snprintf(acBuf, sizeof(acBuf), "%.2fA", psCtrl->batt_a);
-    vEl15StripTextCenterAa(psSt, 41, 125, acBuf, COL_CYAN, el15FONT_MD);
+    vEl15StripTextCenterAa(psSt, 41, 125, acBuf, bOcpConf ? COL_RED : COL_CYAN, el15FONT_MD);
 
-    // Card 1: CUTOFF V
+    // Card 1: CUTOFF V (flags red if > OVP)
+    bool bOvpConf = (psCtrl->batt_cutoff_v > psCtrl->safety.cfg.ovp_v + 1e-6);
     vDrawFocusCard(psSt, 83, 99, 75, 52, (u8F == 1U));
-    vEl15StripTextCenterAa(psSt, 120, 105, "CUTOFF", (u8F == 1U) ? COL_SEL : COL_MUTED, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 120, 105, bOvpConf ? ">OVP!" : "CUTOFF",
+                           bOvpConf ? COL_RED : ((u8F == 1U) ? COL_SEL : COL_MUTED), el15FONT_SM);
     snprintf(acBuf, sizeof(acBuf), "%.2fV", psCtrl->batt_cutoff_v);
-    vEl15StripTextCenterAa(psSt, 120, 125, acBuf, COL_AMBER, el15FONT_MD);
+    vEl15StripTextCenterAa(psSt, 120, 125, acBuf, bOvpConf ? COL_RED : COL_AMBER, el15FONT_MD);
 
     // Card 2: RESET Ah/Wh/Time
     vDrawFocusCard(psSt, 162, 99, 75, 52, (u8F == 2U));
@@ -318,17 +328,21 @@ static void vRenderDcr(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el
     }
     vEl15StripTextRightAa(psSt, 302, 52, acBuf, COL_TEXT, el15FONT_LG);
 
-    // Focus 0: I1 PULSE
+    // Focus 0: I1 PULSE (flags red if > OCP)
+    bool bI1Conf = (psCtrl->dcr_i1_a > psCtrl->safety.cfg.ocp_a + 1e-6);
     vDrawFocusCard(psSt, 6, 92, 100, 58, (u8F == 0U));
-    vEl15StripTextCenterAa(psSt, 56, 99, "I1 PULSE", (u8F == 0U) ? COL_SEL : COL_MUTED, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 56, 99, bI1Conf ? "I1 >OCP!" : "I1 PULSE",
+                           bI1Conf ? COL_RED : ((u8F == 0U) ? COL_SEL : COL_MUTED), el15FONT_SM);
     snprintf(acBuf, sizeof(acBuf), "%.2f A", psCtrl->dcr_i1_a);
-    vEl15StripTextCenterAa(psSt, 56, 121, acBuf, COL_CYAN, el15FONT_MD);
+    vEl15StripTextCenterAa(psSt, 56, 121, acBuf, bI1Conf ? COL_RED : COL_CYAN, el15FONT_MD);
 
-    // Focus 1: I2 PULSE
+    // Focus 1: I2 PULSE (flags red if > OCP)
+    bool bI2Conf = (psCtrl->dcr_i2_a > psCtrl->safety.cfg.ocp_a + 1e-6);
     vDrawFocusCard(psSt, 110, 92, 100, 58, (u8F == 1U));
-    vEl15StripTextCenterAa(psSt, 160, 99, "I2 PULSE", (u8F == 1U) ? COL_SEL : COL_MUTED, el15FONT_SM);
+    vEl15StripTextCenterAa(psSt, 160, 99, bI2Conf ? "I2 >OCP!" : "I2 PULSE",
+                           bI2Conf ? COL_RED : ((u8F == 1U) ? COL_SEL : COL_MUTED), el15FONT_SM);
     snprintf(acBuf, sizeof(acBuf), "%.2f A", psCtrl->dcr_i2_a);
-    vEl15StripTextCenterAa(psSt, 160, 121, acBuf, COL_GREEN, el15FONT_MD);
+    vEl15StripTextCenterAa(psSt, 160, 121, acBuf, bI2Conf ? COL_RED : COL_GREEN, el15FONT_MD);
 
     // Focus 2: RUN PULSE
     vDrawFocusCard(psSt, 214, 92, 100, 58, (u8F == 2U));
@@ -372,7 +386,7 @@ static void vRenderMenu(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
         case 0U: pcSub = "CC/CV/CR"; break;
         case 1U: pcSub = "OVP/OCP";  break;
         case 2U: pcSub = "5-300s";   break;
-        case 3U: pcSub = "P0-P9";    break;
+        case 3U: pcSub = "P0-P7";    break;
         case 4U: pcSub = psCtrl->remote_sense ? "4-WIRE" : "2-WIRE"; break;
         case 5U: pcSub = "USB/BLE";  break;
         case 6U: pcSub = "Disp/Sys"; break;
@@ -778,6 +792,132 @@ static void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE
                            "L/R:Digit  U/D:Val  OK:Save  Back:Esc", COL_MUTED, el15FONT_SM);
 }
 
+// ###################################### TEXT-EDIT POPOVER (Profile Name) #######################
+
+static void vRenderTextEditPopover(el15_strip_t *psSt, const el15_text_edit_t *psT)
+{
+    if (!psT || !psT->bActive || psT->u8Len == 0U || psT->u8Len > el15TEXT_EDIT_MAX) return;
+
+    const int16_t px = 10, py = 32, pw = 300, ph = 108;
+    vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
+    vEl15StripRoundRect(psSt, (int16_t)(px + 1), (int16_t)(py + 1), (int16_t)(pw - 2), 20, COL_BLUE_BG);
+    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 5), psT->pcTitle ? psT->pcTitle : "Edit Name", COL_TEXT, el15FONT_SM);
+    vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 5), "A-Z 0-9 SYM", COL_MUTED, el15FONT_SM);
+
+    const int16_t i16Cell = 16;
+    int16_t i16TotalW = (int16_t)(psT->u8Len * i16Cell);
+    int16_t cx = (int16_t)(px + (pw - i16TotalW) / 2);
+    int16_t cy = (int16_t)(py + 48);
+
+    for (uint8_t i = 0U; i < psT->u8Len; i++) {
+        bool bSel = (i == psT->u8CursorPos);
+        if (bSel) {
+            vEl15StripRoundCard(psSt, (int16_t)(cx - 1), (int16_t)(cy - 4), 14, 24, COL_CARD_HI, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 3), (int16_t)(cy - 9), 6, 2, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 5), (int16_t)(cy - 11), 2, 2, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 3), (int16_t)(cy + 23), 6, 2, COL_SEL);
+            vEl15StripRect(psSt, (int16_t)(cx + 5), (int16_t)(cy + 25), 2, 2, COL_SEL);
+        } else {
+            vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(cy + 18), 10, 1, COL_BORDER);
+        }
+        char ch = psT->acText[i];
+        if (ch < 0x20 || ch > 0x7E) ch = ' ';
+        char acCh[2] = { ch, '\0' };
+        vEl15StripTextAa(psSt, (int16_t)(cx + 1), cy, acCh, bSel ? COL_SEL : COL_TEXT, el15FONT_MD);
+        cx = (int16_t)(cx + i16Cell);
+    }
+
+    vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 16),
+                           "L/R:Pos  U/D:Char  OK:Save  Back:Esc", COL_MUTED, el15FONT_SM);
+}
+
+// ###################################### CONTEXT HELP OVERLAY (Hold Gear) #######################
+
+static void vRenderHelpOverlay(el15_strip_t *psSt, el15_screen_e eScr, uint8_t u8Page)
+{
+    const int16_t px = 8, py = 22, pw = 304, ph = 130;
+    vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
+    vEl15StripRoundRect(psSt, (int16_t)(px + 1), (int16_t)(py + 1), (int16_t)(pw - 2), 19, COL_BLUE_BG);
+
+    const char *pcTitle = "HELP: GLOBAL & SCPI (2/2)";
+    const char *apcLines[6] = { "", "", "", "", "", "" };
+
+    if (u8Page == 1U) {
+        switch (eScr) {
+        case el15SCR_MAIN:
+            pcTitle = "HELP: IDLE / STANDBY (1/2)";
+            apcLines[0] = "U/D : Switch Focus (PROF vs OxP)";
+            apcLines[1] = "L/R : Cycle saved Profiles (P0..P7)";
+            apcLines[2] = "OK  : Load profile or edit OxP limits";
+            apcLines[3] = "Back: Open MODE selector";
+            apcLines[4] = "Gear: Open MENU  (Hold = Help)";
+            break;
+        case el15SCR_LOAD:
+            pcTitle = "HELP: CC/CV/CR/CP LOAD (1/2)";
+            apcLines[0] = "U/D : Focus SET / PLOT / OxP card";
+            apcLines[1] = "OK  : Edit setpoint or open Plot/OxP";
+            apcLines[2] = "NOTE: Setpoint > OxP blocks Load ON";
+            apcLines[3] = "Back: Return to MODE selector";
+            apcLines[4] = "Pwr : Load ON/OFF (Hold = Lock Keys)";
+            break;
+        case el15SCR_BATT:
+            pcTitle = "HELP: BATTERY TEST (1/2)";
+            apcLines[0] = "L/R : Focus Disch I / Cutoff / Rst / Plot";
+            apcLines[1] = "OK  : Edit & save value / Reset / Plot";
+            apcLines[2] = "NOTE: Cutoff stops discharge safely";
+            apcLines[3] = "Back: Return to MODE selector";
+            apcLines[4] = "Pwr : Load ON/OFF (Hold = Lock Keys)";
+            break;
+        case el15SCR_DCR:
+            pcTitle = "HELP: DCR RESISTANCE (1/2)";
+            apcLines[0] = "L/R : Focus I1 / I2 / RUN PULSE";
+            apcLines[1] = "OK  : Edit pulse current or run test";
+            apcLines[2] = "NOTE: 4W XT30 improves mOhm accuracy";
+            apcLines[3] = "Back: Return to MODE selector";
+            apcLines[4] = "Gear: Open MENU  (Hold = Help)";
+            break;
+        case el15SCR_PLOT:
+            pcTitle = "HELP: GRAPHS / PLOT (1/2)";
+            apcLines[0] = "U/D : Window 5/15/30/60/300s (no clear)";
+            apcLines[1] = "OK  : Toggle LIVE <-> HOLD snapshot";
+            apcLines[2] = "L/R : Pan cursor (T1 200Hz -> T2 10Hz)";
+            apcLines[3] = "Back: Exit HOLD -> LIVE -> Previous";
+            apcLines[4] = "Pwr : Emergency Load OFF works in HOLD";
+            break;
+        case el15SCR_PROFILES:
+            pcTitle = "HELP: NVS PROFILES (1/2)";
+            apcLines[0] = "U/D : Select slot P0..P7";
+            apcLines[1] = "L/R : Toggle LOAD vs SAVE mode";
+            apcLines[2] = "OK  : Load slot OR Name & Save to Flash";
+            apcLines[3] = "SCPI: PROF:SAV <0..7>,\"NAME\"";
+            apcLines[4] = "Back: Return to MENU";
+            break;
+        default:
+            pcTitle = "HELP: MENU & SETTINGS (1/2)";
+            apcLines[0] = "U/D/L/R : Move cyan Focus Ring";
+            apcLines[1] = "OK      : Open / Popover / Save Flash";
+            apcLines[2] = "Popover : L/R Pos, U/D Val, OK Save";
+            apcLines[3] = "Back    : Abort edit or go 1 level up";
+            apcLines[4] = "Home    : Active screen (Hold = Sleep)";
+            break;
+        }
+    } else {
+        apcLines[0] = "Gear : MENU      | Hold 1s: HELP";
+        apcLines[1] = "Home : Operating | Hold 1s: LCD Sleep";
+        apcLines[2] = "Pwr  : Load OFF  | Hold 1s: Key Lock";
+        apcLines[3] = "Back : 1 lvl up  | Popover: Abort";
+        apcLines[4] = "SCPI : SYST:HELP:HEAD? / SYNT? / JSON?";
+    }
+
+    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), pcTitle, COL_TEXT, el15FONT_SM);
+    for (int i = 0; i < 5; i++) {
+        uint16_t col = (i == 4) ? COL_CYAN : COL_TEXT;
+        vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 27 + i * 16), apcLines[i], col, el15FONT_SM);
+    }
+    vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 15),
+                           "L/R:Page (1/2)   OK / Back:Close", COL_AMBER, el15FONT_SM);
+}
+
 // ###################################### PUBLIC DISPATCH ########################################
 
 void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
@@ -836,7 +976,11 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
         case el15SCR_PROFILES: vRenderProfiles(&sSt, psUi, psProf); break;
         case el15SCR_SYSTEM:   vRenderSystem(&sSt, psUi, psCtrl, psDisp); break;
         }
-        if (eScr != el15SCR_FAULT && psUi->sEdit.bActive) {
+        if (eScr != el15SCR_FAULT && psUi->u8HelpPage > 0U) {
+            vRenderHelpOverlay(&sSt, eScr, psUi->u8HelpPage);
+        } else if (eScr != el15SCR_FAULT && psUi->sTextEdit.bActive) {
+            vRenderTextEditPopover(&sSt, &psUi->sTextEdit);
+        } else if (eScr != el15SCR_FAULT && psUi->sEdit.bActive) {
             vRenderNumEditPopover(&sSt, &psUi->sEdit);
         }
         if (psUi->pcToast) {

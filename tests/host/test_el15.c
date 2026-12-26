@@ -23,7 +23,7 @@
 
 static int g_gate_off_calls = 0;
 static el15_ctrl_t g_ctrl;
-static char g_reply[2048];
+static char g_reply[16384];
 static int g_reply_len = 0;
 
 static void mock_gate_off(void)
@@ -214,6 +214,25 @@ static void test_scpi_full_surface(void)
     // Out-of-range rejected (-222)
     exec_scpi("CURR 25");
     assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -222);
+
+    // OxP vs Setpoint P1 conflict guard: OVP=25V with CV=60V does NOT rewrite CV, blocks INP ON (-221)
+    exec_scpi("FUNC VOLT");
+    exec_scpi("VOLT 60");
+    exec_scpi("VOLT:PROT 25");
+    assert(fabs(atof(exec_scpi("VOLT?")) - 60.0) < 1e-3);
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, NULL));
+    exec_scpi("INP ON");
+    assert(!g_ctrl.load_on);
+    assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -221);
+    exec_scpi("VOLT 20");
+    assert(!bEl15CtrlHasLimitConflict(&g_ctrl, NULL));
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on);
+    exec_scpi("INP OFF");
+
+    // SCPI HELP:SYNT? and HELP:JSON?
+    assert(strstr(exec_scpi("SYST:HELP:SYNT? \"VOLT:PROT\""), "OVP level") != NULL);
+    assert(strstr(exec_scpi("SYST:HELP:JSON?"), "\"table\":\"EL15\"") != NULL);
     printf("[PASS] test_scpi_full_surface\n");
 }
 
@@ -423,6 +442,13 @@ static void test_adc_autodetect_and_strip_and_new_scpi(void)
     assert(strcmp(exec_scpi("PROF:ACT?"), "0,\"DEFAULT CC\"") == 0);
     exec_scpi("PROF:LOAD 1");
     assert(strcmp(exec_scpi("PROF:ACT?"), "1,\"LI-ION 1S 1A\"") == 0);
+    exec_scpi("PROF:SAV 2,\"18650 3S\"");
+    assert(strstr(exec_scpi("PROF:LIST?"), "2:\"18650 3S\"") != NULL);
+    assert(u8El15ProfStepValid(&sP, 1U, +1) == 2U);
+    assert(u8El15ProfStepValid(&sP, 2U, +1) == 0U); // Skips empty slots P3..P7!
+    exec_scpi("PROF:DEL 2");
+    assert(strstr(exec_scpi("PROF:LIST?"), "18650") == NULL);
+    assert(u8El15ProfStepValid(&sP, 1U, +1) == 0U);
     exec_scpi("DISP:BRIG 9");
     assert(strcmp(exec_scpi("DISP:BRIG?"), "9") == 0);
     assert(strcmp(exec_scpi("DISP:STAT?"), "ACTIVE,91") == 0);
@@ -468,7 +494,7 @@ static void test_ui_all_screens_strip_render(void)
         el15SCR_PROFILES, el15SCR_SYSTEM
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
-        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, NULL, false };
+        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
@@ -478,11 +504,11 @@ static void test_ui_all_screens_strip_render(void)
         assert(u32NonBg > 10000U); // Substantial UI pixels drawn on every screen
     }
 
-    // Verify active digit-edit popover + footer toast render cleanly under ASan/UBSan
+    // Verify active digit-edit popover, text-edit popover, and 2-page help overlay under ASan/UBSan
     el15_ui_state_t sPop = {
         el15SCR_PROT, 0U, NULL, 0U,
         { true, "Edit OVP", "V", 6200, 50, 6200, 4U, 2U, 2U, 0U },
-        "Saved to Flash", true
+        {0}, 0U, "Saved to Flash", true
     };
     memset(au16Fb, 0, sizeof(au16Fb));
     vEl15UiRenderFrame(&sPop, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
@@ -492,8 +518,20 @@ static void test_ui_all_screens_strip_render(void)
     }
     assert(u32PopPx > 15000U);
 
+    el15_ui_state_t sTxt = {
+        el15SCR_PROFILES, 2U, NULL, 1U, {0},
+        { true, "Name Profile P2", "18650 3S      ", 14U, 3U, 2U },
+        0U, NULL, false
+    };
+    vEl15UiRenderFrame(&sTxt, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
+
+    el15_ui_state_t sHlp = { el15SCR_LOAD, 0U, NULL, 0U, {0}, {0}, 1U, NULL, false };
+    vEl15UiRenderFrame(&sHlp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
+    sHlp.u8HelpPage = 2U;
+    vEl15UiRenderFrame(&sHlp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
+
     // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
-    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, NULL, false };
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
     vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     FILE *pf = fopen("build/ui_plot.ppm", "wb");
     if (pf) {
@@ -782,7 +820,7 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     assert(sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
 
     // 4. Render paused cursor + exact-value popup frame under ASan
-    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, NULL, false };
+    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, {0}, 0U, NULL, false };
     vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sLive, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
     // 5. Scroll RIGHT all the way to 0.0 s -> hard clamp END, stays PAUSED

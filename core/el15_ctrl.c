@@ -69,13 +69,49 @@ void el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void))
     el15_ctrl_reset(c);
 }
 
+bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
+{
+    if (!c) {
+        return false;
+    }
+    if (c->opmode == EL15_OPMODE_FIXED) {
+        if (c->func == EL15_FUNC_VOLT && c->volt_v > c->safety.cfg.ovp_v + 1e-6) {
+            if (ppcMsg) *ppcMsg = "SET > OVP!";
+            return true;
+        }
+        if (c->func == EL15_FUNC_CURR && c->curr_a > c->safety.cfg.ocp_a + 1e-6) {
+            if (ppcMsg) *ppcMsg = "SET > OCP!";
+            return true;
+        }
+        if (c->func == EL15_FUNC_POW && c->pow_w > c->safety.cfg.opp_w + 1e-6) {
+            if (ppcMsg) *ppcMsg = "SET > OPP!";
+            return true;
+        }
+    } else if (c->opmode == EL15_OPMODE_BATT) {
+        if (c->batt_a > c->safety.cfg.ocp_a + 1e-6) {
+            if (ppcMsg) *ppcMsg = "DISCH > OCP!";
+            return true;
+        }
+        if (c->batt_cutoff_v > c->safety.cfg.ovp_v + 1e-6) {
+            if (ppcMsg) *ppcMsg = "CUT > OVP!";
+            return true;
+        }
+    } else if (c->opmode == EL15_OPMODE_DCR) {
+        if (c->dcr_i1_a > c->safety.cfg.ocp_a + 1e-6 || c->dcr_i2_a > c->safety.cfg.ocp_a + 1e-6) {
+            if (ppcMsg) *ppcMsg = "PULSE > OCP!";
+            return true;
+        }
+    }
+    return false;
+}
+
 int el15_ctrl_set_load(el15_ctrl_t *c, bool on)
 {
     if (!c) {
         return -1;
     }
-    if (on && el15_safety_is_tripped(&c->safety)) {
-        // P1: Refuse to turn load ON while any fault is latched
+    if (on && (el15_safety_is_tripped(&c->safety) || bEl15CtrlHasLimitConflict(c, NULL))) {
+        // P1: Refuse to turn load ON while any fault is latched or setpoint exceeds OxP limit
         c->load_on = false;
         if (c->safety.gate_off_cb) {
             c->safety.gate_off_cb();

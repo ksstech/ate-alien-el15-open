@@ -2,7 +2,7 @@
 
 **Display:** 1.9" IPS Color LCD, **320 × 170 px** (landscape, RGB565, **NON-TOUCH**, zero-LVGL direct rendering via `z-comp/gui_basic` + `fonts`)  
 **Physical Controls (per *EL15 User Manual V1.3* §2.1–2.2 — 9 buttons, NO rotary encoder, NO touch):**
-- `⚙` — Open/toggle `MENU` (hold while plugging USB-C = stock DFU)
+- `⚙` — Short press: Open/toggle `MENU` · Long press (`>= 1.0 s`): Open 2-page Context **HELP** overlay (hold while plugging USB-C = stock DFU)
 - `⌂` — Short press: Active operating screen (`LOAD`/`BATT`/`DCR` or `MAIN`) · Long press (`>= 1.0 s`): Display Sleep now
 - `↩` — Consistent 1-level-up Back (pops navigation stack, aborts popover, exits `PLOT` Pause → Live)
 - `⏻` — Short press: Immediate P1 Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
@@ -44,7 +44,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
                                ├─ 1. MODE      ── CC / CV / CR / CP / BATT / DCR
                                ├─ 2. PROTECT   ── OVP / OCP / OPP / OTP / UVP / Clear
                                ├─ 3. GRAPHS    ── Live/Paused V/I/P trend (5 / 15 / 30 / 60 / 300 s)
-                               ├─ 4. PROFILES  ── P0..P9 NVS Load / Save
+                               ├─ 4. PROFILES  ── P0..P7 NVS Load / Save (with Name Popover)
                                ├─ 5. SENSE     ── 2-Wire (INT) / 4-Wire XT30 (EXT) toggle
                                ├─ 6. COMM      ── USB-CDC / BT (BLE+SPP) / Name / Failsafe
                                ├─ 7. SYSTEM    ── Brightness, Dim, Saver, Buzzer, Boot Mode, *RST

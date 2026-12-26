@@ -70,6 +70,36 @@ int xEl15ProfSave(el15_prof_store_t *psStore, uint8_t u8Idx, const el15_profile_
     return 0;
 }
 
+int xEl15ProfDelete(el15_prof_store_t *psStore, uint8_t u8Idx)
+{
+    if (!bEl15ProfVerify(psStore) || u8Idx == 0U || u8Idx >= el15PROF_MAX) {
+        return -1; // Keep slot 0 built-in default always valid
+    }
+    memset(&psStore->asProf[u8Idx], 0, sizeof(psStore->asProf[u8Idx]));
+    if (psStore->u8HasLastUsed && psStore->u8LastUsedIdx == u8Idx) {
+        psStore->u8HasLastUsed = 0U;
+        psStore->u8LastUsedIdx = psStore->u8DefaultIdx;
+    }
+    psStore->u32Crc32 = u32StoreCrc(psStore);
+    return 0;
+}
+
+uint8_t u8El15ProfStepValid(const el15_prof_store_t *psStore, uint8_t u8Cur, int8_t i8Dir)
+{
+    if (!bEl15ProfVerify(psStore)) {
+        return 0U;
+    }
+    uint8_t u8Idx = u8Cur % el15PROF_MAX;
+    for (uint8_t n = 0U; n < el15PROF_MAX; n++) {
+        u8Idx = (i8Dir >= 0) ? (uint8_t)((u8Idx + 1U) % el15PROF_MAX)
+                             : (uint8_t)((u8Idx + el15PROF_MAX - 1U) % el15PROF_MAX);
+        if (psStore->asProf[u8Idx].u8Valid) {
+            return u8Idx;
+        }
+    }
+    return psStore->u8DefaultIdx;
+}
+
 int xEl15ProfSelect(el15_prof_store_t *psStore, uint8_t u8Idx, el15_ctrl_t *psCtrl)
 {
     if (!bEl15ProfVerify(psStore) || !psCtrl || u8Idx >= el15PROF_MAX) {
