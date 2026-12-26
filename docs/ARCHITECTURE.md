@@ -1,13 +1,34 @@
-# Alientek EL15 Open Firmware — C/C++ Architecture Proposal
+# Alientek EL15 Open Firmware — C/C++ Architecture
 
 **Language:** C11 / C99 core (C++ optional for host tests)  
-**Target MCU:** Artery Technology AT32F403A (ARM Cortex-M4F @ 240 MHz, 224 KB SRAM, ≥512 KB Flash)  
+**Coding Style (Approved):** **Option 2 (FreeRTOS / `z-comp` Systems Hungarian)** (`xModFunc`, `vModFunc`, `bModFunc`, `u32Var`, `pcName`, `psCtx`) **+ Option 3 physical unit suffixes** (`_mV`, `_mA`, `_uA`, `_mW`, `_mOhm`, `_Wh`, `_Ah`, `_degC`, `_ms`, `_us`). Short, factual comments only.  
+**Target MCU (Verified):** Artery Technology **`AT32F403AVGT7`** (ARM Cortex-M4F @ `240 MHz`, `HCLK = 240 MHz`, `PCLK2 = 120 MHz`, `PCLK1 = 30 MHz`, **`1,024 KiB` Flash**, **`224 KiB` SRAM** via `EOPB0` = `128 KiB` ZW / `896 KiB` NZW).  
 **Reference Blueprint:** `~/DevSpace/z-projects/ate-atorch-t3-open`  
-**Priorities (in strict order):**
-1. **P1. Safety** — fail-safe power stage, independent hardware protection & watchdog, zero silent faults
-2. **P2. Reliability & Consistency** — deterministic state machines, zero heap (`-fno-exceptions`, no `malloc`), lock-free SPSC rings, IEEE 488.2 error queues
-3. **P3. Performance** — full 240 MHz Cortex-M4F + FPU + DMA utilization, zero-copy USB-CDC & UART-BT DMA, high-rate CC/CV/CR/CP control loops
-4. **P4. Efficiency** — static accurately sized buffers, `-Os`/`-O2` with LTO, zero-LVGL lightweight direct LCD UI, compact `printfx`
+**Priorities (Strict Order):**
+1. **P1. Safety** — Fail-safe power stage, independent hardware protection & watchdog, zero silent faults
+2. **P2. Reliability and consistency** — Deterministic state machines, zero heap, lock-free SPSC rings, IEEE 488.2 error queues
+3. **P3. Performance** — Full `240 MHz` Cortex-M4F + FPU + DMA + XMC 8080 LCD + high-rate `200+ Hz` 24-bit ADC
+4. **P4. Efficiency** — Static accurately sized buffers, `-Os`, native direct XMC strip renderer (Option A), compact `printfx`
+5. **P5. Documentation sync** — Maintain accurate, detailed documentation synchronized with all code, functionality, and UI changes
+
+---
+
+## 0. Verified 1,024 KiB Flash Partition Map (`AT32F403AVGT7`)
+
+Per `AT32F403A` AN0023 and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md)):
+- With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash (~0.4× code speed — ideal for storage and OTA staging).
+- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; total compact open firmware fits inside the **`124 KiB` ZW app slot**, leaving **`872 KiB` NZW Flash** free!
+
+| Region | Address Range | Size | Wait States | Owner / Purpose |
+| --- | --- | --- | --- | --- |
+| **Stock Bootloader** | `0x08000000..0x08000FFF` | `4 KiB` | ZW | **PROTECTED** — Stock USB-HID DFU (`2E3C:5745`), never overwritten |
+| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` | ZW (100% speed) | Real-time safety, control, SCPI, USB-CDC, BT, XMC UI, HW 1.x/2.x auto-detect |
+| **Extended Code / Fonts (optional)** | `0x08020000..0x0803FFFF` | `128 KiB` | NZW | Optional static fonts, help HTML, or expanded UI tables |
+| **LittleFS + OTA Staging + Freestanding Logs** | `0x08040000..0x080F9FFF` | **`744 KiB`** (`372 × 2 KiB` sectors) | NZW | Zero-heap `littlefs` (`-DLFS_NO_MALLOC`): persistent session history, freestanding error/event log, `/ota/stage.bin` for SCPI OTA over BT/USB |
+| **OEM Calibration / NV** | `0x080FA000..0x080FFFFF` | `24 KiB` (`12 × 2 KiB`) | NZW | **PROTECTED** — Stock Bank 2 NV (`sector 501` @ `0x080FA800`), read-only |
+
+> **P1/P2 Flash Write Rule (AT32F403A AN0023):** AT32F403A has no hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program functions (LittleFS, OTA commit) **must execute from SRAM** with safety checks active and fast ADC logging paused during sector erase.
+> **Unverified Hardware Check:** Exact `0x1FFFF7E0` Flash size and stock DFU `AF 12` erase range must be verified on the physical unit during Stage 0 backup.
 
 ---
 
@@ -111,15 +132,18 @@
 - **Super-loop + prioritized ISR architecture** (or lightweight cooperative tickless scheduler) — avoids RTOS context-switch overhead while keeping hard real-time jitter < 5 µs for safety & control!
 
 ### P4 — Efficiency (Accurate Static Sizing)
-- Estimated initial **RAM budget** (of 224 KB SRAM):
-  - Transport rings (USB 2 KB + BT 2 KB + TX 2 KB): **6 KB**
-  - SCPI line buffer + error queue + IEEE state + `*SAV` cache: **~3 KB**
-  - Telemetry / statistics / small graph ring: **~8 KB**
-  - LCD partial strip buffer (e.g. 320×16 RGB565): **10 KB**
-  - Stack (MSP): **8 KB**
-  - **Total initial RAM: ~35 KB (< 16% of 224 KB)** — leaving massive headroom for LIST profiles & high-speed waveform capture!
-- Estimated initial **Flash budget** (of ~508 KB app region `0x08001000..0x0807FFFF`):
-  - Core + SCPI + Safety + Control + BSP + USB-CDC + BT + Minimal UI: **~60–90 KB** (< 18% of app slot!).
+- **RAM budget** (of verified `224 KiB` SRAM):
+  - Transport rings (`USB 1 KiB` + `BT 1 KiB` + TX `2 KiB`): **`4 KiB`**
+  - SCPI line buffer + error queues (2 ch) + IEEE state + `*SAV` cache: **`~3 KiB`**
+  - **2-tier non-clearing `5/15/30/60/300 s` history ring:**
+    - Tier 1 (`200 Hz × 15 s`, `3,000 × 8 B` fixed-point `0.1 mV / 0.1 mA`): **`24,000 B` (`23.4 KiB`)**
+    - Tier 2 (`10 Hz × 300 s`, `3,000 × 12 B` `min`/`max`/`avg` envelope): **`36,000 B` (`35.2 KiB`)**
+  - Direct XMC LCD strip buffer (`320 × 16` RGB565, Option A): **`10,240 B` (`10 KiB`)**
+  - LittleFS static cache/lookahead (`-DLFS_NO_MALLOC`): **`~2 KiB`**
+  - Stack (MSP): **`8 KiB`**
+  - **Total static RAM: `~86 KiB` (`38%` of `224 KiB` SRAM)** — zero heap, `>135 KiB` free!
+- **Flash budget** (of `124 KiB` ZW app slot + `872 KiB` NZW):
+  - Core + SCPI + Safety + Control + BSP + USB-CDC + BT + Option A XMC UI: **`~70–100 KiB`** (fits entirely inside `124 KiB` Zero-Wait Flash!).
 
 ---
 
