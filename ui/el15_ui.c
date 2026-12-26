@@ -134,7 +134,7 @@ static void vRenderMain(el15_strip_t *psSt, const el15_ui_state_t *psUi,
     snprintf(acBuf, sizeof(acBuf), "%.3f V", psCtrl->meas.meas_v);
     vEl15StripTextRightAa(psSt, 304, 48, acBuf, COL_YELLOW, el15FONT_LG);
 
-    // Focus 0: Persisted NVS Profile quick-launcher (L/R cycles P0..P9, OK loads & opens mode)
+    // Focus 0: Persisted NVS Profile quick-launcher (L/R cycles valid P0..P7, OK loads & opens mode)
     vDrawFocusCard(psSt, 4, 85, 312, 32, (u8F == 0U));
     uint8_t u8PIdx = psUi->u8SubAction % el15PROF_MAX;
     const el15_profile_t *psP = (psProf && psProf->asProf[u8PIdx].u8Valid)

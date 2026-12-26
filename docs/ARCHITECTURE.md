@@ -3,7 +3,7 @@
 **Language:** C11 / C99 core (C++ optional for host tests)  
 **Coding Style (Approved):** **Option 2 (FreeRTOS / `z-comp` Systems Hungarian)** (`xModFunc`, `vModFunc`, `bModFunc`, `u32Var`, `pcName`, `psCtx`) **+ Option 3 physical unit suffixes** (`_mV`, `_mA`, `_uA`, `_mW`, `_mOhm`, `_Wh`, `_Ah`, `_degC`, `_ms`, `_us`). Short, factual comments only.  
 **Target MCU (Verified):** Artery Technology **`AT32F403AVGT7`** (ARM Cortex-M4F @ `240 MHz`, `HCLK = 240 MHz`, `PCLK2 = 120 MHz`, `PCLK1 = 30 MHz`, **`1,024 KiB` Flash**, **`224 KiB` SRAM** via `EOPB0` = `128 KiB` ZW / `896 KiB` NZW).  
-**Reference Blueprint:** `~/DevSpace/z-projects/ate-atorch-t3-open`  
+**Reference Blueprint:** `ate-atorch-t3-open`  
 **Priorities (Strict Order):**
 1. **P1. Safety** — Fail-safe power stage, independent hardware protection & watchdog, zero silent faults
 2. **P2. Reliability and consistency** — Deterministic state machines, zero heap, lock-free SPSC rings, IEEE 488.2 error queues
@@ -13,28 +13,32 @@
 
 ---
 
-## 0. Verified 1,024 KiB Flash Partition Map (`AT32F403AVGT7`)
+## 0. Verified 1,024 KiB Flash & 224 KiB SRAM Memory Map (`AT32F403AVGT7`)
 
-Per `AT32F403A` AN0023 and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md)):
-- With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash (~0.4× code speed — ideal for storage and OTA staging).
-- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; total compact open firmware fits inside the **`124 KiB` ZW app slot**, leaving **`872 KiB` NZW Flash** free!
+Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `EOPB0 = 0xFE`) and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md), [el15_flash_nzw.h](../bsp/at32f403a/el15_flash_nzw.h)):
+- With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash.
+- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete `v0.1.7` open firmware (`111,584 B`, `87.9%`) fits inside the **`124 KiB` ZW app slot** with `15,392 B` (`15.0 KiB`) free.
 
 | Region | Address Range | Size | Wait States | Owner / Purpose |
 | --- | --- | --- | --- | --- |
-| **Stock Bootloader** | `0x08000000..0x08000FFF` | `4 KiB` | ZW | **PROTECTED** — Stock USB-HID DFU (`2E3C:5745`), never overwritten |
-| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` | ZW (100% speed) | Real-time safety, control, SCPI, USB-CDC, BT, XMC UI, HW 1.x/2.x auto-detect |
-| **Extended Code / Fonts (optional)** | `0x08020000..0x0803FFFF` | `128 KiB` | NZW | Optional static fonts, help HTML, or expanded UI tables |
-| **LittleFS + OTA Staging + Freestanding Logs** | `0x08040000..0x080F9FFF` | **`744 KiB`** (`372 × 2 KiB` sectors) | NZW | Zero-heap `littlefs` (`-DLFS_NO_MALLOC`): persistent session history, freestanding error/event log, `/ota/stage.bin` for SCPI OTA over BT/USB |
-| **OEM Calibration / NV** | `0x080FA000..0x080FFFFF` | `24 KiB` (`12 × 2 KiB`) | NZW | **PROTECTED** — Stock Bank 2 NV (`sector 501` @ `0x080FA800`), read-only |
+| **Stage-1 Boot Stub** | `0x08000000..0x08000FFF` | `4 KiB` | ZW | **PROTECTED** — Jumps to `0x080C8000` DFU / `0x08001000` app |
+| **Open Firmware App (`v0.1.7`)** | `0x08001000..0x0801FFFF` | `124 KiB` (`111.6 KiB` used / `15.0 KiB` free) | ZW (100% speed) | Real-time safety, control, SCPI, `atk-xtool`, USB-CDC, BT, 16-screen XMC UI, Help, HW 1.x/2.x auto-detect |
+| **Stock `seg2` (Untouched)** | `0x08020000..0x08061FFF` | `264 KiB` | NZW | Preserved untouched (reclaimable if expanded `.rodata` / LittleFS needed) |
+| **LittleFS + OTA Staging + Logs** | `0x08062000..0x080ADFFF` | **`304 KiB`** (`152 × 2 KiB` sectors) | NZW | Verified `0xFF`-empty window for zero-heap `littlefs` (`-DLFS_NO_MALLOC`): `/cfg/settings.bin`, `/cfg/profiles.bin`, `/log/*`, `/ota/stage.bin` |
+| **OEM NV + Guard Window** | `0x080AE000..0x080C7FFF` | `104 KiB` | NZW | **PROTECTED** — OEM NV (`0x080AF000`) & guard below DFU |
+| **Real USB-HID DFU Bootloader** | `0x080C8000..0x080D0FFF` | `36 KiB` | NZW | **STRICTLY PROTECTED** — Stock USB-HID DFU (`2E3C:5745`) |
+| **OEM Calibration & Unit ID** | `0x080D1000..0x080FFFFF` | `188 KiB` | NZW | **STRICTLY PROTECTED / READ-ONLY** — Factory cal (sector `501` @ `0x080FA800`) + Unit ID (sector `511` @ `0x080FF800`) |
 
-> **P1/P2 Flash Write Rule (AT32F403A AN0023):** AT32F403A has no hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program functions (LittleFS, OTA commit) **must execute from SRAM** with safety checks active and fast ADC logging paused during sector erase.
-> **Unverified Hardware Check:** Exact `0x1FFFF7E0` Flash size and stock DFU `AF 12` erase range must be verified on the physical unit during Stage 0 backup.
+**Internal SRAM (`224 KiB` = `229,376 B`, `0x20000000..0x20037FFF`, `0 B` heap):**
+- `.data` + `.ramfunc` (`752 B`, incl. `552 B` SRAM NZW Flash/OTA driver) + `.bss` (`151,284 B`, incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta` + `10 KiB` strip buffer) + `8 KiB` guaranteed stack (`._user_stack`) = **`160,232 B` (`69.9%`) used**, **`69,144 B` (`67.5 KiB`, `30.1%`) free** up to `_estack = 0x20038000`.
+
+> **P1/P2 Flash Write Rule (AT32F403A AN0023):** AT32F403A has no hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program functions and SRAM OTA commit execute strictly from `.ramfunc` in SRAM with per-sector WDT reload and Load forced OFF.
 
 ---
 
 ## 1. Reusable Local Assets Audit
 
-### From `~/DevSpace/z-comp/`
+### From `z-comp/`
 | Component | Verdict | Role in EL15 Firmware |
 | --- | --- | --- |
 | **`scpi`** (`ksstech/scpi`, MIT) | **USE (Core)** | Zero-heap table-driven SCPI-99 / IEEE 488.2 parser (`scpi.c`, `scpi_ieee.c`, `scpi_line.c`). Proven in `ate-atorch-t3-open`. |
@@ -48,7 +52,7 @@ Per `AT32F403A` AN0023 and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](D
 | `rtclog` / `log` / `syslog` / `cli` / `configs` | **Optional** | Heavy parts (ESP/network) skipped; borrow lightweight concepts only if Flash budget allows. |
 | `http`, `mqtt`, `sitewhere`, `thingsboard`, `hal_esp32`, `onewire*`, `modbus` | **SKIP** | Not applicable to bare-metal/RTOS AT32F403A electronic load. |
 
-### From `~/DevSpace/z-projects/ate-atorch-t3-open`
+### From `ate-atorch-t3-open`
 | Pattern / File | Reuse in EL15 |
 | --- | --- |
 | `firmware/transport/t3_rx_ring.{h,c}` | **Port verbatim** (rename `el15_rx_ring`) — pure C99 lock-free SPSC ring buffer with exact overflow-gap (`-363`) and connect/disconnect reset tracking so SCPI commands are never spliced! |
@@ -57,7 +61,7 @@ Per `AT32F403A` AN0023 and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](D
 | `firmware/ui/` decoupling | Abstract UI layer (`el15_ui.h`) with direct ST7789/IPS rendering (zero LVGL). |
 | `docs/` layout & `tests/host/` | Host-native C test harness with ASan/UBSan + pytest SCPI conformance tests. |
 
-### From `~/DevSpace/z-repo/`
+### From `z-repo/`
 - **`eez`**: EEZ Studio instrument definitions / `.sdl` catalogue conventions (interoperable with `ksstech/eez-load-el15`).
 - **`virtualhere-server`**: Optional remote USB DFU forwarding if flashing from a separate build machine.
 - **`Bitwise`** / **`ate-rigol-oosplus`**: Useful SCPI/instrument testing references.

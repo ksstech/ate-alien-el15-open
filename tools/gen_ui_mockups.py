@@ -317,9 +317,9 @@ def screen_comm() -> str:
 def screen_diag() -> str:
     b = top_bar("DIAG", "#fb7185", load_on=False, diag=True, temp="29.0°C")
     b += f'<rect x="6" y="24" width="308" height="58" rx="4" fill="{CARD}" stroke="{BORDER}"/>'
-    b += f'<text x="14" y="38" fill="{TEXT}" font-size="8.5" font-weight="700">ALIENTEK,EL15-OPEN,HW0001,v0.1.0</text>'
+    b += f'<text x="14" y="38" fill="{TEXT}" font-size="8.5" font-weight="700">ALIENTEK,EL15-OPEN,HW0001,v0.1.7</text>'
     b += f'<text x="14" y="51" fill="{MUTED}" font-size="7.5">MCU: AT32F403A @ 240MHz   FPU: ON   RAM: 224KB</text>'
-    b += f'<text x="14" y="63" fill="{MUTED}" font-size="7.5">FLASH: 512KB  (BL 4KB @ 0x08000000 untouched)</text>'
+    b += f'<text x="14" y="63" fill="{MUTED}" font-size="7.5">FLASH: 1024KB  (LFS 304KB · BL @ 0x080C8000 safe)</text>'
     b += f'<text x="14" y="75" fill="{GREEN}" font-size="7.5">SELF-TEST (*TST?): PASS   ERRQ: 0,"No error"</text>'
 
     b += f'<rect x="6" y="88" width="150" height="58" rx="4" fill="{AMBER_BG}" stroke="{AMBER}" stroke-width="1.2"/>'

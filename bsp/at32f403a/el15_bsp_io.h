@@ -37,7 +37,7 @@ void vEl15BspSetRemoteSense(bool bExt);
 // Sets PC9 TMR3_CH4 LCD backlight PWM duty (0..100 % at 1 kHz).
 void vEl15BspBacklightDuty_pct(uint8_t u8Duty_pct);
 
-// Sets PB3 TMR2_CH2 cooling fan PWM duty (0..100 % at 100 Hz; 0 = OFF).
+// Sets PA9 TMR1_CH2 cooling fan PWM duty (0..100 % at 25 kHz; <10% = 0% OFF).
 void vEl15BspFanDuty_pct(uint8_t u8Duty_pct);
 
 // Reads single conversion from ADC2_IN6 (PA6, 12-bit 0..4095).

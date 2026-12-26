@@ -44,11 +44,11 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
                                ├─ 1. MODE      ── CC / CV / CR / CP / BATT / DCR
                                ├─ 2. PROTECT   ── OVP / OCP / OPP / OTP / UVP / Clear
                                ├─ 3. GRAPHS    ── Live/Paused V/I/P trend (5 / 15 / 30 / 60 / 300 s)
-                               ├─ 4. PROFILES  ── P0..P7 NVS Load / Save (with Name Popover)
+                               ├─ 4. PROFILES  ── P0..P7 NVS Load / Direct Field Editor (`EDIT PROFILE P#`)
                                ├─ 5. SENSE     ── 2-Wire (INT) / 4-Wire XT30 (EXT) toggle
                                ├─ 6. COMM      ── USB-CDC / BT (BLE+SPP) / Name / Failsafe
                                ├─ 7. SYSTEM    ── Brightness, Dim, Saver, Buzzer, Boot Mode, *RST
-                               └─ 8. DIAG      ── About, IDN, Self-Test, SYST:DIAG Unlock, DFU
+                               └─ 8. DIAG      ── About, IDN, SYST:DIAG Unlock, SCPI HELP (9 Topics), DFU
 ```
 
 ---
@@ -73,7 +73,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - **Bottom hint bar (16 px):** Context-sensitive soft-key hints.
 
 ### B. `MODE` Submenu (With Persisted NVS Profile Banner)
-- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` cycles saved NVS profiles `0..9`; `OK` activates with Load forced OFF first for P1 safety).
+- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` on `MAIN` cycles saved valid NVS profiles `P0..P7`; `OK` activates with Load forced OFF first for P1 safety).
 - `CC (Constant Current)` — `0.000 – 12.000 A`
 - `CV (Constant Voltage)` — `0.100 – 60.000 V`
 - `CR (Constant Resistance)` — `0.1 – 7500.0 Ω`
@@ -114,11 +114,12 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - `Auto-Wakeup Triggers`: Immediate full-brightness wake on **alarm/trip**, **system error**, **end of timed test cycle** (timer / battery cutoff / LIST), or **any key press** (first key press wakes only and does not toggle Load ON)
 - `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR`
 - `Buzzer`: `0 – 4` (OFF to loud)
-- `Test Profiles / State Slots`: Save/Recall predefined NVS profiles (`0..9`, CRC32 verified)
+- `Test Profiles / State Slots`: Load or directly edit 8 persisted NVS profiles (`P0..P7`, CRC32 verified) via `MENU → PROFILES → EDIT` (`Name`, `Mode`, `Setpoint`, `Cutoff V`, `OVP/OCP/OPP/OTP`, `2W/4W`)
 - `Factory Reset (*RST)`: Confirmation dialog
 
 ### F. `DIAG / INFO` Submenu
-- `Model / FW / HW`: `EL15-OPEN v0.1.0`, MCU `AT32F403A`, Flash/SRAM size
+- `Model / FW / HW`: `EL15-OPEN v0.1.7`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
+- `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`)
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask
 - `SCPI Error Queue`: Last 4 entries (`SYST:ERR?`)

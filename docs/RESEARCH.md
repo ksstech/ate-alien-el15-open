@@ -196,10 +196,10 @@ ate-alien-el15-open/
    - `make flash` → runs `tools/el15_flash.py` (or `rssdev10/el15 --flash`) over USB-HID `2E3C:5745`.
    - `make hil-test` → connects over USB-CDC and BT SPP/BLE, sends `*IDN?`, `*TST?`, and runs non-destructive telemetry checks.
 
-### Critical Bring-Up & Safety Checklist (When Device Returns)
-- [ ] **First capture:** Run `AF 10` query on the real unit and record the exact device ID & bootloader version.
-- [ ] **Never overwrite `0x08000000..0x08000FFF`** (stock bootloader).
-- [ ] **Keep hardware button DFU entry working** (hold ⚙ on USB plug-in) so you can always revert to `atk_el15_v1.8.atk`.
-- [ ] **Reverse-engineer exact pinout & `LTD2220` / `SC1641` wiring** from `v2_seg1.bin` before energizing the MOSFET power stage! Start with **LED / LCD / USB-CDC / BT UART bring-up only** (load MOSFET gate forced OFF).
-- [ ] **Confirm flash size & exact AT32F403A SKU** (512 KB vs 1 MB) before expanding past `0x0807FFFF`.
-- [ ] **Add a safe fallback:** Verify `SCPI` hardware watchdog / OTP / OVP / OCP / OPP trip loops in interrupt context before any live power test.
+### Critical Bring-Up & Safety Checklist
+- [x] **First capture:** Probed `AF 10` on live HW 2.0 unit (`07 03 14 01`, bootloader date `2025-02-20`) and archived double-read SHA-256 verified Stage 0 `1,024 KiB` backup.
+- [x] **Protect `0x08000000..0x08000FFF` and `0x080C8000..0x080D0FFF`** (Stage-1 boot stub + real `36 KiB` USB-HID DFU bootloader).
+- [x] **Keep hardware button DFU entry working** (hold `⚙` on USB plug-in) plus hands-free SRAM-commit SCPI OTA (`tools/el15_ota.py`).
+- [x] **Verified pinout, `JD9853` LCD, `LTD2220` SPI4 Mode 1, `PA9` fan PWM, `PA6` NTC, USB-CDC, and BT UART on HW 2.0 silicon** (MOSFET gate forced OFF).
+- [x] **Confirmed Flash size & SKU:** `0x1FFFF7E0 = 1024 KiB` (`AT32F403AVGT7`), `EOPB0 = 0xFE` (`128 KiB` ZW / `224 KiB` SRAM).
+- [ ] **Active power-stage safety gate (pending bench DUT):** Verify hardware `OVP`/`OCP`/`OPP`/`OTP`/`UVP`/Reverse trips, `PB9` fault pin, DAC calibration, and `WDT` reset before enabling `DAC_OUT1/2` (`PA4`/`PA5`) for live load testing.

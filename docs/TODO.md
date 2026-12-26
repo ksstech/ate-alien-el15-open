@@ -31,14 +31,14 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 
 ---
 
-## 3. Extra Flash Features (`872 KiB` NZW Flash: `0x08020000..0x080F9FFF`)
+## 3. Extra Flash Features (`304 KiB` Verified-Safe NZW Flash: `0x08062000..0x080ADFFF`)
 
 > **Silicon Constraint (AT32F403A AN0023):** No hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program helpers execute from `.ramfunc` (SRAM) with load safety guarantees.
 
-- [x] **LittleFS (`-DLFS_NO_MALLOC`) on NZW Flash (`0x08040000..0x080F9FFF`, `372 × 2 KiB` sectors):**
+- [x] **LittleFS (`-DLFS_NO_MALLOC`) on NZW Flash (`0x08062000..0x080ADFFF`, `152 × 2 KiB` verified empty sectors):**
   - [x] Vendored `third_party/littlefs/` (`BSD-3-Clause`, zero heap) from `ate-atorch-t3-open`.
-  - [x] Implemented SRAM-resident `.ramfunc` `bsp/at32f403a/el15_flash_nzw.{h,c}` hard-bounded strictly inside `[0x08040000..0x080F9FFF]` (never touching `< 0x08020000` ZW or `>= 0x080FA000` OEM calibration).
-  - [x] Implemented `core/el15_storage.{h,c}`: atomic `/cfg/profiles.bin` NVS persistence, `24 B` CRC-8 circular session history (`/log/session.bin`), and freestanding fault/error event log (`/log/events.bin`) with `DATA:LOG:COUNt?` / `DATA:LOG:CLEar` (verified on strict `1 → 0` NOR Flash simulator under ASan/UBSan).
+  - [x] Implemented SRAM-resident `.ramfunc` `bsp/at32f403a/el15_flash_nzw.{h,c}` hard-bounded strictly inside `[0x08062000..0x080ADFFF]` (never touching `< 0x08020000` ZW, `0x08020000..0x08061FFF` stock `seg2`, `0x080C8000..0x080D0FFF` real `36 KiB` DFU bootloader, or `0x080E1000..0x080FFFFF` OEM calibration/identity).
+  - [x] Implemented `core/el15_storage.{h,c}`: atomic `/cfg/settings.bin` & `/cfg/profiles.bin` NVS persistence, `24 B` CRC-8 circular session history (`/log/session.bin`), and freestanding fault/error event log (`/log/events.bin`) with `DATA:LOG:COUNt?` / `DATA:LOG:CLEar` (verified on strict `1 → 0` NOR Flash simulator under ASan/UBSan).
 - [x] **OTA via SCPI over Bluetooth & USB-CDC (`core/el15_ota.{h,c}`, `xEl15FlashOtaCommitFromRam`):**
   - [x] Implemented Stage-Verify-Then-RAM-Commit OTA (`SYSTem:OTA:{BEGin,DATA,POSition?,VERify?,STATus?,ABORt,COMMit}` gated by `SYST:DIAG ON`, load forced OFF, full CRC32 + Cortex-M4 vector table validation, committing strictly inside `0x08001000..0x0801FFFF` without touching the `4 KiB` stock bootloader).
 

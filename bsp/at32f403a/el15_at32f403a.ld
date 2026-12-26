@@ -1,16 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
- * Linker script for Alientek EL15 (AT32F403AVGT7: 1024 KB Flash, 224 KB SRAM)
- * Verified from v2_seg1.bin disassembly (docs/DECOMPILED_FIRMWARE.md):
- *   - 0x08000000..0x08000FFF (  4 KB): Stock DFU bootloader — NEVER TOUCHED
- *   - 0x08001000..0x080F9FFF (996 KB): Application Flash (Bank 1 + Bank 2)
- *   - 0x080FA000..0x080FFFFF ( 24 KB): Stock NV / factory calibration (sector 501 @ 0x080FA800) — PROTECTED
+ * Linker script for Alientek EL15 (AT32F403AVGT7: 1024 KiB Flash, 224 KiB SRAM)
+ * Verified from live Stage 0 1,024 KiB Flash backup & disassembly:
+ *   - 0x08000000..0x08000FFF (  4 KiB): Stage-1 boot stub — PROTECTED
+ *   - 0x08001000..0x0801FFFF (124 KiB): ZW Open Firmware app slot
+ *   - 0x08020000..0x08061FFF (264 KiB): Stock seg2 (preserved untouched)
+ *   - 0x08062000..0x080ADFFF (304 KiB): NZW LittleFS + OTA staging (152 x 2 KiB)
+ *   - 0x080AF000..0x080FFFFF (324 KiB): OEM NV, real 36 KiB DFU BL (0x080C8000),
+ *                                       OEM cal (sector 501 @ 0x080FA800), UID (511) — PROTECTED
  * P2/P4: Zero heap enforced at link time.
  */
 ENTRY(Reset_Handler)
 
 MEMORY
 {
-    /* Zero-Wait (ZW) 124 KiB app slot (0x08001000..0x0801FFFF); NZW 0x08040000..0x080F9FFF = LittleFS */
+    /* Zero-Wait (ZW) 124 KiB app slot (0x08001000..0x0801FFFF); NZW 0x08062000..0x080ADFFF = LittleFS */
     FLASH (rx)  : ORIGIN = 0x08001000, LENGTH = 124K
     RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 224K
 }
