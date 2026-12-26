@@ -81,7 +81,9 @@ static uint8_t  s_u8PendingAddr = 0U;
 static uint8_t  s_u8ConfigVal   = 0U;
 static const uint8_t *s_pu8Ep0Tx = NULL;
 static uint16_t s_u16Ep0TxLeft  = 0U;
+static bool     s_bEp0OutData   = false;
 static bool     s_bEp1TxBusy    = false;
+static bool     s_bEp1NeedZlp   = false;
 
 static uint8_t  s_au8RxRing[CDC_RING_SZ];
 static volatile uint32_t s_u32RxHead = 0U;
@@ -167,7 +169,9 @@ static void vHandleReset(void)
     s_u8ConfigVal   = 0U;
     s_pu8Ep0Tx      = NULL;
     s_u16Ep0TxLeft  = 0U;
+    s_bEp0OutData   = false;
     s_bEp1TxBusy    = false;
+    s_bEp1NeedZlp   = false;
 
     USBD_BUFTBL = 0U;
     // EP0: Control 64B TX / 64B RX (RX_COUNT encoding: BLSIZE=1, NUM_BLOCK=1 -> 64B = 0x8400)
@@ -243,8 +247,12 @@ static void vHandleEp0Setup(void)
     } else if ((u8BmType & 0x60U) == 0x20U) { // CDC class request
         if (u8BReq == 0x21U) { // GET_LINE_CODING
             pu8Reply = s_au8LineCoding; u16ReplyLen = sizeof(s_au8LineCoding);
+        } else if (u8BReq == 0x20U && u16WLen > 0U) { // SET_LINE_CODING (host->dev OUT data stage)
+            s_bEp0OutData = true;
+            vEpSetRxStatus(0U, USB_EPT_RX_VALID);
+            return;
         }
-        // SET_LINE_CODING (0x20) and SET_CONTROL_LINE_STATE (0x22) ACK with ZLP
+        // SET_CONTROL_LINE_STATE (0x22) and zero-len OUT ACK with ZLP below
     }
 
     if (u16ReplyLen > u16WLen) {
@@ -265,6 +273,12 @@ static void vKickEp1Tx(void)
     uint32_t u32Head = s_u32TxHead;
     uint32_t u32Avail = u32Head - u32Tail;
     if (u32Avail == 0U) {
+        if (s_bEp1NeedZlp) {
+            s_bEp1NeedZlp = false;
+            *pu16PmaBtable(1U, 1U) = 0U;
+            s_bEp1TxBusy = true;
+            vEpSetTxStatus(1U, USB_EPT_TX_VALID);
+        }
         return;
     }
     uint16_t u16Chunk = (u32Avail > 64U) ? 64U : (uint16_t)u32Avail;
@@ -273,6 +287,7 @@ static void vKickEp1Tx(void)
         au8Tmp[i] = s_au8TxRing[(u32Tail + i) & CDC_RING_MASK];
     }
     s_u32TxTail = u32Tail + u16Chunk;
+    s_bEp1NeedZlp = (u16Chunk == 64U && s_u32TxTail == s_u32TxHead);
     vPmaWrite(PMA_EP1_TX_ADDR, au8Tmp, u16Chunk);
     *pu16PmaBtable(1U, 1U) = u16Chunk;
     s_bEp1TxBusy = true;
@@ -295,13 +310,18 @@ void vEl15UsbdCdcInit(void)
     // Enable USBD APB1 clock (bit 23)
     CRM_APB1EN |= (1UL << 23);
 
-    // Clear core reset, clear flags, enable PHY and internal 1.5k D+ pull-up (puo=0)
-    USBD_CTRL   = 0x0001UL; // CSRST=1
-    for (volatile int i = 0; i < 2000; i++) {}
-    USBD_CTRL   = 0x0000UL; // CSRST=0, DISUSB=0
+    // Force ~50 ms USB detach (D+ pull-up OFF) so host cleanly drops DFU HID and re-enumerates CDC
+    USBD_CFG  |= (1UL << 1);  // puo = 1 => 1.5k pull-up OFF
+    USBD_CTRL  = 0x0003UL;    // DISUSB=1, CSRST=1
+    for (volatile uint32_t i = 0U; i < 2400000UL; i++) {}
+
+    // Power up transceiver (DISUSB=0, CSRST=1), wait t_STARTUP, then release CSRST and enable D+ pull-up
+    USBD_CTRL   = 0x0001UL;   // DISUSB=0, CSRST=1
+    for (volatile uint32_t i = 0U; i < 10000UL; i++) {}
+    USBD_CTRL   = 0x0000UL;   // CSRST=0
     USBD_INTSTS = 0x0000UL;
-    USBD_CFG   &= ~(1UL << 1); // puo = 0 => 1.5k pull-up ON
     vHandleReset();
+    USBD_CFG   &= ~(1UL << 1); // puo = 0 => 1.5k D+ pull-up ON
 }
 
 void vEl15UsbdCdcPoll(void)
@@ -318,12 +338,19 @@ void vEl15UsbdCdcPoll(void)
             if (u16Epr & USB_EPT_RXTC) {
                 vEpClearRxTc(0U);
                 if (u16Epr & USB_EPT_SETUPTC) {
+                    s_bEp0OutData = false;
                     vHandleEp0Setup();
                 } else {
-                    // Data OUT stage (e.g. SET_LINE_CODING payload)
+                    // Data OUT stage (e.g. SET_LINE_CODING payload) -> reply with status ZLP
                     uint16_t u16Cnt = *pu16PmaBtable(0U, 3U) & 0x03FFU;
                     if (u16Cnt == sizeof(s_au8LineCoding)) {
                         vPmaRead(PMA_EP0_RX_ADDR, s_au8LineCoding, u16Cnt);
+                    }
+                    if (s_bEp0OutData) {
+                        s_bEp0OutData  = false;
+                        s_pu8Ep0Tx     = NULL;
+                        s_u16Ep0TxLeft = 0U;
+                        vEp0SendChunk();
                     }
                     vEpSetRxStatus(0U, USB_EPT_RX_VALID);
                 }

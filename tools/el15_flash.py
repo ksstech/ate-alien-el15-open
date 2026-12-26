@@ -66,6 +66,25 @@ def select_segments(segs: list[atk_tool.AtkSegment], pair: str) -> list[atk_tool
     return segs[-2:]
 
 
+class _HidDeviceInfo(ctypes.Structure):
+    pass
+
+
+_HidDeviceInfo._fields_ = [
+    ("path", ctypes.c_char_p),
+    ("vendor_id", ctypes.c_ushort),
+    ("product_id", ctypes.c_ushort),
+    ("serial_number", ctypes.c_wchar_p),
+    ("release_number", ctypes.c_ushort),
+    ("manufacturer_string", ctypes.c_wchar_p),
+    ("product_string", ctypes.c_wchar_p),
+    ("usage_page", ctypes.c_ushort),
+    ("usage", ctypes.c_ushort),
+    ("interface_number", ctypes.c_int),
+    ("next", ctypes.POINTER(_HidDeviceInfo)),
+]
+
+
 class _CtypesHidDevice:
     """Zero-pip ctypes wrapper around system libhidapi (macOS/Linux)."""
 
@@ -88,8 +107,12 @@ class _CtypesHidDevice:
             raise RuntimeError("Missing 'hidapi'. Install 'pip install hidapi' or 'brew install hidapi'.")
         self._lib = lib
         lib.hid_init.restype = ctypes.c_int
-        lib.hid_open.argtypes = [ctypes.c_ushort, ctypes.c_ushort, ctypes.c_wchar_p]
-        lib.hid_open.restype = ctypes.c_void_p
+        lib.hid_enumerate.argtypes = [ctypes.c_ushort, ctypes.c_ushort]
+        lib.hid_enumerate.restype = ctypes.POINTER(_HidDeviceInfo)
+        lib.hid_free_enumeration.argtypes = [ctypes.POINTER(_HidDeviceInfo)]
+        lib.hid_free_enumeration.restype = None
+        lib.hid_open_path.argtypes = [ctypes.c_char_p]
+        lib.hid_open_path.restype = ctypes.c_void_p
         lib.hid_write.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
         lib.hid_write.restype = ctypes.c_int
         lib.hid_read_timeout.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
@@ -98,9 +121,22 @@ class _CtypesHidDevice:
         lib.hid_close.restype = None
 
         lib.hid_init()
-        self._dev = lib.hid_open(vid, pid, None)
-        if not self._dev:
+        head = lib.hid_enumerate(0, 0)
+        path = None
+        cur = head
+        while cur:
+            d = cur.contents
+            if d.vendor_id == vid and d.product_id == pid:
+                path = d.path
+                break
+            cur = d.next
+        if head:
+            lib.hid_free_enumeration(head)
+        if not path:
             raise RuntimeError(f"EL15 DFU HID device {vid:04X}:{pid:04X} not found. Enter DFU mode on USB-C.")
+        self._dev = lib.hid_open_path(path)
+        if not self._dev:
+            raise RuntimeError(f"Failed to open EL15 DFU HID path {path!r}.")
 
     def write(self, data: bytes) -> int:
         n = self._lib.hid_write(self._dev, data, len(data))
@@ -208,9 +244,14 @@ def cmd_flash(args: argparse.Namespace) -> int:
         if plen >= 4 and not args.force:
             dev_id = resp[4:8]
             fw_id = segs[0].dev_id
-            if dev_id != fw_id:
+            if dev_id[:2] != fw_id[:2]:
                 raise RuntimeError(
                     f"Device ID mismatch: device={dev_id.hex(' ')} fw={fw_id.hex(' ')}"
+                )
+            if dev_id != fw_id:
+                print(
+                    f"Note: device HW/sub={dev_id.hex(' ')} (HW {dev_id[2]/10:.1f}), "
+                    f"image hdr={fw_id.hex(' ')} (model 0x0307 matched)"
                 )
 
         # Step 2: Flash each segment
