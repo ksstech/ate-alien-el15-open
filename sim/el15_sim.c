@@ -17,7 +17,20 @@ static el15_ctrl_t       g_ctrl;
 static el15_prof_store_t g_prof;
 static el15_disp_pwr_t   g_disp;
 static el15_hist_t       g_hist;
+static el15_storage_t    g_storage;
+static el15_ota_t        g_ota;
+static uint8_t           g_nor_mem[64U * 2048U];
 static int g_client_fd = -1;
+
+static int sim_nor_rd(uint32_t b, uint32_t o, void *p, uint32_t l, void *c) { (void)c; memcpy(p, &g_nor_mem[b * 2048U + o], l); return 0; }
+static int sim_nor_wr(uint32_t b, uint32_t o, const void *p, uint32_t l, void *c) {
+    (void)c;
+    const uint8_t *s = (const uint8_t *)p;
+    uint8_t *d = &g_nor_mem[b * 2048U + o];
+    for (uint32_t i = 0U; i < l; i++) d[i] &= s[i];
+    return 0;
+}
+static int sim_nor_er(uint32_t b, void *c) { (void)c; memset(&g_nor_mem[b * 2048U], 0xFF, 2048U); return 0; }
 
 static void sim_gate_off(void)
 {
@@ -62,8 +75,13 @@ int main(int argc, char **argv)
     vEl15ProfInit(&g_prof);
     vEl15DispPwrInit(&g_disp, 0U);
     vEl15HistInit(&g_hist);
+    memset(g_nor_mem, 0xFF, sizeof(g_nor_mem));
+    el15_blkdev_t sim_dev = { sim_nor_rd, sim_nor_wr, sim_nor_er, NULL, 2048U, 64U };
+    (void)xEl15StorageMount(&g_storage, &sim_dev, true);
+    vEl15OtaInit(&g_ota, &g_storage);
     el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,SIM0001,0.1.0");
     vEl15ScpiBindEnv(&g_prof, &g_disp, &g_hist);
+    vEl15ScpiBindStorage(&g_storage, &g_ota);
     sim_step_physics(12.0, 0.0);
 
     int srv = socket(AF_INET, SOCK_STREAM, 0);

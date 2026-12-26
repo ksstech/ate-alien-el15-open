@@ -26,7 +26,7 @@ Extracted from official `atk_el15_v1.8.atk` (pair 2, `v2_seg1.bin` linked at `0x
 | `FLASH` | `0x40022000` | Verified (`v2_seg1` @ `0x080068AC`..`0x08006D38`, keys `0x45670123`/`0xCDEF89AB`): NV storage |
 | `XMC` (FSMC) | `0xA0000000` (`CTRL`), `0x60000000` (`CMD`), `0x60020000` (`DATA`) | **Verified by disassembly** (`v2_seg1` @ `0x080092C0`..`0x08009758`, `v2_seg2` @ `0x0805F10C`): **8-bit 8080 parallel LCD bus** (NOT SPI/I2C) driving an **ST7789V** (`0x04` RDDID, `0x2A` CASET `0x23..0xCC` = 170 px w/ +35 offset, `0x2B` RASET `0x00..0x13F` = 320 px, `0x2C` RAMWR, `0xE1` gamma `0xF0...`, `0x11` SLPOUT + 120 ms delay, `0x29` DISPON) |
 | `DMA1` / `DMA2` | `0x40020000` / `0x40020400` | Verified (`v2_seg1` @ `0x08004540`, `IRQ 56 DMA2_Channel1`): DMA transfers (exact channel assignments unverified until full disassembly) |
-| `GPIOA..GPIOE` | `0x40010800..0x40011800` | Verified (`v2_seg1` @ `0x080194E0`..`0x080194F0`): Pin I/O (exact pin-to-net mapping unverified until full disassembly) |
+| `GPIOA..GPIOE` | `0x40010800..0x40011800` | Verified (`v2_seg1` @ `0x080194E0..0x0801994B`): XMC LCD (`PD0/1/4/5/7/12/14/15`, `PE7..10`, `PC8/9`), `SPI4` (`PE2..6`), `USART1` (`PB6/7`), `DAC` (`PA4/5`), `PA1` 4W sense, and **all 9 keypad pins** (`PE15, PE14, PB11, PE13, PB10, PB0, PE12, PB1, PD8`). |
 | `IOMUX` / `EXINT` | `0x40010000` / `0x40010400` | Verified (`v2_seg1` @ `0x08007868`, `0x080061F0`): Pin remapping & external interrupts |
 | `DAC` | `0x40007400` | Verified (`v2_seg1` @ `0x0800420C`..`0x08004448`): On-chip DAC (implied load setpoint drive) |
 | `ADC2` | `0x40012800` | Verified (`v2_seg1` @ `0x080074E4`, `0x08016790`): On-chip ADC2 (exact channel assignments unverified) |
