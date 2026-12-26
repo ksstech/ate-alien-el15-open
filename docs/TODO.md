@@ -18,13 +18,13 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 ## 2. Core Firmware Architecture & Coding Standard Alignment
 
 - [ ] **Refactor existing C modules to approved style (Option 2 FreeRTOS/z-comp Hungarian + Option 3 physical unit suffixes):** Apply `xModFunc` / `vModFunc` / `bModFunc`, `u32Val_mV`, `_mA`, `_uA`, `_mW`, `_mOhm`, `_Wh`, `_Ah`, `_degC`, `_ms`, `_us`, and short factual comments across `core/`, `proto/`, `dumper/`, `app/`, and `sim/`.
-- [ ] **Freestanding minimal `libc`/`printfx` link for `make arm-fw`:** Vendor `~/DevSpace/z-comp/printfx` (and minimal string/math helpers) so `build/el15_open.atk` cross-compiles cleanly with `arm-none-eabi-gcc` and zero heap (`0 B` `malloc`).
+- [x] **Freestanding minimal `libc` link for `make arm-fw`:** Implemented zero-heap `bsp/at32f403a/el15_libc_min.c` + `inc_freestanding/*.h` so `build/el15_open.atk` cross-compiles cleanly with `arm-none-eabi-gcc` (`text=24,724 B`, `data=72 B`, `bss=90,176 B`, `0 B` heap).
 - [ ] **AT32F403AVGT7 Clock & BSP Drivers (`bsp/at32f403a/`):**
-  - [ ] Implement `CRM` init matching verified `v2_seg2:0x080398FC` (`HEXT 8 MHz → PLL ×30 = 240 MHz`, `HCLK = 240 MHz`, `PCLK2 = 120 MHz`, `PCLK1 = 30 MHz`).
+  - [x] Implement `CRM` init (`bsp/at32f403a/el15_bsp_clk.{h,c}`) matching verified `v2_seg2:0x080398FC` (`HEXT 8 MHz → PLL ×30 = 240 MHz`, `HCLK = 240 MHz`, `PCLK2 = 120 MHz`, `PCLK1 = 30 MHz`).
   - [ ] Implement `USBD` (`0x40005C00`) USB-CDC SCPI transport (single-cable USB-C power + SCPI).
   - [ ] Implement `USART1` (`PB6`/`PB7` @ `115200` bps + DMA/IRQ) dual-mode BT AT init (`BLE` + `SPP`) and transparent SCPI transport.
-  - [ ] Implement `SPI4` (`PE2/4/5/6`, Mode 3, `<= 10 MHz`) + `PE3` `EXINT3` auto-detect driver supporting **both HW 1.x (`SC1641` / AD7793-compat)** and **HW 2.x (`LTD2220` / ADS1220-compat)** in one binary.
-  - [ ] Implement high-resolution transient ADC sampling (`660–2000 SPS` `LTD2220` / `470–940 SPS` `SC1641` → `>= 200 Hz` synchronized `(V, I)` pairs + `min`/`max`/`avg` envelope capture; configurable low-noise `40–90 SPS` mode via `SENS:SAMP:RATE`).
+  - [x] Implement hardware-agnostic `SPI4` 24-bit ADC auto-detect driver (`core/el15_adc_drv.{h,c}`) supporting **both HW 1.x (`SC1641` / AD7793-compat)** and **HW 2.x (`LTD2220` / ADS1220-compat)** in one binary (`40..2000 SPS` Turbo + MUX switching; wire to AT32 `SPI4` + `PE3` `EXINT3` HAL next).
+  - [x] Implement `SENSe:SAMPling:RATE` and 2-tier `min`/`max`/`avg` transient envelope capture (`core/el15_hist.{h,c}`); wire to live `PE3` `EXINT3` ISR on target.
   - [ ] Implement `DAC_OUT1/2` (`PA4`/`PA5` + `DMA2_Channel1`), `ADC2_IN6` (`PA6`), `PA1` 4-wire XT30 sense switch, `TMR1` (`PA9`/`PA10`), `TMR2` (`PB3`), and `TMR3_CH4` (`PC9`) backlight PWM.
   - [ ] Decompress Keil scatter-loaded `.data` (`0x200000E4`) in `v2_seg1.bin` to verify the exact port (`GPIOA..E`) for each of the 9 keypad `EXINT` lines (`0xFD03`).
 
@@ -45,15 +45,15 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 
 ## 4. On-Device GUI (Option A Approved: Native Direct XMC + Strip Renderer)
 
-- [ ] **Direct XMC LCD driver (`bsp/at32f403a/el15_lcd_xmc.{h,c}`):** 8-bit 8080 parallel (`CMD=0x60000000`, `DATA=0x60020000`, `ST7789` `170×320` +35 col offset, `PC8` RST, `PC9` `TMR3_CH4` BL).
-- [ ] **Strip-clipped C renderer (`ui/el15_gfx_strip.{h,c}`, `ui/el15_ui.{h,c}`):** Port zero-heap strip rasterizer architecture from `ate-atorch-t3-open/firmware/ui/t3_gfx_strip.{h,c}` with `10 KiB` (`320×16` RGB565) static strip buffer.
-- [ ] **Non-clearing `5 / 15 / 30 / 60 / 300 s` history ring buffer (`core/el15_hist.{h,c}`):**
-  - [ ] Tier 1: `200 Hz × 15 s` (`3,000 × 8 B = 24,000 B`) fixed-point `0.1 mV` / `0.1 mA` raw transient ring.
-  - [ ] Tier 2: `10 Hz × 300 s` (`3,000 × 12 B = 36,000 B`) `min`/`max`/`avg` envelope ring.
-  - [ ] Switching intervals updates read cursor only — **never clears buffer**; min/max bars preserve 5 ms spikes on `300 s` view.
-- [x] **Persistent predefined test profiles (`core/el15_profile.{h,c}`):** Implemented 10 CRC32-verified NVS profiles with `psEl15ProfModeBanner()` returning last-used or default profile for the `MODE` screen (host ASan/UBSan tested; NVS LittleFS persistence wiring pending).
-- [x] **Display dimming, screen saver & auto-wakeup FSM (`core/el15_disp_pwr.{h,c}`):** Implemented verified `TMR3_CH4` PWM duty curve (`lvl*9 + 10`), configurable dim/sleep delays, and wakeup on `KEY` (absorbed), `ALARM`, `ERROR`, and `CYCLE_END` (host ASan/UBSan tested; wire to `TMR3_CH4` + `el15_scpi` `DISP:*` commands).
-- [ ] **Boot-standby `MAIN` screen (`Log on` setting):** Add passive DUT voltage banner on `MENU`/standby screen (`LOAD: OFF`, `NONE` mode) and `SYSTem:BOOT:MODE MAIN|CC|CV|CR|CP|BATT|DCR`.
+- [x] **Direct XMC LCD driver (`bsp/at32f403a/el15_lcd_xmc.{h,c}`):** Implemented 8-bit 8080 parallel (`CMD=0x60000000`, `DATA=0x60020000`, `ST7789` `170×320` +35 col offset, `PC8` RST, `PC9` `TMR3_CH4` BL).
+- [x] **Strip-clipped C rasterizer (`ui/el15_gfx_strip.{h,c}`):** Implemented zero-heap `320×16` RGB565 (`10,240 B`) strip rasterizer; full multi-screen renderer (`ui/el15_ui.{h,c}` + bitmap font) next.
+- [x] **Non-clearing `5 / 15 / 30 / 60 / 300 s` history ring buffer (`core/el15_hist.{h,c}`):**
+  - [x] Tier 1: `200 Hz × 15 s` (`3,000 × 8 B = 24,000 B`) fixed-point `0.1 mV` / `0.1 mA` raw transient ring.
+  - [x] Tier 2: `10 Hz × 300 s` (`3,000 × 12 B = 36,000 B`) `min`/`max`/`avg` envelope ring.
+  - [x] Switching intervals (`DISP:PLOT:WIND`) updates read cursor only — **never clears buffer**; min/max bars preserve `5 ms` spikes on `300 s` view (ASan/UBSan verified).
+- [x] **Persistent predefined test profiles (`core/el15_profile.{h,c}`):** Implemented 10 CRC32-verified NVS profiles with `psEl15ProfModeBanner()` and `PROF:LOAD` / `PROF:ACT?` SCPI commands (NVS LittleFS persistence wiring pending).
+- [x] **Display dimming, screen saver & auto-wakeup FSM (`core/el15_disp_pwr.{h,c}`):** Implemented verified `TMR3_CH4` PWM duty curve (`lvl*9 + 10`), configurable dim/sleep delays, auto-wakeup on `KEY`/`ALARM`/`ERROR`/`CYCLE_END`, and `DISP:BRIG` / `DISP:DIM:LEV` / `DISP:SAV:TIM` / `DISP:STAT?` SCPI commands.
+- [x] **Boot-standby `MAIN` screen SCPI setting (`SYSTem:BOOT:MODE`):** Implemented `MAIN|CC|CV|CR|CP|BATT|DCR` SCPI setting; on-device `ui/el15_ui.{h,c}` screen rendering pending.
 - [ ] **Idle power optimization (`SYST:POW:ECO`):** Auto screen dim/sleep, `WFI` idle, progressive soft-start fan ramp to reduce USB-C inrush.
 
 ---

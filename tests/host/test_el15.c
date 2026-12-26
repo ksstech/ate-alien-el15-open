@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // test_el15.c — Comprehensive host C unit & safety tests (ASan + UBSan)
+#include "el15_adc_drv.h"
 #include "el15_ctrl.h"
 #include "el15_disp_pwr.h"
+#include "el15_gfx_strip.h"
+#include "el15_hist.h"
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
@@ -291,6 +294,143 @@ static void test_profiles_and_disp_pwr(void)
     printf("[PASS] test_profiles_and_disp_pwr\n");
 }
 
+static void test_hist_non_clearing_and_spikes(void)
+{
+    static el15_hist_t sH;
+    vEl15HistInit(&sH);
+
+    // Push 2000 samples (10 s @ 200 Hz) at 12.0000 V, 2.0000 A with ONE 5 ms spike to 45.0000 V
+    for (uint32_t i = 0U; i < 2000U; i++) {
+        int32_t v = (i == 1500U) ? 450000 : 120000;
+        vEl15HistPush(&sH, v, 20000);
+    }
+    assert(sH.u32T1Count == 2000U);
+    assert(sH.u32T2Count == 100U);
+
+    // Switch through all 5 windows: counts must NEVER clear
+    const uint32_t au32Wins[] = { 5U, 15U, 30U, 60U, 300U };
+    for (size_t k = 0; k < 5; k++) {
+        assert(xEl15HistSetWindow(&sH, au32Wins[k]) == 0);
+        assert(sH.u32T1Count == 2000U);
+        assert(sH.u32T2Count == 100U);
+    }
+    assert(xEl15HistSetWindow(&sH, 42U) != 0);
+
+    // Verify the single 5 ms 45 V spike is preserved in 300 s Tier 2 envelope
+    assert(xEl15HistSetWindow(&sH, 300U) == 0);
+    int32_t i32Peak = 0;
+    for (uint16_t c = 0; c < 286U; c++) {
+        el15_hist_col_t sCol;
+        vEl15HistQueryCol(&sH, c, 286U, &sCol);
+        if (sCol.bValid && sCol.i32VMax_100uV > i32Peak) {
+            i32Peak = sCol.i32VMax_100uV;
+        }
+    }
+    assert(i32Peak == 450000);
+    printf("[PASS] test_hist_non_clearing_and_spikes\n");
+}
+
+typedef struct {
+    int     iChip; // 1=LTD2220, 2=SC1641
+    uint8_t au8Reg[4];
+    uint8_t u8State;
+    uint8_t u8RegIdx;
+    uint8_t u8Rem;
+    int32_t i32Sample;
+} mock_spi_t;
+
+static void vMockCs(bool bHigh, void *pvUd)
+{
+    mock_spi_t *psM = (mock_spi_t *)pvUd;
+    if (bHigh) { psM->u8State = 0; psM->u8Rem = 0; }
+}
+
+static uint8_t u8MockXfer(uint8_t u8Tx, void *pvUd)
+{
+    mock_spi_t *psM = (mock_spi_t *)pvUd;
+    if (psM->iChip == 1) { // LTD2220 (ADS1220)
+        if (psM->u8State == 0) {
+            if ((u8Tx & 0xF0U) == 0x40U) { psM->u8State = 1; psM->u8RegIdx = (u8Tx >> 2) & 3U; psM->u8Rem = (u8Tx & 3U) + 1U; return 0; }
+            if ((u8Tx & 0xF0U) == 0x20U) { psM->u8State = 2; psM->u8RegIdx = (u8Tx >> 2) & 3U; psM->u8Rem = (u8Tx & 3U) + 1U; return 0; }
+            if (u8Tx == 0x10U) { psM->u8State = 3; psM->u8Rem = 3U; return 0; }
+            return 0;
+        }
+        if (psM->u8State == 1 && psM->u8Rem > 0) { psM->au8Reg[psM->u8RegIdx++ & 3U] = u8Tx; psM->u8Rem--; return 0; }
+        if (psM->u8State == 2 && psM->u8Rem > 0) { psM->u8Rem--; return psM->au8Reg[psM->u8RegIdx++ & 3U]; }
+        if (psM->u8State == 3 && psM->u8Rem > 0) {
+            psM->u8Rem--;
+            return (uint8_t)((psM->i32Sample >> (psM->u8Rem * 8U)) & 0xFF);
+        }
+    } else if (psM->iChip == 2) { // SC1641 (AD7793)
+        if (psM->u8State == 0) {
+            if (u8Tx == 0x60U) { psM->u8State = 10; return 0; }
+            if (u8Tx == 0x58U) { psM->u8State = 11; psM->u8Rem = 3U; return 0; }
+            return 0;
+        }
+        if (psM->u8State == 10) { psM->u8State = 0; return 0x4BU; } // ID low nibble 0xB
+        if (psM->u8State == 11 && psM->u8Rem > 0) {
+            psM->u8Rem--;
+            uint32_t u32Off = (uint32_t)(psM->i32Sample + 0x800000L);
+            return (uint8_t)((u32Off >> (psM->u8Rem * 8U)) & 0xFFU);
+        }
+    }
+    return 0xFFU;
+}
+
+static void test_adc_autodetect_and_strip_and_new_scpi(void)
+{
+    // 1. HW 2.x LTD2220 auto-detect + signed negative 24-bit read
+    mock_spi_t sM1 = { .iChip = 1, .i32Sample = -123456 };
+    el15_adc_drv_t sD1 = { .pfCsSet = vMockCs, .pfSpiXfer = u8MockXfer, .pvUd = &sM1 };
+    assert(eEl15AdcDetectAndInit(&sD1, 660U) == el15ADC_LTD2220);
+    assert(xEl15AdcSetMux(&sD1, 2U) == 0);
+    assert(i32El15AdcRead24(&sD1) == -123456);
+
+    // 2. HW 1.x SC1641 auto-detect + 24-bit offset-binary read
+    mock_spi_t sM2 = { .iChip = 2, .i32Sample = 543210 };
+    el15_adc_drv_t sD2 = { .pfCsSet = vMockCs, .pfSpiXfer = u8MockXfer, .pvUd = &sM2 };
+    assert(eEl15AdcDetectAndInit(&sD2, 660U) == el15ADC_SC1641);
+    assert(xEl15AdcSetMux(&sD2, 1U) == 0);
+    assert(i32El15AdcRead24(&sD2) == 543210);
+
+    // 3. Option A strip renderer bounds & clipping under ASan
+    uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    el15_strip_t sSt = { au16Strip, (int16_t)el15LCD_W, 16, (int16_t)el15STRIP_H };
+    vEl15StripFill(&sSt, 0x0000U);
+    vEl15StripRect(&sSt, -10, 10, 30, 12, 0xF800U);
+    vEl15StripVBar(&sSt, 50, 0, 100, 0x07E0U);
+    vEl15StripLine(&sSt, 0, 16, 319, 31, 0x001FU);
+    assert(au16Strip[0] == 0x001FU);
+    assert(au16Strip[50] == 0x07E0U);
+
+    // 4. New SCPI commands (PROFile, DISPlay, BOOT, SAMPling:RATE)
+    static el15_hist_t sH;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sH);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15ScpiBindEnv(&sP, &sDp, &sH);
+
+    assert(strcmp(exec_scpi("PROF:ACT?"), "0,\"DEFAULT CC\"") == 0);
+    exec_scpi("PROF:LOAD 1");
+    assert(strcmp(exec_scpi("PROF:ACT?"), "1,\"LI-ION 1S 1A\"") == 0);
+    exec_scpi("DISP:BRIG 9");
+    assert(strcmp(exec_scpi("DISP:BRIG?"), "9") == 0);
+    assert(strcmp(exec_scpi("DISP:STAT?"), "ACTIVE,91") == 0);
+    exec_scpi("DISP:SAV:TIM 600");
+    assert(strcmp(exec_scpi("DISP:SAV:TIM?"), "600") == 0);
+    exec_scpi("DISP:PLOT:WIND 300");
+    assert(strcmp(exec_scpi("DISP:PLOT:WIND?"), "300") == 0);
+    exec_scpi("SYST:BOOT:MODE BATT");
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "BATT") == 0);
+    exec_scpi("SENS:SAMP:RATE 1200");
+    assert(strcmp(exec_scpi("SENS:SAMP:RATE?"), "1200") == 0);
+    printf("[PASS] test_adc_autodetect_and_strip_and_new_scpi\n");
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -298,6 +438,8 @@ int main(void)
     test_scpi_full_surface();
     test_rx_ring_overflow_and_reset();
     test_profiles_and_disp_pwr();
+    test_hist_non_clearing_and_spikes();
+    test_adc_autodetect_and_strip_and_new_scpi();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

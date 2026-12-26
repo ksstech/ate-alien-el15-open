@@ -7,6 +7,19 @@
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
+static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, 660U, 0U };
+
+void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist)
+{
+    s_sEnv.psProf = psProf;
+    s_sEnv.psDisp = psDisp;
+    s_sEnv.psHist = psHist;
+}
+
+const el15_scpi_env_t *psEl15ScpiEnv(void)
+{
+    return &s_sEnv;
+}
 
 // ###################################### hooks ##################################################
 
@@ -49,6 +62,8 @@ static const char *const KW_FUNC_S[] = { "CURR", "VOLT", "RES", "POW" };
 static const char *const KW_MODE[]   = { "FIXed", "BATTery", "DCR", NULL };
 static const char *const KW_MODE_S[] = { "FIX", "BATT", "DCR" };
 static const char *const KW_SENSE[]  = { "INTernal", "EXTernal", NULL };
+static const char *const KW_BOOT[]   = { "MAIN", "CC", "CV", "CR", "CP", "BATTery", "DCR", NULL };
+static const char *const KW_BOOT_S[] = { "MAIN", "CC", "CV", "CR", "CP", "BATT", "DCR" };
 
 // ###################################### parameters #############################################
 
@@ -56,6 +71,12 @@ static const scpi_par_t P_BOOL[]    = { { "state", scpiT_BOOL, 0, NULL, 0, 1, 0,
 static const scpi_par_t P_FUNC[]    = { { "func", scpiT_KW, 0, NULL, 0, 0, 0, KW_FUNC } };
 static const scpi_par_t P_MODE[]    = { { "mode", scpiT_KW, 0, NULL, 0, 0, 0, KW_MODE } };
 static const scpi_par_t P_SENSE[]   = { { "src", scpiT_KW, 0, NULL, 0, 0, 0, KW_SENSE } };
+static const scpi_par_t P_BOOT[]    = { { "screen", scpiT_KW, 0, NULL, 0, 0, 0, KW_BOOT } };
+static const scpi_par_t P_BRIG[]    = { { "level", scpiT_INT, 0, NULL, 1, 10, 7, NULL } };
+static const scpi_par_t P_DIMLVL[]  = { { "level", scpiT_INT, 0, NULL, 0, 10, 1, NULL } };
+static const scpi_par_t P_TIM_S[]   = { { "sec", scpiT_INT, 0, "S", 0, 7200, 0, NULL } };
+static const scpi_par_t P_WIN_S[]   = { { "sec", scpiT_INT, 0, "S", 5, 300, 60, NULL } };
+static const scpi_par_t P_RATE[]    = { { "sps", scpiT_INT, 0, "HZ", 40, 2000, 660, NULL } };
 static const scpi_par_t P_CURR[]    = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 0.0, NULL } };
 static const scpi_par_t P_VOLT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", EL15_VOLT_MIN, EL15_VOLT_MAX, 60.0, NULL } };
 static const scpi_par_t P_RES[]     = { { "ohms", scpiT_REAL, scpiPF_MMD, "OHM", EL15_RES_MIN, EL15_RES_MAX, 7500.0, NULL } };
@@ -223,6 +244,116 @@ static int cmd_dfu_set(scpi_t *c, const scpi_val_t *v, int n)
 
 static int cmd_mem_nst(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)EL15_SAV_SLOTS); return 0; }
 
+static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psProf) return -221;
+    return (xEl15ProfSelect(s_sEnv.psProf, (uint8_t)psV[0].i, s_ctrl) == 0) ? 0 : -221;
+}
+
+static int xCmdProfActQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    uint8_t u8Idx = 0U;
+    const el15_profile_t *psP = psEl15ProfModeBanner(s_sEnv.psProf, &u8Idx);
+    if (!psP) return -221;
+    vScpiReply(psC, "%u,\"%s\"", (unsigned)u8Idx, psP->acName);
+    return 0;
+}
+
+static int xCmdDispBrigSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    s_sEnv.psDisp->u8ActiveLvl = (uint8_t)psV[0].i;
+    return 0;
+}
+
+static int xCmdDispBrigQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    vScpiReply(psC, "%u", (unsigned)s_sEnv.psDisp->u8ActiveLvl);
+    return 0;
+}
+
+static int xCmdDispDimLvlSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    s_sEnv.psDisp->u8DimLvl = (uint8_t)psV[0].i;
+    return 0;
+}
+
+static int xCmdDispDimLvlQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    vScpiReply(psC, "%u", (unsigned)s_sEnv.psDisp->u8DimLvl);
+    return 0;
+}
+
+static int xCmdDispSavTimSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    s_sEnv.psDisp->u32SleepDelay_ms = (uint32_t)psV[0].i * 1000U;
+    return 0;
+}
+
+static int xCmdDispSavTimQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    vScpiReply(psC, "%u", (unsigned)(s_sEnv.psDisp->u32SleepDelay_ms / 1000U));
+    return 0;
+}
+
+static int xCmdDispStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psDisp) return -221;
+    static const char *const apcSt[] = { "ACTIVE", "DIM", "SLEEP" };
+    vScpiReply(psC, "%s,%u", apcSt[s_sEnv.psDisp->eState], (unsigned)u8El15DispPwrDuty_pct(s_sEnv.psDisp));
+    return 0;
+}
+
+static int xCmdPlotWinSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psHist) return -221;
+    return (xEl15HistSetWindow(s_sEnv.psHist, (uint32_t)psV[0].i) == 0) ? 0 : -222;
+}
+
+static int xCmdPlotWinQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psHist) return -221;
+    vScpiReply(psC, "%u", (unsigned)eEl15HistGetWindow(s_sEnv.psHist));
+    return 0;
+}
+
+static int xCmdBootSet(scpi_t *psC, const scpi_val_t *psV, int n) { (void)psC; (void)n; s_sEnv.u8BootMode = (uint8_t)psV[0].i; return 0; }
+static int xCmdBootQry(scpi_t *psC, const scpi_val_t *psV, int n) { (void)psV; (void)n; vScpiReply(psC, "%s", KW_BOOT_S[s_sEnv.u8BootMode]); return 0; }
+
+static int xCmdRateSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    int32_t r = psV[0].i;
+    if (r != 40 && r != 90 && r != 180 && r != 350 && r != 660 && r != 1200 && r != 2000) {
+        return -222;
+    }
+    s_sEnv.u16AdcRate_sps = (uint16_t)r;
+    return 0;
+}
+
+static int xCmdRateQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    vScpiReply(psC, "%u", (unsigned)s_sEnv.u16AdcRate_sps);
+    return 0;
+}
+
 // ###################################### table ##################################################
 
 static const scpi_cmd_t s_el15_cmds[] = {
@@ -284,8 +415,17 @@ static const scpi_cmd_t s_el15_cmds[] = {
 
     { "SYSTem:COMMunicate:BLE:ENABle",          0, P_BOOL,    1, cmd_ble_en_set, NULL, 0, cmd_ble_en_qry, "Enable/disable BT module" },
     { "SYSTem:COMMunicate:BLE:NAME",            0, P_BLENAME, 1, cmd_ble_nm_set, NULL, 0, cmd_ble_nm_qry, "BT name (<=9 chars)" },
-    { "SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,   NULL, 0, cmd_diag_qry,   "Volatile diagnostic/DFU unlock" },
-    { "SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,    NULL, 0, NULL,           "Enter DFU (requires SYST:DIAG ON)" },
+    { "SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,      NULL, 0, cmd_diag_qry,     "Volatile diagnostic/DFU unlock" },
+    { "SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,       NULL, 0, NULL,             "Enter DFU (requires SYST:DIAG ON)" },
+    { "SYSTem:BOOT:MODE",                       0, P_BOOT,    1, xCmdBootSet,       NULL, 0, xCmdBootQry,      "Power-up screen (MAIN|CC|CV|CR|CP|BATT|DCR)" },
+    { "PROFile:LOAD",                           0, P_SLOT,    1, xCmdProfLoad,      NULL, 0, NULL,             "Load persisted NVS profile 0..9" },
+    { "PROFile:ACTive",                         0, NULL,      0, NULL,              NULL, 0, xCmdProfActQry,   "Active/last-used NVS profile" },
+    { "DISPlay:BRIGhtness",                     0, P_BRIG,    1, xCmdDispBrigSet,   NULL, 0, xCmdDispBrigQry,  "Active LCD brightness 1..10" },
+    { "DISPlay:DIM:LEVel",                      0, P_DIMLVL,  1, xCmdDispDimLvlSet, NULL, 0, xCmdDispDimLvlQry,"Dim LCD brightness 0..10" },
+    { "DISPlay:SAVer:TIMe",                     0, P_TIM_S,   1, xCmdDispSavTimSet, NULL, 0, xCmdDispSavTimQry,"Screen saver timeout in seconds (0=never)" },
+    { "DISPlay:STATe",                          0, NULL,      0, NULL,              NULL, 0, xCmdDispStatQry,  "Display power state and PWM duty" },
+    { "DISPlay:PLOT:WINDow",                    0, P_WIN_S,   1, xCmdPlotWinSet,    NULL, 0, xCmdPlotWinQry,   "Non-clearing plot interval (5|15|30|60|300 s)" },
+    { "SENSe:SAMPling:RATE",                    0, P_RATE,    1, xCmdRateSet,       NULL, 0, xCmdRateQry,      "24-bit ADC sample rate (40..2000 SPS)" },
 };
 
 static const scpi_table_t s_el15_tab = {
@@ -300,6 +440,7 @@ int el15_scpi_init(el15_ctrl_t *ctrl, const char *idn)
         return -1;
     }
     s_ctrl = ctrl;
+    s_sEnv.psCtrl = ctrl;
 
     scpi_cfg_t cfg;
     memset(&cfg, 0, sizeof(cfg));

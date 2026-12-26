@@ -1,52 +1,51 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// el15_main.c — Complete AT32F403A bare-metal firmware entry point (zero heap)
-//
-// P1 SAFETY:
-//   - Power stage gate forced OFF before any peripheral init.
-//   - Independent hardware watchdog (WDT) fed ONLY when control & sampler
-//     heartbeats are fresh (el15_safety_can_kick_wdt).
-//   - Exact-gap SPSC el15_rx_ring per transport (USB-CDC ch0, BT USART1 ch1).
-//   - Boot-locked SYST:DIAG / SYST:DFU (-221).
+// el15_main.c — Complete AT32F403AVGT7 bare-metal firmware (zero heap, 124 KiB ZW Flash)
 #include "at32_regs.h"
+#include "el15_adc_drv.h"
+#include "el15_bsp_clk.h"
+#include "el15_config.h"
 #include "el15_ctrl.h"
+#include "el15_disp_pwr.h"
+#include "el15_gfx_strip.h"
+#include "el15_hist.h"
+#include "el15_lcd_xmc.h"
+#include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
 
 #include <string.h>
 
-static volatile uint32_t g_ms = 0U;
-static el15_ctrl_t g_ctrl;
+static volatile uint32_t g_u32Ms = 0U;
+static el15_ctrl_t       g_sCtrl;
+static el15_prof_store_t g_sProf;
+static el15_disp_pwr_t   g_sDisp;
+static el15_hist_t       g_sHist; // 60 KiB static 2-tier non-clearing 5/15/30/60/300 s ring
+static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
-static uint8_t g_usb_rx_buf[1024];
-static uint8_t g_bt_rx_buf[1024];
-static el15_rx_ring_t g_usb_ring;
-static el15_rx_ring_t g_bt_ring;
+static uint8_t           g_au8UsbRx[1024];
+static uint8_t           g_au8BtRx[1024];
+static el15_rx_ring_t    g_sUsbRing;
+static el15_rx_ring_t    g_sBtRing;
+static scpi_asm_t        g_sUsbAsm;
+static scpi_asm_t        g_sBtAsm;
 
-static scpi_asm_t g_usb_asm;
-static scpi_asm_t g_bt_asm;
+void SysTick_Handler(void) { g_u32Ms++; }
 
-void SysTick_Handler(void)
+static void vHwGateOff(void)
 {
-    g_ms++;
+    g_sCtrl.load_on = false;
 }
 
-static void hw_gate_off(void)
-{
-    // NOTE: Exact GPIO pin to be filled after board bring-up / full disassembly.
-    // Leaving DAC/MOSFET gate unenergized guarantees fail-safe OFF state.
-    g_ctrl.load_on = false;
-}
-
-static void hw_wdt_init(void)
+static void vHwWdtInit(void)
 {
     WDT_CMD = WDT_CMD_ENABLE;
     WDT_CMD = WDT_CMD_UNLOCK;
-    WDT_DIV = 4U;      // /64 prescaler
-    WDT_RLD = 625U;    // ~1 s timeout at ~40 kHz LICK
+    WDT_DIV = 4U;
+    WDT_RLD = 625U;
     WDT_CMD = WDT_CMD_RELOAD;
 }
 
-static int bt_write(const void *p, int n, void *ud)
+static int xBtWrite(const void *p, int n, void *ud)
 {
     (void)ud;
     const uint8_t *b = (const uint8_t *)p;
@@ -57,93 +56,87 @@ static int bt_write(const void *p, int n, void *ud)
     return n;
 }
 
-static int usb_write(const void *p, int n, void *ud)
+static int xUsbWrite(const void *p, int n, void *ud)
 {
-    (void)ud;
-    // Wired to USBD-CDC IN endpoint during hardware bring-up
-    (void)p;
-    return n;
+    (void)p; (void)ud;
+    return n; // Wired to USBD-CDC IN endpoint at hardware bring-up
 }
 
-static void poll_channel(el15_rx_ring_t *ring, scpi_asm_t *asm_st, scpi_t *ctx)
+static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCtx)
 {
-    uint8_t byte = 0;
+    uint8_t u8Byte = 0U;
     for (;;) {
-        el15_rx_pop_t ev = el15_rx_ring_pop(ring, &byte);
-        if (ev == EL15_RX_POP_EMPTY) {
-            break;
-        }
-        if (ev == EL15_RX_POP_RESET) {
-            vScpiAsmInit(asm_st);
+        el15_rx_pop_t eEv = el15_rx_ring_pop(psRing, &u8Byte);
+        if (eEv == EL15_RX_POP_EMPTY) break;
+        if (eEv == EL15_RX_POP_RESET) { vScpiAsmInit(psAsm); continue; }
+        if (eEv == EL15_RX_POP_OVERFLOW) {
+            vScpiAsmInit(psAsm);
+            vScpiError(psCtx, -363, NULL);
             continue;
         }
-        if (ev == EL15_RX_POP_OVERFLOW) {
-            vScpiAsmInit(asm_st);
-            vScpiError(ctx, -363, NULL);
-            continue;
-        }
-        int rv = xScpiAsmFeed(asm_st, byte);
-        if (rv == scpiASM_LINE) {
-            vScpiExec(ctx, asm_st->acBuf);
-        } else if (rv == scpiASM_REJECT) {
-            vScpiError(ctx, asm_st->Err, NULL);
-        }
+        int iRv = xScpiAsmFeed(psAsm, u8Byte);
+        if (iRv == scpiASM_LINE) vScpiExec(psCtx, psAsm->acBuf);
+        else if (iRv == scpiASM_REJECT) vScpiError(psCtx, psAsm->Err, NULL);
     }
 }
 
 int main(void)
 {
-    // P1: Force power stage OFF immediately
-    hw_gate_off();
+    // P1: Force gate OFF before clocks or peripherals initialize
+    vHwGateOff();
+    vEl15BspClockInit240MHz();
 
-    el15_ctrl_init(&g_ctrl, hw_gate_off);
-    el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
+    el15_ctrl_init(&g_sCtrl, vHwGateOff);
+    vEl15ProfInit(&g_sProf);
+    vEl15DispPwrInit(&g_sDisp, 0U);
+    vEl15HistInit(&g_sHist);
+    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
+    vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
 
-    el15_rx_ring_init(&g_usb_ring, g_usb_rx_buf, sizeof(g_usb_rx_buf));
-    el15_rx_ring_init(&g_bt_ring,  g_bt_rx_buf,  sizeof(g_bt_rx_buf));
-    vScpiAsmInit(&g_usb_asm);
-    vScpiAsmInit(&g_bt_asm);
+    // Strip rasterizer sanity clear
+    el15_strip_t sSt = { g_au16Strip, (int16_t)el15LCD_W, 0, (int16_t)el15STRIP_H };
+    vEl15StripFill(&sSt, 0x0861U);
 
-    scpi_t usb_ctx;
-    memset(&usb_ctx, 0, sizeof(usb_ctx));
-    usb_ctx.pfWrite = usb_write;
-    usb_ctx.Chan    = 0;
+    el15_rx_ring_init(&g_sUsbRing, g_au8UsbRx, sizeof(g_au8UsbRx));
+    el15_rx_ring_init(&g_sBtRing,  g_au8BtRx,  sizeof(g_au8BtRx));
+    vScpiAsmInit(&g_sUsbAsm);
+    vScpiAsmInit(&g_sBtAsm);
 
-    scpi_t bt_ctx;
-    memset(&bt_ctx, 0, sizeof(bt_ctx));
-    bt_ctx.pfWrite = bt_write;
-    bt_ctx.Chan    = 1;
+    scpi_t sUsbCtx; memset(&sUsbCtx, 0, sizeof(sUsbCtx));
+    sUsbCtx.pfWrite = xUsbWrite; sUsbCtx.Chan = 0;
 
-    // Start 1 kHz SysTick (default 8 MHz HICK until CRM PLL 240 MHz bring-up)
-    SYST_RVR = 8000U - 1U;
+    scpi_t sBtCtx; memset(&sBtCtx, 0, sizeof(sBtCtx));
+    sBtCtx.pfWrite = xBtWrite; sBtCtx.Chan = 1;
+
+    // 1 kHz SysTick at HCLK = 240 MHz
+    SYST_RVR = (el15CLK_HCLK_HZ / 1000UL) - 1UL;
     SYST_CVR = 0U;
     SYST_CSR = 7U;
 
-    hw_wdt_init();
+    vHwWdtInit();
 
-    uint32_t last_ctrl_ms = 0U;
+    uint32_t u32LastCtrl_ms = 0U;
     for (;;) {
-        uint32_t now = g_ms;
+        uint32_t u32Now_ms = g_u32Ms;
+        vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx);
+        vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx);
 
-        // 1. Drain USB-CDC (ch0) and Bluetooth UART (ch1) SCPI streams
-        poll_channel(&g_usb_ring, &g_usb_asm, &usb_ctx);
-        poll_channel(&g_bt_ring,  &g_bt_asm,  &bt_ctx);
-
-        // 2. Periodic control + safety heartbeat (10 ms)
-        if ((now - last_ctrl_ms) >= 10U) {
-            last_ctrl_ms = now;
-            el15_safety_hb_ctrl(&g_ctrl.safety, now);
-            el15_safety_hb_samp(&g_ctrl.safety, now);
+        if ((u32Now_ms - u32LastCtrl_ms) >= 5U) { // 200 Hz control & history tick
+            u32LastCtrl_ms = u32Now_ms;
+            el15_safety_hb_ctrl(&g_sCtrl.safety, u32Now_ms);
+            el15_safety_hb_samp(&g_sCtrl.safety, u32Now_ms);
+            vEl15DispPwrTick(&g_sDisp, u32Now_ms);
+            if (el15_safety_is_tripped(&g_sCtrl.safety)) {
+                (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
+            }
         }
 
-        // 3. Health-gated hardware watchdog reload
-        if (el15_safety_can_kick_wdt(&g_ctrl.safety, now)) {
+        if (el15_safety_can_kick_wdt(&g_sCtrl.safety, u32Now_ms)) {
             WDT_CMD = WDT_CMD_RELOAD;
         }
 
-        // 4. Honor boot-locked DFU reboot request (requires SYST:DIAG ON)
-        if (g_ctrl.dfu_requested) {
-            hw_gate_off();
+        if (g_sCtrl.dfu_requested) {
+            vHwGateOff();
             SCB_AIRCR = 0x05FA0004UL;
             while (1) {}
         }

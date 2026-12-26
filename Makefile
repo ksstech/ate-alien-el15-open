@@ -1,6 +1,6 @@
 CC       := clang
 CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g \
-            -Icore -Iproto -Ithird_party/scpi/include -Idumper
+            -Icore -Iproto -Iui -Ithird_party/scpi/include -Idumper
 SANFLAG  := -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS  := -lm
 
@@ -8,10 +8,12 @@ ARM_CC      := arm-none-eabi-gcc
 ARM_OBJCOPY := arm-none-eabi-objcopy
 ARM_SIZE    := arm-none-eabi-size
 ARM_FLAGS   := -std=c11 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard \
-               -Os -ffunction-sections -fdata-sections -Wall -Wextra -Werror \
-               -Icore -Iproto -Ithird_party/scpi/include -Idumper -Ibsp/at32f403a
+               -ffreestanding -Os -ffunction-sections -fdata-sections \
+               -Wall -Wextra -Werror \
+               -Ibsp/at32f403a/inc_freestanding -Ibsp/at32f403a \
+               -Icore -Iproto -Iui -Ithird_party/scpi/include -Idumper
 ARM_LDFLAGS := -T bsp/at32f403a/el15_at32f403a.ld -nostdlib -nostartfiles \
-               -Wl,--gc-sections -Wl,-Map=build/el15.map
+               -Wl,--gc-sections
 
 CORE_SRCS := \
 	third_party/scpi/scpi.c \
@@ -22,9 +24,12 @@ CORE_SRCS := \
 	core/el15_ctrl.c \
 	core/el15_profile.c \
 	core/el15_disp_pwr.c \
+	core/el15_hist.c \
+	core/el15_adc_drv.c \
+	ui/el15_gfx_strip.c \
 	proto/el15_scpi.c
 
-.PHONY: all test sim arm-dumper arm-fw clean
+.PHONY: all test sim arm-dumper arm-fw arm-all clean
 
 all: build/test_el15 build/el15_sim
 
@@ -46,21 +51,27 @@ sim: build/el15_sim
 
 # Stage 0 minimal read-only flash dumper (linked at 0x08001000 -> .atk)
 arm-dumper: | build
-	$(ARM_CC) $(ARM_FLAGS) -ffreestanding $(ARM_LDFLAGS) \
+	$(ARM_CC) $(ARM_FLAGS) $(ARM_LDFLAGS) -Wl,-Map=build/el15_dumper.map \
 		bsp/at32f403a/startup_at32f403a.c dumper/dumper_main.c \
 		-o build/el15_dumper.elf
 	$(ARM_SIZE) build/el15_dumper.elf
 	$(ARM_OBJCOPY) -O binary build/el15_dumper.elf build/el15_dumper.bin
 	python3 tools/atk_tool.py pack build/el15_dumper.bin -o build/el15_dumper.atk
 
-# Complete bare-metal EL15 firmware (linked at 0x08001000 -> .atk)
+# Complete bare-metal EL15 firmware (zero heap, fits in 124 KiB ZW Flash -> .atk)
 arm-fw: | build
-	$(ARM_CC) $(ARM_FLAGS) -D_EL15_BAREMETAL $(ARM_LDFLAGS) \
-		bsp/at32f403a/startup_at32f403a.c app/el15_main.c $(CORE_SRCS) \
-		-o build/el15_open.elf -lgcc -lc -lm
+	$(ARM_CC) $(ARM_FLAGS) $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
+		bsp/at32f403a/startup_at32f403a.c \
+		bsp/at32f403a/el15_bsp_clk.c \
+		bsp/at32f403a/el15_lcd_xmc.c \
+		bsp/at32f403a/el15_libc_min.c \
+		app/el15_main.c $(CORE_SRCS) \
+		-o build/el15_open.elf -lgcc
 	$(ARM_SIZE) build/el15_open.elf
 	$(ARM_OBJCOPY) -O binary build/el15_open.elf build/el15_open.bin
 	python3 tools/atk_tool.py pack build/el15_open.bin -o build/el15_open.atk
+
+arm-all: arm-dumper arm-fw
 
 clean:
 	rm -rf build

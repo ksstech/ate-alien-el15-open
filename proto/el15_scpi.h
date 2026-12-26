@@ -4,15 +4,28 @@
 #define EL15_SCPI_H
 
 #include "el15_ctrl.h"
+#include "el15_disp_pwr.h"
+#include "el15_hist.h"
+#include "el15_profile.h"
 #include "scpi.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// Bind ctrl instance and register EL15 command table on top of z-comp/scpi.
-// idn: e.g. "ALIENTEK,EL15-OPEN,SIM0001,0.1.0"
-int el15_scpi_init(el15_ctrl_t *ctrl, const char *idn);
+typedef struct {
+    el15_ctrl_t       *psCtrl;
+    el15_prof_store_t *psProf;
+    el15_disp_pwr_t   *psDisp;
+    el15_hist_t       *psHist;
+    uint16_t           u16AdcRate_sps;
+    uint8_t            u8BootMode; // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
+} el15_scpi_env_t;
+
+// Backward-compatible init (optional prof/disp/hist attached via vEl15ScpiBindEnv)
+int  el15_scpi_init(el15_ctrl_t *ctrl, const char *idn);
+void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist);
+const el15_scpi_env_t *psEl15ScpiEnv(void);
 
 #ifdef __cplusplus
 }

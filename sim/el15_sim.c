@@ -13,7 +13,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static el15_ctrl_t g_ctrl;
+static el15_ctrl_t       g_ctrl;
+static el15_prof_store_t g_prof;
+static el15_disp_pwr_t   g_disp;
+static el15_hist_t       g_hist;
 static int g_client_fd = -1;
 
 static void sim_gate_off(void)
@@ -45,6 +48,7 @@ static void sim_step_physics(double src_v, double dt_s)
     }
     double temp = 28.0 + (v * i) * 0.35;
     el15_ctrl_update_meas(&g_ctrl, v, i, temp, dt_s, 0);
+    vEl15HistPush(&g_hist, (int32_t)(v * 10000.0), (int32_t)(i * 10000.0));
 }
 
 int main(int argc, char **argv)
@@ -55,7 +59,11 @@ int main(int argc, char **argv)
     }
 
     el15_ctrl_init(&g_ctrl, sim_gate_off);
+    vEl15ProfInit(&g_prof);
+    vEl15DispPwrInit(&g_disp, 0U);
+    vEl15HistInit(&g_hist);
     el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,SIM0001,0.1.0");
+    vEl15ScpiBindEnv(&g_prof, &g_disp, &g_hist);
     sim_step_physics(12.0, 0.0);
 
     int srv = socket(AF_INET, SOCK_STREAM, 0);
