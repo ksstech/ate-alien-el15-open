@@ -20,6 +20,8 @@ CORE_SRCS := \
 	core/el15_rx_ring.c \
 	core/el15_safety.c \
 	core/el15_ctrl.c \
+	core/el15_profile.c \
+	core/el15_disp_pwr.c \
 	proto/el15_scpi.c
 
 .PHONY: all test sim arm-dumper arm-fw clean
