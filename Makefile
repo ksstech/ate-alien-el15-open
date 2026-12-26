@@ -66,6 +66,7 @@ arm-fw: | build
 	$(ARM_CC) $(ARM_FLAGS) $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
 		bsp/at32f403a/startup_at32f403a.c \
 		bsp/at32f403a/el15_bsp_clk.c \
+		bsp/at32f403a/el15_bsp_io.c \
 		bsp/at32f403a/el15_usbd_cdc.c \
 		bsp/at32f403a/el15_lcd_xmc.c \
 		bsp/at32f403a/el15_libc_min.c \

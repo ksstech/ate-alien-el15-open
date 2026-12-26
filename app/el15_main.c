@@ -3,6 +3,7 @@
 #include "at32_regs.h"
 #include "el15_adc_drv.h"
 #include "el15_bsp_clk.h"
+#include "el15_bsp_io.h"
 #include "el15_config.h"
 #include "el15_ctrl.h"
 #include "el15_disp_pwr.h"
@@ -21,6 +22,7 @@ static el15_ctrl_t       g_sCtrl;
 static el15_prof_store_t g_sProf;
 static el15_disp_pwr_t   g_sDisp;
 static el15_hist_t       g_sHist; // 60 KiB static 2-tier non-clearing 5/15/30/60/300 s ring
+static el15_adc_drv_t    g_sAdc;
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
 static uint8_t           g_au8UsbRx[1024];
@@ -34,6 +36,7 @@ void SysTick_Handler(void) { g_u32Ms++; }
 
 static void vHwGateOff(void)
 {
+    vEl15BspGateForceOff();
     g_sCtrl.load_on = false;
 }
 
@@ -49,11 +52,8 @@ static void vHwWdtInit(void)
 static int xBtWrite(const void *p, int n, void *ud)
 {
     (void)ud;
-    const uint8_t *b = (const uint8_t *)p;
-    for (int i = 0; i < n; i++) {
-        while ((USART1_STS & (1UL << 7)) == 0U) {}
-        USART1_DT = b[i];
-    }
+    if (!p || n <= 0) return 0;
+    vEl15BspBtWrite((const uint8_t *)p, (uint32_t)n);
     return n;
 }
 
@@ -97,6 +97,10 @@ int main(void)
     // P1: Force gate OFF before clocks or peripherals initialize
     vHwGateOff();
     vEl15BspClockInit240MHz();
+    vEl15BspIoInit();
+    vEl15BspBtInit();
+    vEl15BspSpi4Bind(&g_sAdc);
+    (void)eEl15AdcDetectAndInit(&g_sAdc, 660U);
     vEl15UsbdCdcInit();
 
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
@@ -137,17 +141,27 @@ int main(void)
         if (u32Got > 0U) {
             el15_rx_ring_push(&g_sUsbRing, au8UsbTmp, u32Got);
         }
+        uint8_t au8BtTmp[64];
+        uint32_t u32BtGot = u32El15BspBtPollRead(au8BtTmp, sizeof(au8BtTmp));
+        if (u32BtGot > 0U) {
+            el15_rx_ring_push(&g_sBtRing, au8BtTmp, u32BtGot);
+        }
         vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx);
         vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx);
 
         if ((u32Now_ms - u32LastCtrl_ms) >= 5U) { // 200 Hz control & history tick
             u32LastCtrl_ms = u32Now_ms;
+            if (u16El15BspKeysSample() != 0U) {
+                (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_KEY, u32Now_ms);
+            }
+            vEl15BspSetRemoteSense(g_sCtrl.remote_sense);
             el15_safety_hb_ctrl(&g_sCtrl.safety, u32Now_ms);
             el15_safety_hb_samp(&g_sCtrl.safety, u32Now_ms);
             vEl15DispPwrTick(&g_sDisp, u32Now_ms);
             if (el15_safety_is_tripped(&g_sCtrl.safety)) {
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
             }
+            vEl15BspBacklightDuty_pct(u8El15DispPwrDuty_pct(&g_sDisp));
         }
 
         if (el15_safety_can_kick_wdt(&g_sCtrl.safety, u32Now_ms)) {

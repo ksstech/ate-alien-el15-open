@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// el15_bsp_io.c — Verified AT32F403AVGT7 peripheral BSP for Alientek EL15
+#include "el15_bsp_io.h"
+#include "at32_regs.h"
+#include "el15_bsp_clk.h"
+
+#include <stddef.h>
+
+// TMR3 register offsets (verified AT32F403A RM)
+#define TMR3_CTRL1      REG32(TMR3_BASE + 0x00UL)
+#define TMR3_CM2        REG32(TMR3_BASE + 0x1CUL)
+#define TMR3_CCTRL      REG32(TMR3_BASE + 0x20UL)
+#define TMR3_DIV        REG32(TMR3_BASE + 0x28UL)
+#define TMR3_PR         REG32(TMR3_BASE + 0x2CUL)
+#define TMR3_C4DT       REG32(TMR3_BASE + 0x40UL)
+#define TMR3_SWEVT      REG32(TMR3_BASE + 0x14UL)
+
+typedef struct {
+    uint32_t u32PortBase;
+    uint8_t  u8Pin;
+} el15_key_pin_t;
+
+// Verified 9-button GPIO pinout from v2_seg1.bin:0x08019914..0x0801994B
+static const el15_key_pin_t s_asKeyPins[el15KEY_COUNT] = {
+    { GPIOE_BASE, 15U },
+    { GPIOE_BASE, 14U },
+    { GPIOB_BASE, 11U },
+    { GPIOE_BASE, 13U },
+    { GPIOB_BASE, 10U },
+    { GPIOB_BASE,  0U },
+    { GPIOE_BASE, 12U },
+    { GPIOB_BASE,  1U },
+    { GPIOD_BASE,  8U }
+};
+
+static void vGpioCfgPin(uint32_t u32PortBase, uint8_t u8Pin, uint32_t u32Mode4)
+{
+    uint32_t u32Shift = (uint32_t)(u8Pin & 7U) * 4U;
+    if (u8Pin < 8U) {
+        uint32_t u32V = GPIO_CFGLR(u32PortBase);
+        u32V = (u32V & ~(0xFUL << u32Shift)) | ((u32Mode4 & 0xFUL) << u32Shift);
+        GPIO_CFGLR(u32PortBase) = u32V;
+    } else {
+        uint32_t u32V = GPIO_CFGHR(u32PortBase);
+        u32V = (u32V & ~(0xFUL << u32Shift)) | ((u32Mode4 & 0xFUL) << u32Shift);
+        GPIO_CFGHR(u32PortBase) = u32V;
+    }
+}
+
+void vEl15BspDacSet(uint16_t u16Ch1, uint16_t u16Ch2)
+{
+    if (u16Ch1 > 4095U) u16Ch1 = 4095U;
+    if (u16Ch2 > 4095U) u16Ch2 = 4095U;
+    DAC_D1DTH12R = u16Ch1;
+    DAC_D2DTH12R = u16Ch2;
+}
+
+void vEl15BspGateForceOff(void)
+{
+    // P1: Zero both DAC outputs immediately
+    DAC_D1DTH12R = 0UL;
+    DAC_D2DTH12R = 0UL;
+}
+
+void vEl15BspSetRemoteSense(bool bExt)
+{
+    if (bExt) {
+        GPIO_SCR(GPIOA_BASE) = (1UL << 1);
+    } else {
+        GPIO_CLR(GPIOA_BASE) = (1UL << 1);
+    }
+}
+
+void vEl15BspBacklightDuty_pct(uint8_t u8Duty_pct)
+{
+    if (u8Duty_pct > 100U) {
+        u8Duty_pct = 100U;
+    }
+    // TMR3_PR = 999 (1 kHz PWM), C4DT = u8Duty_pct * 10
+    TMR3_C4DT = (uint32_t)u8Duty_pct * 10UL;
+}
+
+uint16_t u16El15BspAdc2Read(void)
+{
+    ADC2_OSQ1 = 0UL;       // 1 conversion
+    ADC2_OSQ3 = 6UL;       // Channel 6 = PA6
+    ADC2_CTRL2 |= (1UL << 22); // OCSWTRG start
+    uint32_t u32Guard = 100000UL;
+    while (((ADC2_STS & (1UL << 1)) == 0UL) && u32Guard--) {}
+    return (uint16_t)(ADC2_ODT & 0x0FFFUL);
+}
+
+uint16_t u16El15BspKeysSample(void)
+{
+    uint16_t u16Mask = 0U;
+    for (uint8_t i = 0U; i < el15KEY_COUNT; i++) {
+        // Active-low tactile switches with internal pull-up
+        if ((GPIO_IDT(s_asKeyPins[i].u32PortBase) & (1UL << s_asKeyPins[i].u8Pin)) == 0UL) {
+            u16Mask |= (uint16_t)(1U << i);
+        }
+    }
+    return u16Mask;
+}
+
+void vEl15BspIoInit(void)
+{
+    // Enable IOMUX + GPIOA..E + ADC2 on APB2, TMR3 + DAC on APB1
+    CRM_APB2EN |= (1UL << 0) | (1UL << 2) | (1UL << 3) | (1UL << 4) | (1UL << 5) | (1UL << 6) | (1UL << 10);
+    CRM_APB1EN |= (1UL << 1) | (1UL << 29);
+
+    // PA4, PA5 analog for DAC_OUT1/2; force 0 before enabling DAC (P1)
+    vGpioCfgPin(GPIOA_BASE, 4U, 0x0U);
+    vGpioCfgPin(GPIOA_BASE, 5U, 0x0U);
+    DAC_D1DTH12R = 0UL;
+    DAC_D2DTH12R = 0UL;
+    DAC_CTRL     = (1UL << 0) | (1UL << 16); // D1EN | D2EN
+
+    // PA6 analog input for ADC2_IN6
+    vGpioCfgPin(GPIOA_BASE, 6U, 0x0U);
+    ADC2_SPT2  = (7UL << 18); // Max sample time on ch6
+    ADC2_CTRL2 = (1UL << 0) | (7UL << 17) | (1UL << 20); // ADCEN | SWTRG | OCTEN
+
+    // PA1 push-pull output for 4-wire XT30 sense switch (default internal = 0)
+    GPIO_CLR(GPIOA_BASE) = (1UL << 1);
+    vGpioCfgPin(GPIOA_BASE, 1U, 0x2U); // Output PP 2 MHz
+
+    // Configure 9 verified physical keypad inputs with pull-ups (mode=0x8, ODT=1)
+    for (uint8_t i = 0U; i < el15KEY_COUNT; i++) {
+        vGpioCfgPin(s_asKeyPins[i].u32PortBase, s_asKeyPins[i].u8Pin, 0x8U);
+        GPIO_SCR(s_asKeyPins[i].u32PortBase) = (1UL << s_asKeyPins[i].u8Pin);
+    }
+
+    // PC9 -> TMR3_CH4 (full remap TMR3_GMUX_0011: bits [11:10]=3), 1 kHz PWM
+    // APB1=30 MHz (x2 for timer = 60 MHz): DIV=59 -> 1 MHz tick, PR=999 -> 1 kHz PWM
+    IOMUX_REMAP = (IOMUX_REMAP & ~(3UL << 10)) | (3UL << 10);
+    vGpioCfgPin(GPIOC_BASE, 9U, 0xBU); // AF PP 50 MHz
+    TMR3_DIV   = 59UL;
+    TMR3_PR    = 999UL;
+    TMR3_C4DT  = 730UL;                // Default level 7 (~73%)
+    TMR3_CM2   = (6UL << 12) | (1UL << 11); // CH4 PWM mode 1 + preload
+    TMR3_CCTRL = (1UL << 12);          // C4EN
+    TMR3_SWEVT = (1UL << 0);           // Update event
+    TMR3_CTRL1 = (1UL << 7) | (1UL << 0); // PRBEN | TMREN
+}
+
+// ###################################### SPI4 (24-bit ADC) ######################################
+
+static void vSpi4Cs(bool bHigh, void *pvCtx)
+{
+    (void)pvCtx;
+    if (bHigh) {
+        GPIO_SCR(GPIOE_BASE) = (1UL << 4);
+    } else {
+        GPIO_CLR(GPIOE_BASE) = (1UL << 4);
+    }
+}
+
+static uint8_t u8Spi4Xfer(uint8_t u8Tx, void *pvCtx)
+{
+    (void)pvCtx;
+    while ((SPI4_STS & (1UL << 1)) == 0UL) {} // TDBE
+    SPI4_DT = u8Tx;
+    while ((SPI4_STS & (1UL << 0)) == 0UL) {} // RDBF
+    return (uint8_t)(SPI4_DT & 0xFFUL);
+}
+
+static void vSpi4Delay_ms(uint32_t u32Ms, void *pvCtx)
+{
+    (void)pvCtx;
+    // Rough busy-wait at 240 MHz (~48,000 loops/ms) used only during ADC probe reset
+    for (uint32_t m = 0U; m < u32Ms; m++) {
+        for (volatile uint32_t i = 0U; i < 48000UL; i++) {}
+    }
+}
+
+bool bEl15BspSpi4Drdy(void)
+{
+    return (GPIO_IDT(GPIOE_BASE) & (1UL << 3)) == 0UL; // Active-low PE3 DRDY
+}
+
+void vEl15BspSpi4Bind(el15_adc_drv_t *psDrv)
+{
+    CRM_APB2EN |= (1UL << 6);  // GPIOE
+    CRM_APB1EN |= (1UL << 16); // SPI4
+
+    // PE2 SCK (AF PP), PE4 CS (GPIO PP high), PE5 MISO (input float), PE6 MOSI (AF PP), PE3 DRDY (input PU)
+    GPIO_SCR(GPIOE_BASE) = (1UL << 4) | (1UL << 3);
+    vGpioCfgPin(GPIOE_BASE, 2U, 0xBU);
+    vGpioCfgPin(GPIOE_BASE, 3U, 0x8U);
+    vGpioCfgPin(GPIOE_BASE, 4U, 0x3U);
+    vGpioCfgPin(GPIOE_BASE, 5U, 0x4U);
+    vGpioCfgPin(GPIOE_BASE, 6U, 0xBU);
+
+    // Master, Mode 3 (CPOL=1, CPHA=1), DIV=4 (30 MHz / 4 = 7.5 MHz <= 10 MHz), SWCSEN+SWCSIL, SPIEN
+    SPI4_CTRL1 = (1UL << 9) | (1UL << 8) | (1UL << 6) | (1UL << 3) | (1UL << 2) | (1UL << 1) | (1UL << 0);
+
+    if (psDrv) {
+        psDrv->pfCsSet    = vSpi4Cs;
+        psDrv->pfSpiXfer  = u8Spi4Xfer;
+        psDrv->pfDelay_ms = vSpi4Delay_ms;
+        psDrv->pvUd       = NULL;
+    }
+}
+
+// ###################################### USART1 (BT PB6/PB7) ####################################
+
+void vEl15BspBtInit(void)
+{
+    CRM_APB2EN |= (1UL << 0) | (1UL << 3) | (1UL << 14); // IOMUX + GPIOB + USART1
+    IOMUX_REMAP |= (1UL << 2); // USART1_GMUX_0001 -> PB6 TX, PB7 RX
+
+    vGpioCfgPin(GPIOB_BASE, 6U, 0xBU); // PB6 AF PP 50 MHz
+    vGpioCfgPin(GPIOB_BASE, 7U, 0x4U); // PB7 Floating input
+
+    // PCLK2 = 120 MHz -> 120,000,000 / 115,200 = 1041.67 -> 0x0412
+    USART1_BAUDR = (el15CLK_PCLK2_HZ + 57600UL) / 115200UL;
+    USART1_CTRL1 = (1UL << 13) | (1UL << 3) | (1UL << 2); // UEN | TEN | REN
+}
+
+void vEl15BspBtWrite(const uint8_t *pu8Data, uint32_t u32Len)
+{
+    for (uint32_t i = 0U; i < u32Len; i++) {
+        while ((USART1_STS & (1UL << 7)) == 0UL) {} // TDBE
+        USART1_DT = pu8Data[i];
+    }
+}
+
+uint32_t u32El15BspBtPollRead(uint8_t *pu8Out, uint32_t u32Max)
+{
+    uint32_t u32N = 0U;
+    while (u32N < u32Max && (USART1_STS & (1UL << 5)) != 0UL) { // RDBF
+        pu8Out[u32N++] = (uint8_t)(USART1_DT & 0xFFUL);
+    }
+    return u32N;
+}
