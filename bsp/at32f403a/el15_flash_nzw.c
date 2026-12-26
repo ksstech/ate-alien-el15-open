@@ -145,30 +145,39 @@ int xEl15FlashNzwErase(uint32_t u32Block)
 
 RAMFUNC int xEl15FlashOtaCommitFromRam(const uint8_t *pu8Image, uint32_t u32Size)
 {
-    // P1: Strictly enforce ZW app slot boundaries (NEVER touch 0x08000000 bootloader!)
-    if (!pu8Image || u32Size < 16U || u32Size > el15FLASH_APP_MAX_SZ) {
+    // P1: Strictly enforce ZW app slot boundaries (NEVER touch 0x08000000 stub or >=0x08020000!)
+    if (!pu8Image || (((uintptr_t)pu8Image & 3UL) != 0UL) ||
+        u32Size < 16U || u32Size > el15FLASH_APP_MAX_SZ) {
         return -1;
     }
-    uint32_t u32Msp   = 0U;
-    uint32_t u32Reset = 0U;
-    memcpy(&u32Msp,   pu8Image + 0U, 4U);
-    memcpy(&u32Reset, pu8Image + 4U, 4U);
+    // Direct aligned reads in SRAM — zero calls to Flash .text (no memcpy)
+    const uint32_t *pu32Hdr = (const uint32_t *)(const void *)pu8Image;
+    uint32_t u32Msp   = pu32Hdr[0];
+    uint32_t u32Reset = pu32Hdr[1];
     if (u32Msp < 0x20000400UL || u32Msp > 0x20038000UL ||
+        (u32Reset & 1UL) == 0UL ||
         u32Reset < (el15FLASH_APP_BASE | 1UL) || u32Reset >= (el15FLASH_APP_BASE + el15FLASH_APP_MAX_SZ)) {
         return -2;
     }
 
-    // Force DAC gate outputs to 0 directly from SRAM before erasing Flash
+    // P1: Force DAC gates OFF, stop SysTick, detach USB D+ pull-up, disable IRQs
     DAC_D1DTH12R = 0UL;
     DAC_D2DTH12R = 0UL;
-
     (void)u32IrqSave();
+    SYST_CSR = 0UL;
+    USBD_CFG |= (1UL << 1); // PUO=1 clean USB detach before reboot
+
     uint32_t u32Sectors = (u32Size + el15FLASH_SECTOR_SZ - 1UL) / el15FLASH_SECTOR_SZ;
     for (uint32_t s = 0U; s < u32Sectors; s++) {
+        WDT_CMD = WDT_CMD_RELOAD;
         uint32_t u32SecAddr = el15FLASH_APP_BASE + s * el15FLASH_SECTOR_SZ;
+        if (u32SecAddr < el15FLASH_APP_BASE || (u32SecAddr + el15FLASH_SECTOR_SZ) > (el15FLASH_APP_BASE + el15FLASH_APP_MAX_SZ)) {
+            return -5;
+        }
         if (xEraseSectorRam(u32SecAddr) != 0) {
             return -3;
         }
+        WDT_CMD = WDT_CMD_RELOAD;
         uint32_t u32Off = s * el15FLASH_SECTOR_SZ;
         uint32_t u32Len = (u32Size - u32Off > el15FLASH_SECTOR_SZ) ? el15FLASH_SECTOR_SZ : (u32Size - u32Off);
         uint32_t u32Hw  = (u32Len + 1UL) / 2UL;
@@ -176,6 +185,8 @@ RAMFUNC int xEl15FlashOtaCommitFromRam(const uint8_t *pu8Image, uint32_t u32Size
             return -4;
         }
     }
+    WDT_CMD = WDT_CMD_RELOAD;
+    __asm__ volatile("dsb" ::: "memory");
     SCB_AIRCR = 0x05FA0004UL; // Reboot into newly flashed open firmware
     for (;;) {}
 }

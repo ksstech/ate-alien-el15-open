@@ -26,8 +26,16 @@ static volatile uint32_t g_u32Ms = 0U;
 static el15_ctrl_t       g_sCtrl;
 static el15_prof_store_t g_sProf;
 static el15_disp_pwr_t   g_sDisp;
-static el15_hist_t       g_sHist;       // 60 KiB live 2-tier 5/15/30/60/300 s ring
-static el15_hist_t       g_sHistFreeze; // 60 KiB frozen snapshot for GRAPHS Pause/Inspect
+// Shared 124 KiB SRAM pool: live+frozen plot history during operation, contiguous OTA RAM image on commit
+static union {
+    struct {
+        el15_hist_t sLive;   // 60 KiB live 2-tier 5/15/30/60/300 s ring
+        el15_hist_t sFreeze; // 60 KiB frozen snapshot for GRAPHS Pause/Inspect
+    } sHist;
+    uint32_t au32OtaWords[el15OTA_MAX_BYTES / 4UL]; // 124 KiB 4-byte aligned OTA commit buffer
+} g_uHistOta;
+#define g_sHist       (g_uHistOta.sHist.sLive)
+#define g_sHistFreeze (g_uHistOta.sHist.sFreeze)
 static el15_plot_ctrl_t  g_sPlot;
 static el15_adc_drv_t    g_sAdc;
 static el15_storage_t    g_sStorage;
@@ -373,6 +381,43 @@ int main(void)
 
         if (el15_safety_can_kick_wdt(&g_sCtrl.safety, u32Now_ms)) {
             WDT_CMD = WDT_CMD_RELOAD;
+        }
+
+        if (psEl15ScpiEnv()->bOtaCommitReq && bEl15OtaCanCommit(&g_sOta, &g_sCtrl)) {
+            vHwGateOff();
+            vEl15BspFanDuty_pct(0U);
+            // Allow USB-CDC host to finish reading any queued status before detaching
+            uint32_t u32WaitStart = g_u32Ms;
+            while ((g_u32Ms - u32WaitStart) < 50U) {
+                vEl15UsbdCdcPoll();
+                WDT_CMD = WDT_CMD_RELOAD;
+            }
+            uint32_t u32OtaSz = g_sOta.u32ExpectedSize;
+            uint32_t u32OtaCrc = g_sOta.u32ExpectedCrc32;
+            uint8_t *pu8Ram = (uint8_t *)g_uHistOta.au32OtaWords;
+            lfs_file_t sF;
+            struct lfs_file_config sFc;
+            memset(&sFc, 0, sizeof(sFc));
+            sFc.buffer = g_sStorage.au8FileBuf;
+            if (u32OtaSz >= 16U && u32OtaSz <= el15OTA_MAX_BYTES &&
+                lfs_file_opencfg(&g_sStorage.sLfs, &sF, "/ota/stage.bin", LFS_O_RDONLY, &sFc) == LFS_ERR_OK) {
+                uint32_t u32Got = 0U;
+                while (u32Got < u32OtaSz) {
+                    uint32_t u32Chunk = (u32OtaSz - u32Got > 256U) ? 256U : (u32OtaSz - u32Got);
+                    lfs_ssize_t xR = lfs_file_read(&g_sStorage.sLfs, &sF, pu8Ram + u32Got, u32Chunk);
+                    WDT_CMD = WDT_CMD_RELOAD;
+                    if (xR <= 0) break;
+                    u32Got += (uint32_t)xR;
+                }
+                (void)lfs_file_close(&g_sStorage.sLfs, &sF);
+                if (u32Got == u32OtaSz && el15_crc32(pu8Ram, u32OtaSz) == u32OtaCrc) {
+                    (void)xEl15FlashOtaCommitFromRam(pu8Ram, u32OtaSz); // Does not return on success
+                }
+            }
+            // If load/CRC failed before erase, abort cleanly and re-init history
+            vEl15OtaAbort(&g_sOta);
+            vEl15HistInit(&g_sHist);
+            vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
         }
 
         if (g_sCtrl.dfu_requested) {
