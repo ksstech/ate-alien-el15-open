@@ -47,8 +47,10 @@ uint16_t u16El15BspKeysSample(void);
 void vEl15BspSpi4Bind(el15_adc_drv_t *psDrv);
 bool bEl15BspSpi4Drdy(void);
 
-// Initializes remapped USART1 (PB6 TX / PB7 RX @ 115200 8N1) for internal BT module.
+// Initializes remapped USART1 (PB6 TX / PB7 RX @ 115200 8N1) and PB8 status for BT module.
 void     vEl15BspBtInit(void);
+void     vEl15BspBtSetEnable(bool bEn);
+bool     bEl15BspBtStatusPin(void);
 void     vEl15BspBtWrite(const uint8_t *pu8Data, uint32_t u32Len);
 uint32_t u32El15BspBtPollRead(uint8_t *pu8Out, uint32_t u32Max);
 

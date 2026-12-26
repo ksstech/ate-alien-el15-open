@@ -465,7 +465,7 @@ static void test_ui_all_screens_strip_render(void)
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT
     };
     for (size_t s = 0; s < 6; s++) {
-        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL };
+        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
@@ -476,7 +476,7 @@ static void test_ui_all_screens_strip_render(void)
     }
 
     // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
-    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL };
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U };
     vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     FILE *pf = fopen("build/ui_plot.ppm", "wb");
     if (pf) {
@@ -755,7 +755,7 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     assert(sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
 
     // 4. Render paused cursor + exact-value popup frame under ASan
-    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot };
+    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U };
     vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sLive, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
     // 5. Scroll RIGHT all the way to 0.0 s -> hard clamp END, stays PAUSED

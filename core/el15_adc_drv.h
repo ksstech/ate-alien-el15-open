@@ -21,6 +21,7 @@ typedef struct {
     void    (*pfCsSet)(bool bHigh, void *pvUd);
     uint8_t (*pfSpiXfer)(uint8_t u8Tx, void *pvUd);
     void    (*pfDelay_ms)(uint32_t u32Ms, void *pvUd);
+    void    (*pfSetSpiMode)(uint8_t u8Mode, void *pvUd); // Optional: 1=LTD2220, 3=SC1641
     void     *pvUd;
     el15_adc_type_e eType;
     uint16_t u16Rate_sps;

@@ -130,9 +130,9 @@ void vEl15BspIoInit(void)
         GPIO_SCR(s_asKeyPins[i].u32PortBase) = (1UL << s_asKeyPins[i].u8Pin);
     }
 
-    // PC9 -> TMR3_CH4 (full remap TMR3_GMUX_0011: bits [11:10]=3), 1 kHz PWM
+    // PC9 -> TMR3_CH4 (full remap TMR3_GMUX_0011: IOMUX_REMAP4 bits[11:8]=3, v2_seg1:0x08019696)
     // APB1=30 MHz (x2 for timer = 60 MHz): DIV=59 -> 1 MHz tick, PR=999 -> 1 kHz PWM
-    IOMUX_REMAP = (IOMUX_REMAP & ~(3UL << 10)) | (3UL << 10);
+    IOMUX_REMAP4 = (IOMUX_REMAP4 & ~(0xFUL << 8)) | (3UL << 8);
     vGpioCfgPin(GPIOC_BASE, 9U, 0xBU); // AF PP 50 MHz
     TMR3_DIV   = 59UL;
     TMR3_PR    = 999UL;
@@ -178,6 +178,15 @@ bool bEl15BspSpi4Drdy(void)
     return (GPIO_IDT(GPIOE_BASE) & (1UL << 3)) == 0UL; // Active-low PE3 DRDY
 }
 
+static void vSpi4SetMode(uint8_t u8Mode, void *pvCtx)
+{
+    (void)pvCtx;
+    // DIV=8 (bits[5:3]=2 -> 30 MHz / 8 = 3.75 MHz), Master, SWCSEN+SWCSIL, SPIEN
+    uint32_t u32PolPha = (u8Mode == 3U) ? ((1UL << 1) | (1UL << 0)) : (1UL << 0); // Mode 3 vs Mode 1
+    SPI4_CTRL1 = 0UL;
+    SPI4_CTRL1 = (1UL << 9) | (1UL << 8) | (1UL << 6) | (2UL << 3) | (1UL << 2) | u32PolPha;
+}
+
 void vEl15BspSpi4Bind(el15_adc_drv_t *psDrv)
 {
     CRM_APB2EN |= (1UL << 6);  // GPIOE
@@ -191,30 +200,69 @@ void vEl15BspSpi4Bind(el15_adc_drv_t *psDrv)
     vGpioCfgPin(GPIOE_BASE, 5U, 0x4U);
     vGpioCfgPin(GPIOE_BASE, 6U, 0xBU);
 
-    // Master, Mode 3 (CPOL=1, CPHA=1), DIV=4 (30 MHz / 4 = 7.5 MHz <= 10 MHz), SWCSEN+SWCSIL, SPIEN
-    SPI4_CTRL1 = (1UL << 9) | (1UL << 8) | (1UL << 6) | (1UL << 3) | (1UL << 2) | (1UL << 1) | (1UL << 0);
+    // Default to SPI Mode 1 (CPOL=0, CPHA=1, verified v2_seg1:0x08009E90 for LTD2220)
+    vSpi4SetMode(1U, NULL);
 
     if (psDrv) {
-        psDrv->pfCsSet    = vSpi4Cs;
-        psDrv->pfSpiXfer  = u8Spi4Xfer;
-        psDrv->pfDelay_ms = vSpi4Delay_ms;
-        psDrv->pvUd       = NULL;
+        psDrv->pfCsSet      = vSpi4Cs;
+        psDrv->pfSpiXfer    = u8Spi4Xfer;
+        psDrv->pfDelay_ms   = vSpi4Delay_ms;
+        psDrv->pfSetSpiMode = vSpi4SetMode;
+        psDrv->pvUd         = NULL;
     }
 }
 
-// ###################################### USART1 (BT PB6/PB7) ####################################
+// ###################################### USART1 (BT PB6/PB7 + PB8) ##############################
+
+static void vBtSendAt(const char *pcCmd)
+{
+    uint32_t u32Len = 0U;
+    while (pcCmd[u32Len] != '\0') u32Len++;
+    vEl15BspBtWrite((const uint8_t *)pcCmd, u32Len);
+    vSpi4Delay_ms(50U, NULL);
+    uint8_t au8Drain[64];
+    while (u32El15BspBtPollRead(au8Drain, sizeof(au8Drain)) > 0U) {}
+}
+
+void vEl15BspBtSetEnable(bool bEn)
+{
+    // Verified AT sequence from v2_seg1.bin:0x08008B94..0x08008D50 (CRLF terminated)
+    if (bEn) {
+        vBtSendAt("AT+SBSW1\r\n");
+        vBtSendAt("AT+SSSW1\r\n");
+        vBtSendAt("AT+SPR0\r\n");
+        vBtSendAt("AT+SLED0\r\n");
+    } else {
+        vBtSendAt("AT+SBSW0\r\n");
+        vBtSendAt("AT+SSSW0\r\n");
+    }
+}
+
+bool bEl15BspBtStatusPin(void)
+{
+    return (GPIO_IDT(GPIOB_BASE) & (1UL << 8)) != 0UL;
+}
 
 void vEl15BspBtInit(void)
 {
     CRM_APB2EN |= (1UL << 0) | (1UL << 3) | (1UL << 14); // IOMUX + GPIOB + USART1
-    IOMUX_REMAP |= (1UL << 2); // USART1_GMUX_0001 -> PB6 TX, PB7 RX
+    // USART1_GMUX_0001 -> PB6 TX, PB7 RX (IOMUX_REMAP5 bits[19:16]=1, v2_seg1:0x08019556)
+    IOMUX_REMAP5 = (IOMUX_REMAP5 & ~(0xFUL << 16)) | (1UL << 16);
+    // Disconnect XMC_NADV from PB7 (IOMUX_REMAP6 bit27=1, v2_seg1:0x0801969E)
+    IOMUX_REMAP6 |= (1UL << 27);
 
-    vGpioCfgPin(GPIOB_BASE, 6U, 0xBU); // PB6 AF PP 50 MHz
-    vGpioCfgPin(GPIOB_BASE, 7U, 0x4U); // PB7 Floating input
+    vGpioCfgPin(GPIOB_BASE, 6U, 0xBU); // PB6 AF PP 50 MHz (TX)
+    vGpioCfgPin(GPIOB_BASE, 7U, 0x4U); // PB7 Floating input (RX)
+    // PB8 input pull-up (BT link status, verified v2_seg1:0x080193D8)
+    vGpioCfgPin(GPIOB_BASE, 8U, 0x8U);
+    GPIO_SCR(GPIOB_BASE) = (1UL << 8);
 
-    // PCLK2 = 120 MHz -> 120,000,000 / 115,200 = 1041.67 -> 0x0412
+    // PCLK2 = 120 MHz -> 120,000,000 / 115,200 = 1041.67 -> 0x0412 (115200 verified v2_seg1:0x08019560)
     USART1_BAUDR = (el15CLK_PCLK2_HZ + 57600UL) / 115200UL;
     USART1_CTRL1 = (1UL << 13) | (1UL << 3) | (1UL << 2); // UEN | TEN | REN
+
+    vSpi4Delay_ms(50U, NULL);
+    vEl15BspBtSetEnable(true);
 }
 
 void vEl15BspBtWrite(const uint8_t *pu8Data, uint32_t u32Len)

@@ -98,3 +98,48 @@ void vEl15StripText(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *
         if (i16CurX >= psSt->i16W) break;
     }
 }
+
+// 7-segment masks: bit0=A(top), 1=B(TR), 2=C(BR), 3=D(bot), 4=E(BL), 5=F(TL), 6=G(mid)
+static const uint8_t s_au8Seg7[10] = {
+    0x3FU, 0x06U, 0x5BU, 0x4FU, 0x66U, 0x6DU, 0x7DU, 0x07U, 0x7FU, 0x6FU
+};
+
+void vEl15StripBigNum(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, int16_t i16H)
+{
+    if (!psSt || !pcStr || i16H < 16) return;
+    if (i16Y + i16H <= psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
+
+    int16_t t  = (i16H >= 32) ? 4 : 3;
+    int16_t w  = (int16_t)((i16H * 58) / 100);
+    int16_t mh = (int16_t)(i16H / 2);
+    int16_t cx = i16X;
+
+    for (const char *p = pcStr; *p; p++) {
+        char c = *p;
+        if (c >= '0' && c <= '9') {
+            uint8_t m = s_au8Seg7[c - '0'];
+            if (m & 0x01U) vEl15StripRect(psSt, (int16_t)(cx + 1), i16Y, (int16_t)(w - 2), t, u16Col);
+            if (m & 0x02U) vEl15StripRect(psSt, (int16_t)(cx + w - t), (int16_t)(i16Y + 1), t, (int16_t)(mh - 1), u16Col);
+            if (m & 0x04U) vEl15StripRect(psSt, (int16_t)(cx + w - t), (int16_t)(i16Y + mh), t, (int16_t)(i16H - mh - 1), u16Col);
+            if (m & 0x08U) vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(i16Y + i16H - t), (int16_t)(w - 2), t, u16Col);
+            if (m & 0x10U) vEl15StripRect(psSt, cx, (int16_t)(i16Y + mh), t, (int16_t)(i16H - mh - 1), u16Col);
+            if (m & 0x20U) vEl15StripRect(psSt, cx, (int16_t)(i16Y + 1), t, (int16_t)(mh - 1), u16Col);
+            if (m & 0x40U) vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(i16Y + mh - (t / 2)), (int16_t)(w - 2), t, u16Col);
+            cx = (int16_t)(cx + w + 5);
+        } else if (c == '.') {
+            vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(i16Y + i16H - t - 1), (int16_t)(t + 1), (int16_t)(t + 1), u16Col);
+            cx = (int16_t)(cx + t + 5);
+        } else if (c == '-') {
+            vEl15StripRect(psSt, (int16_t)(cx + 2), (int16_t)(i16Y + mh - (t / 2)), (int16_t)(w - 4), t, u16Col);
+            cx = (int16_t)(cx + w + 4);
+        } else if (c == ' ') {
+            cx = (int16_t)(cx + 7);
+        } else {
+            char acOne[2] = { c, '\0' };
+            uint8_t sc = (i16H >= 32) ? 3U : 2U;
+            vEl15StripText(psSt, cx, (int16_t)(i16Y + i16H - (int16_t)(7 * sc)), acOne, u16Col, sc);
+            cx = (int16_t)(cx + (int16_t)(6 * sc) + 2);
+        }
+        if (cx >= psSt->i16W) break;
+    }
+}

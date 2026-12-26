@@ -8,7 +8,7 @@
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
-static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, 660U, 0U, false };
+static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, 660U, 0U, false };
 
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist)
 {
@@ -22,6 +22,11 @@ void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta)
     s_sEnv.psStorage     = psStorage;
     s_sEnv.psOta         = psOta;
     s_sEnv.bOtaCommitReq = false;
+}
+
+void vEl15ScpiBindDiag(const el15_hw_diag_t *psDiag)
+{
+    s_sEnv.psDiag = psDiag;
 }
 
 const el15_scpi_env_t *psEl15ScpiEnv(void)
@@ -449,6 +454,21 @@ static int xCmdOtaCommit(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static int xCmdDiagHwQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_sEnv.psDiag) {
+        vScpiReply(psC, "0x000000,0,0x000,-1,0,0,0,0");
+        return 0;
+    }
+    const el15_hw_diag_t *d = s_sEnv.psDiag;
+    vScpiReply(psC, "0x%06X,%u,0x%03X,%d,%u,%ld,%ld,%u",
+               (unsigned)d->u32LcdId, (unsigned)d->u8AdcType, (unsigned)d->u16KeyMask,
+               (int)d->i8LastKey, (unsigned)d->u16Adc2Raw,
+               (long)d->i32AdcCh0, (long)d->i32AdcCh1, (unsigned)d->u8BtPb8);
+    return 0;
+}
+
 // ###################################### table ##################################################
 
 static const scpi_cmd_t s_el15_cmds[] = {
@@ -530,6 +550,7 @@ static const scpi_cmd_t s_el15_cmds[] = {
     { "SYSTem:OTA:STATus",                      0, NULL,      0, NULL,              NULL, 0, xCmdOtaStatQry,   "OTA state, received, expected bytes" },
     { "SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,      NULL, 0, NULL,             "Abort and remove staged OTA file" },
     { "SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,     NULL, 0, NULL,             "Commit verified OTA via SRAM flash routine" },
+    { "DIAGnostic:HW",                          0, NULL,      0, NULL,              NULL, 0, xCmdDiagHwQry,    "Hardware bring-up telemetry (LCD,ADC,keys,BT)" },
 };
 
 static const scpi_table_t s_el15_tab = {

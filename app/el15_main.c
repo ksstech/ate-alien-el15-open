@@ -33,7 +33,8 @@ static el15_adc_drv_t    g_sAdc;
 static el15_storage_t    g_sStorage;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
-static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot };
+static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U };
+static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
 static uint8_t           g_au8UsbRx[1024];
@@ -119,6 +120,73 @@ static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCt
     }
 }
 
+static void vHandleKeyPress(uint8_t u8Key, uint32_t u32Now_ms)
+{
+    g_sHwDiag.i8LastKey   = (int8_t)u8Key;
+    g_sUi.u8LastKeyPlus1  = (uint8_t)(u8Key + 1U);
+    (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_KEY, u32Now_ms);
+
+    if (el15_safety_is_tripped(&g_sCtrl.safety)) {
+        el15_safety_clear(&g_sCtrl.safety);
+        return;
+    }
+
+    // Key 0 (PE15, verified DFU/Settings button from dfu_bl:0x080CA9D2) toggles BT ON/OFF
+    if (u8Key == (uint8_t)el15KEY_0_PE15) {
+        g_sCtrl.bt_enabled = !g_sCtrl.bt_enabled;
+        return;
+    }
+
+    // Bring-up navigation across screens/menus (P1: no key energizes MOSFET gate yet)
+    if (g_sUi.eScreen == el15SCR_MODE) {
+        if (u8Key == (uint8_t)el15KEY_3_PE13 || u8Key == (uint8_t)el15KEY_1_PE14) {
+            g_sUi.u8ModeCursor = (uint8_t)((g_sUi.u8ModeCursor + 5U) % 6U);
+            return;
+        }
+        if (u8Key == (uint8_t)el15KEY_4_PB10 || u8Key == (uint8_t)el15KEY_2_PB11) {
+            g_sUi.u8ModeCursor = (uint8_t)((g_sUi.u8ModeCursor + 1U) % 6U);
+            return;
+        }
+        if (u8Key == (uint8_t)el15KEY_5_PB0 || u8Key == (uint8_t)el15KEY_6_PE12) {
+            if (g_sUi.u8ModeCursor < 4U) {
+                el15_ctrl_set_func(&g_sCtrl, (el15_func_e)g_sUi.u8ModeCursor);
+                g_sUi.eScreen = el15SCR_LOAD;
+            } else if (g_sUi.u8ModeCursor == 4U) {
+                g_sUi.eScreen = el15SCR_BATT;
+            } else {
+                g_sUi.eScreen = el15SCR_PLOT;
+            }
+            return;
+        }
+        g_sUi.eScreen = el15SCR_MAIN;
+        return;
+    }
+
+    if (g_sUi.eScreen == el15SCR_PLOT) {
+        el15_plot_key_e ePk = el15PKEY_BACK;
+        uint8_t u8Step = 1U;
+        if (u8Key == (uint8_t)el15KEY_3_PE13)      { ePk = el15PKEY_UP; }
+        else if (u8Key == (uint8_t)el15KEY_4_PB10) { ePk = el15PKEY_DOWN; }
+        else if (u8Key == (uint8_t)el15KEY_5_PB0)  { ePk = el15PKEY_OK; }
+        else if (u8Key == (uint8_t)el15KEY_1_PE14) { ePk = el15PKEY_LEFT;  u8Step = 8U; }
+        else if (u8Key == (uint8_t)el15KEY_2_PB11) { ePk = el15PKEY_RIGHT; u8Step = 8U; }
+        if (eEl15PlotHandleKey(&g_sPlot, &g_sHist, ePk, u8Step) == el15PLOT_ACT_EXIT_SCREEN) {
+            g_sUi.eScreen = el15SCR_MAIN;
+        }
+        return;
+    }
+
+    if (u8Key == (uint8_t)el15KEY_1_PE14) {
+        g_sUi.eScreen = (el15_screen_e)(((uint8_t)g_sUi.eScreen + 4U) % 5U);
+    } else if (u8Key == (uint8_t)el15KEY_2_PB11) {
+        g_sUi.eScreen = (el15_screen_e)(((uint8_t)g_sUi.eScreen + 1U) % 5U);
+    } else if (u8Key == (uint8_t)el15KEY_7_PB1 || u8Key == (uint8_t)el15KEY_8_PD8) {
+        g_sUi.eScreen = (g_sUi.eScreen == el15SCR_PLOT) ? el15SCR_MAIN : el15SCR_PLOT;
+    } else {
+        g_sUi.eScreen = (g_sUi.eScreen == el15SCR_MAIN) ? el15SCR_MODE : el15SCR_MAIN;
+    }
+}
+
 int main(void)
 {
     // P1: Force gate OFF before clocks or peripherals initialize
@@ -130,6 +198,9 @@ int main(void)
     vEl15BspSpi4Bind(&g_sAdc);
     (void)eEl15AdcDetectAndInit(&g_sAdc, 660U);
     vEl15UsbdCdcInit();
+
+    g_sHwDiag.u32LcdId  = u32El15LcdXmcGetCachedId();
+    g_sHwDiag.u8AdcType = (uint8_t)g_sAdc.eType;
 
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
     vEl15ProfInit(&g_sProf);
@@ -145,6 +216,7 @@ int main(void)
     el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
+    vEl15ScpiBindDiag(&g_sHwDiag);
 
     // Strip rasterizer initial boot-standby frame
     vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp, g_au16Strip, vFlushLcdStrip, NULL);
@@ -167,8 +239,13 @@ int main(void)
 
     vHwWdtInit();
 
-    uint32_t u32LastCtrl_ms = 0U;
-    uint32_t u32LastUi_ms   = 0U;
+    uint32_t u32LastCtrl_ms  = 0U;
+    uint32_t u32LastUi_ms    = 0U;
+    uint16_t u16KeyRawPrev   = 0U;
+    uint16_t u16KeyStable    = 0U;
+    uint8_t  u8KeyStableCnt  = 0U;
+    uint8_t  u8AdcMuxCh      = 0U;
+    bool     bBtEnabledHw    = true;
     for (;;) {
         uint32_t u32Now_ms = g_u32Ms;
         vEl15UsbdCdcPoll();
@@ -185,11 +262,50 @@ int main(void)
         vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx, NULL,    u32Now_ms);
         vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx,  &g_sAtk, u32Now_ms);
 
+        // Poll 24-bit SPI4 ADC on active-low PE3 DRDY (alternate AIN1 / AIN2)
+        if (g_sAdc.eType != el15ADC_NONE && bEl15BspSpi4Drdy()) {
+            int32_t i32Raw = i32El15AdcRead24(&g_sAdc);
+            if (u8AdcMuxCh == 0U) {
+                g_sHwDiag.i32AdcCh0 = i32Raw;
+                u8AdcMuxCh = 1U;
+            } else {
+                g_sHwDiag.i32AdcCh1 = i32Raw;
+                u8AdcMuxCh = 0U;
+            }
+            (void)xEl15AdcSetMux(&g_sAdc, u8AdcMuxCh);
+        }
+
         if ((u32Now_ms - u32LastCtrl_ms) >= 5U) { // 200 Hz control & history tick
             u32LastCtrl_ms = u32Now_ms;
-            if (u16El15BspKeysSample() != 0U) {
-                (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_KEY, u32Now_ms);
+
+            // Debounced 9-button scan (20 ms stability filter)
+            uint16_t u16KeyRaw = u16El15BspKeysSample();
+            g_sHwDiag.u16KeyMask = u16KeyRaw;
+            if (u16KeyRaw == u16KeyRawPrev) {
+                if (u8KeyStableCnt < 4U) {
+                    u8KeyStableCnt++;
+                } else if (u16KeyRaw != u16KeyStable) {
+                    uint16_t u16Rise = (uint16_t)(u16KeyRaw & (uint16_t)(~u16KeyStable));
+                    u16KeyStable = u16KeyRaw;
+                    for (uint8_t k = 0U; k < (uint8_t)el15KEY_COUNT; k++) {
+                        if (u16Rise & (uint16_t)(1U << k)) {
+                            vHandleKeyPress(k, u32Now_ms);
+                        }
+                    }
+                }
+            } else {
+                u16KeyRawPrev  = u16KeyRaw;
+                u8KeyStableCnt = 0U;
             }
+
+            // Apply live BT ON/OFF toggle from panel key or SYST:COMM:BLE:ENAB
+            if (g_sCtrl.bt_enabled != bBtEnabledHw) {
+                bBtEnabledHw = g_sCtrl.bt_enabled;
+                vEl15BspBtSetEnable(bBtEnabledHw);
+            }
+            g_sHwDiag.u8BtPb8    = bEl15BspBtStatusPin() ? 1U : 0U;
+            g_sHwDiag.u16Adc2Raw = u16El15BspAdc2Read();
+
             vEl15BspSetRemoteSense(g_sCtrl.remote_sense);
             el15_safety_hb_ctrl(&g_sCtrl.safety, u32Now_ms);
             el15_safety_hb_samp(&g_sCtrl.safety, u32Now_ms);

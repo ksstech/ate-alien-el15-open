@@ -57,7 +57,8 @@ el15_adc_type_e eEl15AdcDetectAndInit(el15_adc_drv_t *psDrv, uint16_t u16Rate_sp
     psDrv->eType       = el15ADC_NONE;
     psDrv->u16Rate_sps = u16Rate_sps;
 
-    // 1. Probe HW 2.x LTD2220 (ADS1220-compat): write 4 config regs & verify readback (matches v2_seg1:0x08001476)
+    // 1. Probe HW 2.x LTD2220 (ADS1220-compat, SPI Mode 1): write 4 config regs & verify readback (v2_seg1:0x08001476)
+    if (psDrv->pfSetSpiMode) psDrv->pfSetSpiMode(1U, psDrv->pvUd);
     uint8_t au8Cfg[4] = { 0x91U, u8LtdReg1ForRate(u16Rate_sps), 0x00U, 0x02U };
     uint8_t au8Rd[4]  = { 0, 0, 0, 0 };
     psDrv->pfCsSet(false, psDrv->pvUd);
@@ -76,7 +77,8 @@ el15_adc_type_e eEl15AdcDetectAndInit(el15_adc_drv_t *psDrv, uint16_t u16Rate_sp
         return el15ADC_LTD2220;
     }
 
-    // 2. Probe HW 1.x SC1641 (AD7793-compat): 32 clocks HIGH reset + ID read (matches v1_seg1:0x08001440)
+    // 2. Probe HW 1.x SC1641 (AD7793-compat, SPI Mode 3): 32 clocks HIGH reset + ID read (v1_seg1:0x08001440)
+    if (psDrv->pfSetSpiMode) psDrv->pfSetSpiMode(3U, psDrv->pvUd);
     psDrv->pfCsSet(false, psDrv->pvUd);
     for (int i = 0; i < 4; i++) {
         psDrv->pfSpiXfer(0xFFU, psDrv->pvUd);

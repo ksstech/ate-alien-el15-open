@@ -16,21 +16,34 @@ extern "C" {
 #endif
 
 typedef struct {
-    el15_ctrl_t       *psCtrl;
-    el15_prof_store_t *psProf;
-    el15_disp_pwr_t   *psDisp;
-    el15_hist_t       *psHist;
-    el15_storage_t    *psStorage;
-    el15_ota_t        *psOta;
-    uint16_t           u16AdcRate_sps;
-    uint8_t            u8BootMode; // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
-    bool               bOtaCommitReq;
+    uint32_t u32LcdId;
+    uint8_t  u8AdcType;
+    uint16_t u16KeyMask;
+    int8_t   i8LastKey;
+    uint16_t u16Adc2Raw;
+    int32_t  i32AdcCh0;
+    int32_t  i32AdcCh1;
+    uint8_t  u8BtPb8;
+} el15_hw_diag_t;
+
+typedef struct {
+    el15_ctrl_t          *psCtrl;
+    el15_prof_store_t    *psProf;
+    el15_disp_pwr_t      *psDisp;
+    el15_hist_t          *psHist;
+    el15_storage_t       *psStorage;
+    el15_ota_t           *psOta;
+    const el15_hw_diag_t *psDiag;
+    uint16_t              u16AdcRate_sps;
+    uint8_t               u8BootMode; // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
+    bool                  bOtaCommitReq;
 } el15_scpi_env_t;
 
-// Backward-compatible init (optional prof/disp/hist/storage/ota attached via Bind helpers)
+// Backward-compatible init (optional prof/disp/hist/storage/ota/diag attached via Bind helpers)
 int  el15_scpi_init(el15_ctrl_t *ctrl, const char *idn);
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist);
 void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta);
+void vEl15ScpiBindDiag(const el15_hw_diag_t *psDiag);
 const el15_scpi_env_t *psEl15ScpiEnv(void);
 
 #ifdef __cplusplus

@@ -19,6 +19,7 @@ void     vEl15LcdXmcInit(void);
 void     vEl15LcdXmcCmd(uint8_t u8Cmd);
 void     vEl15LcdXmcData8(uint8_t u8Dat);
 uint32_t u32El15LcdXmcReadId(void);
+uint32_t u32El15LcdXmcGetCachedId(void);
 void     vEl15LcdXmcSetWin(uint16_t u16X0, uint16_t u16Y0, uint16_t u16X1, uint16_t u16Y1);
 void     vEl15LcdXmcBlitRgb565(const uint16_t *pu16Px, uint32_t u32Count);
 

@@ -29,8 +29,9 @@ typedef void (*el15_strip_flush_fn)(int16_t i16Y, int16_t i16H, const uint16_t *
 
 typedef struct {
     el15_screen_e     eScreen;
-    uint8_t           u8ModeCursor; // Highlighted tile 0..5 on MODE screen
-    el15_plot_ctrl_t *psPlot;       // Optional GRAPHS pause/cursor/pan controller
+    uint8_t           u8ModeCursor;  // Highlighted tile 0..5 on MODE screen
+    el15_plot_ctrl_t *psPlot;        // Optional GRAPHS pause/cursor/pan controller
+    uint8_t           u8LastKeyPlus1;// 0=none, 1..9 => physical key index 0..8
 } el15_ui_state_t;
 
 // Renders one full 320x170 frame strip-by-strip into pu16StripBuf (320 * el15STRIP_H pixels).

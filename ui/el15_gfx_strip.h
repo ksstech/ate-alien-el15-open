@@ -26,6 +26,8 @@ void vEl15StripRectOutline(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16
 void vEl15StripVBar(el15_strip_t *psSt, int16_t i16X, int16_t i16Y0, int16_t i16Y1, uint16_t u16Col);
 void vEl15StripLine(el15_strip_t *psSt, int16_t i16X0, int16_t i16Y0, int16_t i16X1, int16_t i16Y1, uint16_t u16Col);
 void vEl15StripText(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, uint8_t u8Scale);
+// Crisp thick-stroked instrument digits ('0'-'9', '.', '-', ' ', 'V', 'A', 'W', 'C'), u16H in [20..44]
+void vEl15StripBigNum(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, int16_t i16H);
 
 #ifdef __cplusplus
 }
