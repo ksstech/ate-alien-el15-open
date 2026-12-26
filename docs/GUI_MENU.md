@@ -1,0 +1,129 @@
+# Alientek EL15 Open Firmware — On-Device GUI Menu Structure (For Approval)
+
+**Display:** 1.9" IPS Color LCD, **320 × 170 px** (landscape, RGB565, **NON-TOUCH**, zero-LVGL direct rendering via `z-comp/gui_basic` + `fonts`)  
+**Physical Controls (per *EL15 User Manual V1.3* §2.1–2.2 — 9 buttons, NO rotary encoder, NO touch):**
+- `⚙` — Enter/exit Settings (hold while plugging USB-C = stock DFU)
+- `⌂` — Return to Main (`HOME`) Interface
+- `↩` — Exit / Back / Return
+- `⏻` — Single click: Load ON/OFF · Long press: Lock/Unlock keypad
+- `▲` / `▼` — Move Up/Down / Increment/Decrement selected digit (hold to repeat)
+- `◀` / `▶` — Move Left/Right / Move active digit cursor (hold to repeat)
+- `OK` — Confirm / Open / Acknowledge fault
+
+> **Full-Color Pixel-Accurate Mockups:** Open [`docs/ui/index.html`](ui/index.html) in any browser to view all 10 `320×170` screens inside an EL15 bezel with the real 9-button keypad, zoom toggle, and hardware input bounds overlay. Regenerate anytime with `python3 tools/gen_ui_mockups.py`.
+
+> [!IMPORTANT]
+> **P1 Safety Rule:** Holding **⚙** while plugging in USB-C always enters the stock DFU bootloader (`0x08000000`). On the running UI, any latched fault overrides the center view with a high-contrast red banner showing the fault name and requiring explicit acknowledge (`INP:PROT:CLE` or encoder press after fault clears).
+
+---
+
+## 1. Persistent Top Status Bar (320 × 20 px)
+Shown on every screen:
+```text
+┌────────────────────────────────────────────────────────────────┐
+│ [CC]  USB  BLE  4W   LOAD:OFF      LOCK  DG  REC    32.4°C     │
+└────────────────────────────────────────────────────────────────┘
+```
+- **Mode badge:** `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` (color-coded)
+- **Link pills:** `USB` (active USB-CDC), `BLE` / `SPP` (BT active), `4W` (XT30 remote sense enabled)
+- **State pills:** `LOAD:ON` (bright green) / `LOAD:OFF` (muted gray) / `FAULT` (flashing red)
+- **Safety pills:** `LOCK` (`SYST:RWL`), `DG` (amber when `SYST:DIAG ON` unlocked)
+- **Right:** Heatsink temperature (`°C`) + fan icon (0–5 bars)
+
+---
+
+## 2. Screen Hierarchy
+
+```text
+HOME (Live Instrument)
+ ├─ [Short Press Load Btn] ── Toggle LOAD ON/OFF (blocked if fault latched)
+ ├─ [Turn Encoder] ────────── Live setpoint adjust (active mode, fine/coarse)
+ ├─ [Long Press Encoder] ──── Unlock panel (if SYST:RWL locked)
+ └─ [Press ⚙] ─────────────── MENU (2×4 Icon Tile Grid)
+                               ├─ 1. MODE      ── CC / CV / CR / CP / BATT / DCR
+                               ├─ 2. PROTECT   ── OVP / OCP / OPP / OTP / UVP / Clear
+                               ├─ 3. BATTERY   ── Discharge A, Cutoff V, Reset Ah/Wh
+                               ├─ 4. GRAPHS    ── Live V/I/P trend (5 / 15 / 60 / 300 s)
+                               ├─ 5. SENSE     ── 2-Wire (INT) / 4-Wire XT30 (EXT)
+                               ├─ 6. COMM      ── USB-CDC / BT (BLE+SPP) / Name / Failsafe
+                               ├─ 7. SYSTEM    ── Brightness, Buzzer, Sleep, *SAV/*RCL
+                               └─ 8. DIAG/INFO ── About, IDN, Self-Test, DIAG Unlock, DFU
+```
+
+---
+
+## 3. Detailed Screen Layouts
+
+### A. `HOME` (Default Boot Screen)
+```text
+┌────────────────────────────────────────────────────────────────┐
+│ [CC]  USB  BLE  2W   LOAD:OFF                       28.5°C     │
+├────────────────────────────────────────────────────────────────┤
+│  12.000 V          │  SET:  2.000 A   (step 0.01 A)            │
+│   2.0000 A         │  OVP: 62.0 V    OCP: 12.5 A               │
+│  24.00 W           │  OPP: 153 W     OTP: 85°C                 │
+│   6.000 Ω          │  t: 00:12:34    0.412 Ah   4.94 Wh        │
+├────────────────────────────────────────────────────────────────┤
+│ [⚙] Menu   [●] Fine/Coarse   [⏻] Load ON/OFF                   │
+└────────────────────────────────────────────────────────────────┘
+```
+- **Left column (large hero digits):** Live `V`, `I`, `W`, `Ω` (5-digit `V`/`I`).
+- **Right column:** Active setpoint, active protection summary, elapsed time, `Ah`/`Wh`.
+- **Bottom hint bar (16 px):** Context-sensitive soft-key hints.
+
+### B. `MODE` Submenu
+- `CC (Constant Current)` — `0.000 – 12.000 A`
+- `CV (Constant Voltage)` — `0.100 – 60.000 V`
+- `CR (Constant Resistance)` — `0.1 – 7500.0 Ω`
+- `CP (Constant Power)` — `0.00 – 150.00 W`
+- `BATT (Capacity Test)` — enters battery discharge view with `Ah`, `Wh`, cutoff voltage
+- `DCR (Internal Resistance)` — 2-step pulse measurement returning `mΩ`
+
+### C. `PROTECT` Submenu (P1 — Instant Latched Trips)
+| Item | Range | Default | SCPI Equivalent |
+| --- | --- | --- | --- |
+| `OVP` | `0.5 – 62.0 V` | `62.0 V` | `VOLT:PROT <v>` |
+| `OCP` | `0.1 – 12.5 A` | `12.5 A` | `CURR:PROT <a>` |
+| `OPP` | `0.5 – 153.0 W` | `153.0 W` | `POW:PROT <w>` |
+| `OTP` | `50 – 90 °C` | `85 °C` | `SYST:TEMP:PROT <c>` |
+| `UVP` | `OFF / 0.1 – 60.0 V` | `OFF` | `VOLT:OFF <v>` |
+| `Clear Fault` | Action | — | `INP:PROT:CLE` |
+
+### D. `COMM` Submenu
+- `USB-CDC SCPI`: `ON` (always active on USB-C data)
+- `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`)
+- `BT Mode`: `DUAL (BLE + SPP)` / `BLE Only` / `SPP Only`
+- `BT Name`: editable up to 9 chars (`SYST:COMM:BLE:NAME`)
+- `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety option)
+- `Remote Lock`: `UNLOCK` (or long-press encoder)
+
+### E. `SYSTEM` Submenu
+- `Brightness`: `10% – 100%`
+- `Buzzer`: `ON` / `OFF`
+- `Screen Sleep`: `Never / 1 / 5 / 15 min`
+- `State Slots`: `Save (*SAV 0..9)` / `Recall (*RCL 0..9)` (CRC32 verified)
+- `Factory Reset (*RST)`: Confirmation dialog
+
+### F. `DIAG / INFO` Submenu
+- `Model / FW / HW`: `EL15-OPEN v0.1.0`, MCU `AT32F403A`, Flash/SRAM size
+- `Serial / UID`: 96-bit chip UID
+- `Self-Test (*TST?)`: Pass/Fail + active fault mask
+- `SCPI Error Queue`: Last 4 entries (`SYST:ERR?`)
+- `DIAG Unlock`: Toggle `SYST:DIAG ON|OFF` (volatile, clears on reboot/`*RST`, lights amber `DG` pill)
+- `Enter DFU Mode`: **Requires `DIAG Unlock` + confirm dialog** → reboots into `2E3C:5745` bootloader
+- `Calibrate` (future): Requires `DIAG Unlock`
+
+---
+
+## 4. Fault Overlay (Modal, Highest Priority)
+Triggered immediately on any `EL15_FLT_*` bit:
+```text
+┌────────────────────────────────────────────────────────────────┐
+│   ⚠  PROTECTION TRIPPED — LOAD FORCED OFF                      │
+│                                                                │
+│      [ OVP ]  Over-Voltage  (65.12 V > 62.00 V)                │
+│                                                                │
+│      Press Encoder to Clear (once condition clears)            │
+└────────────────────────────────────────────────────────────────┘
+```
+- Blocks `LOAD ON` until the physical fault condition clears **and** the user (or `INP:PROT:CLE`) explicitly clears the latch.

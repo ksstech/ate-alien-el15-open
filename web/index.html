@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EL15-Open — SCPI Control Panel</title>
+<style>
+  :root {
+    --bg: #0f1318; --panel: #171d24; --border: #28323e; --text: #e6edf3;
+    --muted: #8b949e; --accent: #3fb950; --warn: #d29922; --danger: #f85149; --blue: #58a6ff;
+  }
+  * { box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+  .wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
+  header, .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  h1 { margin: 0; font-size: 16px; letter-spacing: 0.5px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, select, input {
+    background: #212832; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 11px; font-size: 13px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: #1f6feb; border-color: #388bfd; }
+  button.load-on { background: #238636; border-color: var(--accent); font-weight: bold; }
+  button.load-off { background: #3b2323; border-color: var(--danger); }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi { background: #11161c; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .kpi .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  .kpi .val { font-size: 28px; font-weight: 700; margin-top: 4px; color: var(--blue); }
+  .kpi.v .val { color: #e3b341; } .kpi.i .val { color: #58a6ff; }
+  .kpi.p .val { color: #3fb950; } .kpi.t .val { color: #f0883e; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
+  .fault-bar { display: none; background: #49161a; border: 1px solid var(--danger); color: #ffdcd7; padding: 10px 14px; border-radius: 8px; font-weight: bold; }
+  .fault-bar.show { display: flex; justify-content: space-between; align-items: center; }
+  #log { height: 150px; overflow-y: auto; background: #0b0e12; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 12px; color: #a5d6ff; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>ALIENTEK EL15-OPEN · SCPI-99 Control Panel</h1>
+      <div style="color:var(--muted);font-size:12px" id="idn">Disconnected</div>
+    </div>
+    <div class="badges">
+      <select id="transport">
+        <option value="ws">WebSocket (ws://localhost:8080)</option>
+        <option value="serial">Web Serial (USB-C)</option>
+        <option value="ble">Web Bluetooth (BLE)</option>
+      </select>
+      <button id="btnConn" class="primary">Connect</button>
+      <button id="btnLoad" class="load-off">LOAD OFF</button>
+    </div>
+  </header>
+
+  <div id="faultBar" class="fault-bar">
+    <span>⚠ PROTECTION TRIPPED — LOAD FORCED OFF</span>
+    <button onclick="send('INP:PROT:CLE')">Clear Fault</button>
+  </div>
+
+  <div class="card">
+    <div class="grid4">
+      <div class="kpi v"><div class="lbl">Voltage</div><div class="val" id="mv">0.000 V</div></div>
+      <div class="kpi i"><div class="lbl">Current</div><div class="val" id="mi">0.0000 A</div></div>
+      <div class="kpi p"><div class="lbl">Power</div><div class="val" id="mp">0.00 W</div></div>
+      <div class="kpi t"><div class="lbl">Heatsink Temp</div><div class="val" id="mt">25.0 °C</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <label>Mode:
+        <select id="func" onchange="send('FUNC ' + this.value)">
+          <option value="CURR">CC (Current)</option>
+          <option value="VOLT">CV (Voltage)</option>
+          <option value="RES">CR (Resistance)</option>
+          <option value="POW">CP (Power)</option>
+        </select>
+      </label>
+      <label>Setpoint: <input id="setVal" type="number" step="0.1" value="1.0" style="width:90px"></label>
+      <button onclick="applySet()">Apply</button>
+      <label>Sense:
+        <select id="sense" onchange="send('VOLT:SENS ' + this.value)">
+          <option value="INT">2-Wire (INT)</option>
+          <option value="EXT">4-Wire XT30 (EXT)</option>
+        </select>
+      </label>
+      <button onclick="send('*RST')">*RST</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label>OVP (V): <input id="ovp" type="number" value="62" style="width:65px"></label>
+      <label>OCP (A): <input id="ocp" type="number" value="12.5" step="0.1" style="width:65px"></label>
+      <label>OPP (W): <input id="opp" type="number" value="153" style="width:65px"></label>
+      <label>OTP (°C): <input id="otp" type="number" value="85" style="width:65px"></label>
+      <button onclick="applyProt()">Set Prot</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <input id="cmd" type="text" placeholder="Raw SCPI command (e.g. *IDN?, SYST:ERR?)" style="flex:1">
+      <button onclick="sendRaw()">Send</button>
+    </div>
+    <div id="log" style="margin-top:10px"></div>
+  </div>
+</div>
+
+<script>
+let ws = null, port = null, writer = null, pollTimer = null, loadOn = false;
+const $ = id => document.getElementById(id);
+const log = (s) => { const el = $('log'); el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; };
+
+function handleLine(line) {
+  line = line.trim();
+  if (!line) return;
+  log('← ' + line);
+  if (line.startsWith('ALIENTEK,')) $('idn').textContent = line;
+}
+
+async function query(cmd) {
+  log('→ ' + cmd);
+  if ($('transport').value === 'ws' && ws && ws.readyState === 1) {
+    return new Promise((res) => {
+      const fn = (e) => { ws.removeEventListener('message', fn); res(e.data.trim()); };
+      ws.addEventListener('message', fn);
+      ws.send(cmd + '\n');
+    });
+  } else if (writer) {
+    await writer.write(new TextEncoder().encode(cmd + '\n'));
+    return '';
+  }
+  return '';
+}
+
+async function send(cmd) {
+  log('→ ' + cmd);
+  if ($('transport').value === 'ws' && ws && ws.readyState === 1) ws.send(cmd + '\n');
+  else if (writer) await writer.write(new TextEncoder().encode(cmd + '\n'));
+}
+
+async function poll() {
+  try {
+    const v = parseFloat(await query('MEAS:VOLT?')) || 0;
+    const i = parseFloat(await query('MEAS:CURR?')) || 0;
+    const p = parseFloat(await query('MEAS:POW?')) || 0;
+    const t = parseFloat(await query('SYST:MEAS:TEMP?')) || 0;
+    const on = (await query('INP?')) === '1';
+    const tr = (await query('INP:PROT:TRIP?')) === '1';
+    $('mv').textContent = v.toFixed(3) + ' V';
+    $('mi').textContent = i.toFixed(4) + ' A';
+    $('mp').textContent = p.toFixed(2) + ' W';
+    $('mt').textContent = t.toFixed(1) + ' °C';
+    loadOn = on;
+    $('btnLoad').textContent = on ? 'LOAD ON' : 'LOAD OFF';
+    $('btnLoad').className = on ? 'load-on' : 'load-off';
+    $('faultBar').classList.toggle('show', tr);
+  } catch (e) {}
+}
+
+$('btnConn').onclick = async () => {
+  const mode = $('transport').value;
+  if (mode === 'ws') {
+    ws = new WebSocket('ws://localhost:8080');
+    ws.onopen = async () => {
+      log('Connected via WebSocket');
+      $('idn').textContent = await query('*IDN?');
+      pollTimer = setInterval(poll, 1000);
+    };
+    ws.onmessage = (e) => handleLine(e.data);
+    ws.onclose = () => { clearInterval(pollTimer); $('idn').textContent = 'Disconnected'; };
+  } else if (mode === 'serial') {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    log('Connected via Web Serial');
+    send('*IDN?');
+  } else {
+    alert('Web Bluetooth connects to EL15 BLE GATT 6E400001 / FFF0 (requires Chrome/Edge/Bluefy).');
+  }
+};
+
+$('btnLoad').onclick = () => send(loadOn ? 'INP OFF' : 'INP ON');
+function applySet() { send($('func').value + ' ' + $('setVal').value); }
+function applyProt() {
+  send('VOLT:PROT ' + $('ovp').value);
+  send('CURR:PROT ' + $('ocp').value);
+  send('POW:PROT ' + $('opp').value);
+  send('SYST:TEMP:PROT ' + $('otp').value);
+}
+function sendRaw() { const c = $('cmd').value.trim(); if (c) { send(c); $('cmd').value = ''; } }
+$('cmd').addEventListener('keydown', e => { if (e.key === 'Enter') sendRaw(); });
+</script>
+</body>
+</html>

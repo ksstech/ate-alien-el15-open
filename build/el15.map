@@ -1,0 +1,118 @@
+
+Merging object attributes
+
+
+Discarded input sections
+
+ .text          0x00000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+ .data          0x00000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+ .bss           0x00000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+ .comment       0x00000000       0x13 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+ .text          0x00000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+ .data          0x00000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+ .bss           0x00000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+ .comment       0x00000000       0x13 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+FLASH            0x08001000         0x0007f000         xr
+RAM              0x20000000         0x00038000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+LOAD /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+                0x20038000                        _estack = (ORIGIN (RAM) + LENGTH (RAM))
+
+.isr_vector     0x08001000      0x184
+                0x08001000                        . = ALIGN (0x4)
+ *(.isr_vector)
+ .isr_vector    0x08001000      0x184 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+                0x08001000                g_isr_vector
+                0x08001184                        . = ALIGN (0x4)
+
+.text           0x08001184      0x290
+                0x08001184                        . = ALIGN (0x4)
+ *(.text*)
+ .text.Default_Handler
+                0x08001184        0x4 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+                0x08001184                BusFault_Handler
+                0x08001184                HardFault_Handler
+                0x08001184                SysTick_Handler
+                0x08001184                PendSV_Handler
+                0x08001184                NMI_Handler
+                0x08001184                UsageFault_Handler
+                0x08001184                Default_Handler
+                0x08001184                MemManage_Handler
+                0x08001184                SVC_Handler
+                0x08001184                DebugMon_Handler
+ .text.Reset_Handler
+                0x08001188       0x64 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+                0x08001188                Reset_Handler
+ .text.tx_byte  0x080011ec       0x14 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+ .text.send_rsp
+                0x08001200       0xa8 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+ .text.startup.main
+                0x080012a8      0x16c /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o
+                0x080012a8                main
+ *(.rodata*)
+                0x08001414                        . = ALIGN (0x4)
+                0x08001414                        _etext = .
+                0x08001414                        _sidata = LOADADDR (.data)
+
+.glue_7         0x08001414        0x0
+ .glue_7        0x08001414        0x0 linker stubs
+
+.glue_7t        0x08001414        0x0
+ .glue_7t       0x08001414        0x0 linker stubs
+
+.vfp11_veneer   0x08001414        0x0
+ .vfp11_veneer  0x08001414        0x0 linker stubs
+
+.v4_bx          0x08001414        0x0
+ .v4_bx         0x08001414        0x0 linker stubs
+
+.iplt           0x08001414        0x0
+ .iplt          0x08001414        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+
+.rel.dyn        0x08001414        0x0
+ .rel.iplt      0x08001414        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+
+.data           0x20000000        0x0 load address 0x08001414
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _sdata = .
+ *(.data*)
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _edata = .
+
+.igot.plt       0x20000000        0x0 load address 0x08001414
+ .igot.plt      0x20000000        0x0 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+
+.bss            0x20000000        0x0 load address 0x08001414
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _sbss = .
+ *(.bss*)
+ *(COMMON)
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _ebss = .
+
+._user_stack    0x20000000     0x2000 load address 0x08001414
+                0x20000000                        . = ALIGN (0x8)
+                0x20002000                        . = (. + 0x2000)
+ *fill*         0x20000000     0x2000 
+                0x20002000                        . = ALIGN (0x8)
+
+/DISCARD/
+ *(.note*)
+ *(.comment*)
+OUTPUT(build/el15_dumper.elf elf32-littlearm)
+LOAD linker stubs
+
+.ARM.attributes
+                0x00000000       0x34
+ .ARM.attributes
+                0x00000000       0x34 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccLxsggu.o
+ .ARM.attributes
+                0x00000034       0x34 /var/folders/3l/f38qk2dd6t15cjff23xfc0ww0000gn/T//ccEtdsRx.o

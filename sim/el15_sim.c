@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: MIT
+// el15_sim.c — Host-native EL15 SCPI simulator (TCP raw socket, default port 5025)
+// Simulates physical load response + CC/CV/CR/CP + battery discharge + faults.
+#include "el15_ctrl.h"
+#include "el15_scpi.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static el15_ctrl_t g_ctrl;
+static int g_client_fd = -1;
+
+static void sim_gate_off(void)
+{
+    g_ctrl.load_on = false;
+}
+
+static int sim_write(const void *p, int n, void *ud)
+{
+    (void)ud;
+    if (g_client_fd < 0 || n <= 0) {
+        return 0;
+    }
+    return (int)send(g_client_fd, p, (size_t)n, 0);
+}
+
+static void sim_step_physics(double src_v, double dt_s)
+{
+    double v = src_v;
+    double i = 0.0;
+    if (g_ctrl.load_on) {
+        switch (g_ctrl.func) {
+        case EL15_FUNC_CURR: i = g_ctrl.curr_a; break;
+        case EL15_FUNC_VOLT: i = (v > g_ctrl.volt_v) ? (v - g_ctrl.volt_v) * 2.0 : 0.0; break;
+        case EL15_FUNC_RES:  i = (g_ctrl.res_ohm > 0.01) ? v / g_ctrl.res_ohm : 0.0; break;
+        case EL15_FUNC_POW:  i = (v > 0.05) ? g_ctrl.pow_w / v : 0.0; break;
+        }
+        if (i > 12.5) i = 12.5;
+    }
+    double temp = 28.0 + (v * i) * 0.35;
+    el15_ctrl_update_meas(&g_ctrl, v, i, temp, dt_s, 0);
+}
+
+int main(int argc, char **argv)
+{
+    int port = 5025;
+    if (argc > 1) {
+        port = atoi(argv[1]);
+    }
+
+    el15_ctrl_init(&g_ctrl, sim_gate_off);
+    el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,SIM0001,0.1.0");
+    sim_step_physics(12.0, 0.0);
+
+    int srv = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv < 0) {
+        perror("socket");
+        return 1;
+    }
+    int opt = 1;
+    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family      = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port        = htons((uint16_t)port);
+
+    if (bind(srv, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(srv, 1) != 0) {
+        perror("bind/listen");
+        close(srv);
+        return 1;
+    }
+    fprintf(stderr, "[el15-sim] Listening on 127.0.0.1:%d (SCPI-RAW)\n", port);
+
+    for (;;) {
+        int fd = accept(srv, NULL, NULL);
+        if (fd < 0) {
+            break;
+        }
+        g_client_fd = fd;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
+
+        scpi_asm_t asm_st;
+        vScpiAsmInit(&asm_st);
+        scpi_t ctx;
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.pfWrite = sim_write;
+        ctx.Chan    = 0;
+
+        uint8_t buf[256];
+        for (;;) {
+            ssize_t n = recv(fd, buf, sizeof(buf), 0);
+            if (n <= 0) {
+                break;
+            }
+            for (ssize_t k = 0; k < n; k++) {
+                int rv = xScpiAsmFeed(&asm_st, buf[k]);
+                if (rv == scpiASM_LINE) {
+                    sim_step_physics(12.0, 0.1);
+                    vScpiExec(&ctx, asm_st.acBuf);
+                    sim_step_physics(12.0, 0.0);
+                } else if (rv == scpiASM_REJECT) {
+                    vScpiError(&ctx, asm_st.Err, NULL);
+                }
+            }
+        }
+        close(fd);
+        g_client_fd = -1;
+    }
+
+    close(srv);
+    return 0;
+}

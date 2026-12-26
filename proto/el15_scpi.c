@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: MIT
+// el15_scpi.c — Keysight EL30000 / SCPI-99 command table built on z-comp/scpi
+#include "el15_scpi.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static el15_ctrl_t *s_ctrl = NULL;
+
+// ###################################### hooks ##################################################
+
+static void cb_rst(void)
+{
+    if (s_ctrl) {
+        el15_ctrl_reset(s_ctrl);
+    }
+}
+
+static void cb_cls(void)
+{
+    if (s_ctrl) {
+        el15_safety_clear(&s_ctrl->safety);
+    }
+}
+
+static int cb_tst(void)
+{
+    if (!s_ctrl) {
+        return 1;
+    }
+    return el15_safety_is_tripped(&s_ctrl->safety) ? 1 : 0;
+}
+
+static uint32_t cb_oper(void)
+{
+    return s_ctrl ? el15_ctrl_oper_cond(s_ctrl) : 0U;
+}
+
+static uint32_t cb_ques(void)
+{
+    return s_ctrl ? el15_ctrl_ques_cond(s_ctrl) : 0U;
+}
+
+// ###################################### keywords ###############################################
+
+static const char *const KW_FUNC[]   = { "CURRent", "VOLTage", "RESistance", "POWer", NULL };
+static const char *const KW_FUNC_S[] = { "CURR", "VOLT", "RES", "POW" };
+static const char *const KW_MODE[]   = { "FIXed", "BATTery", "DCR", NULL };
+static const char *const KW_MODE_S[] = { "FIX", "BATT", "DCR" };
+static const char *const KW_SENSE[]  = { "INTernal", "EXTernal", NULL };
+
+// ###################################### parameters #############################################
+
+static const scpi_par_t P_BOOL[]    = { { "state", scpiT_BOOL, 0, NULL, 0, 1, 0, NULL } };
+static const scpi_par_t P_FUNC[]    = { { "func", scpiT_KW, 0, NULL, 0, 0, 0, KW_FUNC } };
+static const scpi_par_t P_MODE[]    = { { "mode", scpiT_KW, 0, NULL, 0, 0, 0, KW_MODE } };
+static const scpi_par_t P_SENSE[]   = { { "src", scpiT_KW, 0, NULL, 0, 0, 0, KW_SENSE } };
+static const scpi_par_t P_CURR[]    = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 0.0, NULL } };
+static const scpi_par_t P_VOLT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", EL15_VOLT_MIN, EL15_VOLT_MAX, 60.0, NULL } };
+static const scpi_par_t P_RES[]     = { { "ohms", scpiT_REAL, scpiPF_MMD, "OHM", EL15_RES_MIN, EL15_RES_MAX, 7500.0, NULL } };
+static const scpi_par_t P_POW[]     = { { "watts", scpiT_REAL, scpiPF_MMD, "W", EL15_POW_MIN, EL15_POW_MAX, 0.0, NULL } };
+static const scpi_par_t P_OVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.5, 62.0, 62.0, NULL } };
+static const scpi_par_t P_OCP[]     = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.1, 12.5, 12.5, NULL } };
+static const scpi_par_t P_OPP[]     = { { "watts", scpiT_REAL, scpiPF_MMD, "W", 0.5, 153.0, 153.0, NULL } };
+static const scpi_par_t P_OTP[]     = { { "degC", scpiT_REAL, scpiPF_MMD, "C", 50.0, 90.0, 85.0, NULL } };
+static const scpi_par_t P_UVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.0, 60.0, 0.0, NULL } };
+static const scpi_par_t P_BCUT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.1, 60.0, 3.0, NULL } };
+static const scpi_par_t P_SLOT[]    = { { "slot", scpiT_INT, 0, NULL, 0, 9, 0, NULL } };
+static const scpi_par_t P_BLENAME[] = { { "name", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
+
+// ###################################### handlers ###############################################
+
+static int cmd_inp_set(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    if (el15_ctrl_set_load(s_ctrl, v[0].i != 0) != 0) {
+        return -221; // Settings conflict (fault latched)
+    }
+    return 0;
+}
+
+static int cmd_inp_qry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%d", s_ctrl->load_on ? 1 : 0);
+    return 0;
+}
+
+static int cmd_prot_clear(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)v; (void)n;
+    el15_safety_clear(&s_ctrl->safety);
+    return 0;
+}
+
+static int cmd_prot_tripped(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%d", el15_safety_is_tripped(&s_ctrl->safety) ? 1 : 0);
+    return 0;
+}
+
+static int cmd_func_set(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    el15_ctrl_set_func(s_ctrl, (el15_func_e)v[0].i);
+    return 0;
+}
+
+static int cmd_func_qry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%s", KW_FUNC_S[s_ctrl->func]);
+    return 0;
+}
+
+static int cmd_mode_set(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    el15_ctrl_set_opmode(s_ctrl, (el15_opmode_e)v[0].i);
+    return 0;
+}
+
+static int cmd_mode_qry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%s", KW_MODE_S[s_ctrl->opmode]);
+    return 0;
+}
+
+static int cmd_curr_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->curr_a = v[0].d; return 0; }
+static int cmd_curr_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->curr_a); return 0; }
+static int cmd_volt_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->volt_v = v[0].d; return 0; }
+static int cmd_volt_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->volt_v); return 0; }
+static int cmd_res_set(scpi_t *c, const scpi_val_t *v, int n)  { (void)c; (void)n; s_ctrl->res_ohm = v[0].d; return 0; }
+static int cmd_res_qry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->res_ohm); return 0; }
+static int cmd_pow_set(scpi_t *c, const scpi_val_t *v, int n)  { (void)c; (void)n; s_ctrl->pow_w = v[0].d; return 0; }
+static int cmd_pow_qry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->pow_w); return 0; }
+
+// Native firmware advantage: FULL protection levels over SCPI!
+static int cmd_ovp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ovp_v = v[0].d; return 0; }
+static int cmd_ovp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.ovp_v); return 0; }
+static int cmd_ocp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ocp_a = v[0].d; return 0; }
+static int cmd_ocp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->safety.cfg.ocp_a); return 0; }
+static int cmd_opp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.opp_w = v[0].d; return 0; }
+static int cmd_opp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.opp_w); return 0; }
+static int cmd_otp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.otp_c = v[0].d; return 0; }
+static int cmd_otp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.2f", s_ctrl->safety.cfg.otp_c); return 0; }
+static int cmd_uvp_set(scpi_t *c, const scpi_val_t *v, int n) {
+    (void)c; (void)n;
+    s_ctrl->safety.cfg.uvp_v = v[0].d;
+    s_ctrl->safety.cfg.uvp_enabled = (v[0].d > 0.0);
+    return 0;
+}
+static int cmd_uvp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.uvp_v); return 0; }
+
+static int cmd_ovp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OVP) ? 1 : 0); return 0; }
+static int cmd_ocp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OCP) ? 1 : 0); return 0; }
+static int cmd_opp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OPP) ? 1 : 0); return 0; }
+static int cmd_otp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OTP) ? 1 : 0); return 0; }
+
+static int cmd_sense_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->remote_sense = (v[0].i == 1); return 0; }
+static int cmd_sense_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_ctrl->remote_sense ? "EXT" : "INT"); return 0; }
+
+static int cmd_batt_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->batt_a = v[0].d; return 0; }
+static int cmd_batt_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->batt_a); return 0; }
+static int cmd_bcut_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->batt_cutoff_v = v[0].d; return 0; }
+static int cmd_bcut_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->batt_cutoff_v); return 0; }
+
+static void reply_f_or_nan(scpi_t *c, double val, const char *fmt)
+{
+    if (isfinite(val)) {
+        vScpiReply(c, fmt, val);
+    } else {
+        vScpiReply(c, "9.91E+37");
+    }
+}
+
+static int cmd_meas_v(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_v, "%.5f"); return 0; }
+static int cmd_meas_i(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_i, "%.5f"); return 0; }
+static int cmd_meas_p(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_p, "%.5f"); return 0; }
+static int cmd_meas_r(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_r, "%.4f"); return 0; }
+static int cmd_meas_ah(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.ah, "%.6f"); return 0; }
+static int cmd_meas_wh(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.wh, "%.6f"); return 0; }
+static int cmd_meas_et(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.elapsed_s, "%.2f"); return 0; }
+static int cmd_meas_dcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.dcr_ohm, "%.5f"); return 0; }
+static int cmd_temp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.temp_c, "%.2f"); return 0; }
+static int cmd_fan_qry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)s_ctrl->meas.fan_speed); return 0; }
+
+static int cmd_rem(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_ctrl->panel_locked = true; return 0; }
+static int cmd_loc(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_ctrl->panel_locked = false; return 0; }
+
+static int cmd_sav(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; return (el15_ctrl_save(s_ctrl, (uint8_t)v[0].i) == 0) ? 0 : -222; }
+static int cmd_rcl(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; return (el15_ctrl_recall(s_ctrl, (uint8_t)v[0].i) == 0) ? 0 : -221; }
+
+static int cmd_ble_en_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->bt_enabled = (v[0].i != 0); return 0; }
+static int cmd_ble_en_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_ctrl->bt_enabled ? 1 : 0); return 0; }
+static int cmd_ble_nm_set(scpi_t *c, const scpi_val_t *v, int n) {
+    (void)c; (void)n;
+    if (!v[0].s || strlen(v[0].s) == 0 || strlen(v[0].s) > 9) {
+        return -223;
+    }
+    strncpy(s_ctrl->ble_name, v[0].s, sizeof(s_ctrl->ble_name) - 1);
+    s_ctrl->ble_name[sizeof(s_ctrl->ble_name) - 1] = '\0';
+    return 0;
+}
+static int cmd_ble_nm_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_ctrl->ble_name); return 0; }
+
+static int cmd_diag_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->diag_unlocked = (v[0].i != 0); return 0; }
+static int cmd_diag_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_ctrl->diag_unlocked ? 1 : 0); return 0; }
+
+static int cmd_dfu_set(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)v; (void)n;
+    if (!s_ctrl->diag_unlocked) {
+        return -221; // Boot-locked safety gate (matches ate-atorch-t3-open)
+    }
+    el15_ctrl_set_load(s_ctrl, false);
+    s_ctrl->dfu_requested = true;
+    return 0;
+}
+
+static int cmd_mem_nst(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)EL15_SAV_SLOTS); return 0; }
+
+// ###################################### table ##################################################
+
+static const scpi_cmd_t s_el15_cmds[] = {
+    { "*SAV",                                   0, P_SLOT,    1, cmd_sav,        NULL, 0, NULL,           "Save state slot 0..9" },
+    { "*RCL",                                   0, P_SLOT,    1, cmd_rcl,        NULL, 0, NULL,           "Recall state slot 0..9" },
+    { "MEMory:NSTates",                         0, NULL,      0, NULL,           NULL, 0, cmd_mem_nst,    "Number of *SAV/*RCL slots" },
+
+    { "INPut[:STATe]",                          0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Load input ON/OFF" },
+    { "OUTPut[:STATe]",                         0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Alias for INPut:STATe" },
+    { "INPut:PROTection:CLEar",                 0, NULL,      0, cmd_prot_clear, NULL, 0, NULL,           "Clear latched protection faults" },
+    { "INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, cmd_prot_tripped,"Query if any fault is latched" },
+
+    { "[SOURce:]FUNCtion",                      0, P_FUNC,    1, cmd_func_set,   NULL, 0, cmd_func_qry,   "CC/CV/CR/CP mode" },
+    { "[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIXed/BATTery/DCR mode" },
+
+    { "[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, P_CURR, 1, cmd_curr_set, NULL, 0, cmd_curr_qry, "CC setpoint (A)" },
+    { "[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, P_VOLT, 1, cmd_volt_set, NULL, 0, cmd_volt_qry, "CV setpoint (V)" },
+    { "[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]", 0, P_RES,  1, cmd_res_set,  NULL, 0, cmd_res_qry,  "CR setpoint (ohm)" },
+    { "[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]",      0, P_POW,  1, cmd_pow_set,  NULL, 0, cmd_pow_qry,  "CP setpoint (W)" },
+
+    { "[SOURce:]VOLTage:PROTection[:LEVel]",    0, P_OVP,     1, cmd_ovp_set,    NULL, 0, cmd_ovp_qry,    "OVP level (V)" },
+    { "[SOURce:]CURRent:PROTection[:LEVel]",    0, P_OCP,     1, cmd_ocp_set,    NULL, 0, cmd_ocp_qry,    "OCP level (A)" },
+    { "[SOURce:]POWer:PROTection[:LEVel]",      0, P_OPP,     1, cmd_opp_set,    NULL, 0, cmd_opp_qry,    "OPP level (W)" },
+    { "SYSTem:TEMPerature:PROTection[:LEVel]",  0, P_OTP,     1, cmd_otp_set,    NULL, 0, cmd_otp_qry,    "OTP level (C)" },
+    { "[SOURce:]VOLTage:OFF",                   0, P_UVP,     1, cmd_uvp_set,    NULL, 0, cmd_uvp_qry,    "UVP cutoff (V, 0=off)" },
+
+    { "[SOURce:]VOLTage:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, cmd_ovp_trip,   "OVP tripped?" },
+    { "[SOURce:]CURRent:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, cmd_ocp_trip,   "OCP tripped?" },
+    { "[SOURce:]POWer:PROTection:TRIPped",      0, NULL,      0, NULL,           NULL, 0, cmd_opp_trip,   "OPP tripped?" },
+    { "SYSTem:TEMPerature:PROTection:TRIPped",  0, NULL,      0, NULL,           NULL, 0, cmd_otp_trip,   "OTP tripped?" },
+
+    { "[SOURce:]VOLTage:SENSe[:SOURce]",        0, P_SENSE,   1, cmd_sense_set,  NULL, 0, cmd_sense_qry,  "INT (2-wire) / EXT (XT30 4-wire)" },
+    { "[SOURce:]BATTery:LEVel",                 0, P_CURR,    1, cmd_batt_set,   NULL, 0, cmd_batt_qry,   "Battery discharge current (A)" },
+    { "[SOURce:]BATTery:CUToff",                0, P_BCUT,    1, cmd_bcut_set,   NULL, 0, cmd_bcut_qry,   "Battery cutoff voltage (V)" },
+
+    { "MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Measured voltage (V)" },
+    { "MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Measured current (A)" },
+    { "MEASure[:SCALar]:POWer[:DC]",            0, NULL,      0, NULL,           NULL, 0, cmd_meas_p,     "Measured power (W)" },
+    { "MEASure[:SCALar]:RESistance[:DC]",       0, NULL,      0, NULL,           NULL, 0, cmd_meas_r,     "Measured resistance (ohm)" },
+    { "MEASure:AHOur",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_ah,    "Measured capacity (Ah)" },
+    { "MEASure:WHOur",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_wh,    "Measured energy (Wh)" },
+    { "MEASure:ETIMe",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_et,    "Elapsed load time (s)" },
+    { "MEASure:DCResistance",                   0, NULL,      0, NULL,           NULL, 0, cmd_meas_dcr,   "Internal resistance (ohm)" },
+
+    { "FETCh[:SCALar][:VOLTage][:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Cached voltage (V)" },
+    { "FETCh[:SCALar]:CURRent[:DC]",            0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Cached current (A)" },
+    { "FETCh[:SCALar]:POWer[:DC]",              0, NULL,      0, NULL,           NULL, 0, cmd_meas_p,     "Cached power (W)" },
+    { "FETCh[:SCALar]:RESistance[:DC]",         0, NULL,      0, NULL,           NULL, 0, cmd_meas_r,     "Cached resistance (ohm)" },
+    { "FETCh:AHOur",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_ah,    "Cached capacity (Ah)" },
+    { "FETCh:WHOur",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_wh,    "Cached energy (Wh)" },
+    { "FETCh:ETIMe",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_et,    "Cached elapsed time (s)" },
+    { "FETCh:DCResistance",                     0, NULL,      0, NULL,           NULL, 0, cmd_meas_dcr,   "Cached DCR (ohm)" },
+
+    { "SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, cmd_temp_qry,   "Heatsink temperature (C)" },
+    { "SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, cmd_fan_qry,    "Fan speed 0..5" },
+    { "SYSTem:REMote",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock front panel" },
+    { "SYSTem:RWLock",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock front panel (alias)" },
+    { "SYSTem:LOCal",                           0, NULL,      0, cmd_loc,        NULL, 0, NULL,           "Unlock front panel" },
+
+    { "SYSTem:COMMunicate:BLE:ENABle",          0, P_BOOL,    1, cmd_ble_en_set, NULL, 0, cmd_ble_en_qry, "Enable/disable BT module" },
+    { "SYSTem:COMMunicate:BLE:NAME",            0, P_BLENAME, 1, cmd_ble_nm_set, NULL, 0, cmd_ble_nm_qry, "BT name (<=9 chars)" },
+    { "SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,   NULL, 0, cmd_diag_qry,   "Volatile diagnostic/DFU unlock" },
+    { "SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,    NULL, 0, NULL,           "Enter DFU (requires SYST:DIAG ON)" },
+};
+
+static const scpi_table_t s_el15_tab = {
+    .pcName = "EL15",
+    .psCmd  = s_el15_cmds,
+    .nCmd   = (uint16_t)(sizeof(s_el15_cmds) / sizeof(s_el15_cmds[0])),
+};
+
+int el15_scpi_init(el15_ctrl_t *ctrl, const char *idn)
+{
+    if (!ctrl || !idn) {
+        return -1;
+    }
+    s_ctrl = ctrl;
+
+    scpi_cfg_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.pcIdn    = idn;
+    cfg.ErrDepth = 16;
+    cfg.nChan    = 2; // ch0 = USB-CDC, ch1 = Bluetooth SPP/BLE
+    cfg.pfRst    = cb_rst;
+    cfg.pfCls    = cb_cls;
+    cfg.pfTst    = cb_tst;
+    cfg.pfOper   = cb_oper;
+    cfg.pfQues   = cb_ques;
+
+    if (xScpiStart(&cfg) != 0) {
+        return -1;
+    }
+    return xScpiAdd(&s_el15_tab);
+}

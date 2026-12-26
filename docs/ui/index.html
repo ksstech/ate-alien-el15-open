@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Alientek EL15 — Full-Color 320×170 UI Mockups</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  body { margin: 0; background: #0a0d12; color: #e6edf3; padding: 20px; }
+  header { max-width: 1180px; margin: 0 auto 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  h1 { margin: 0; font-size: 18px; }
+  .sub { color: #8b949e; font-size: 12.5px; margin-top: 4px; }
+  .controls button { background: #1e293b; color: #e6edf3; border: 1px solid #334155; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+  .controls button.on { background: #0284c7; border-color: #38bdf8; }
+  .grid { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; }
+  .device { background: #11161d; border: 1px solid #26303c; border-radius: 12px; padding: 12px; }
+  .dev-title { font-size: 12px; font-weight: 700; color: #94a3b8; margin-bottom: 8px; letter-spacing: .3px; }
+  .bezel { background: #1c2128; border: 2px solid #373e47; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .lcd { width: 320px; height: 170px; border: 1px solid #000; border-radius: 3px; overflow: hidden; box-shadow: inset 0 0 8px rgba(0,0,0,.6); }
+  .lcd img { display: block; width: 320px; height: 170px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 38px); gap: 6px; background: #12161c; border: 1px solid #2d333b; padding: 8px 14px; border-radius: 10px; }
+  .k { height: 28px; border-radius: 14px; background: #22272e; border: 1px solid #444c56; color: #cdd9e5; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .k.ok { background: #1f6feb; border-color: #58a6ff; color: #fff; }
+  .k.pwr { background: #238636; border-color: #3fb950; color: #fff; }
+  body.hints .keypad { outline: 2px dashed #38bdf8; outline-offset: 3px; }
+  body.hints .lcd { outline: 2px dashed #f59e0b; outline-offset: 2px; }
+  .note { max-width: 1180px; margin: 18px auto 0; background: #17202b; border: 1px solid #2c3e55; border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Alientek EL15 Open Firmware — Full-Color 320×170 IPS Mockups</h1>
+    <div class="sub">Pixel-accurate 1.9" IPS LCD (320×170 px, <b>NON-TOUCH</b>) · Real 9-button physical keypad (⚙ ⌂ ↩ ⏻ + ▲▼◀▶ OK)</div>
+  </div>
+  <div class="controls">
+    <button id="btnHints">Show Hardware Input Bounds</button>
+    <button id="btnZoom">2× Scale</button>
+  </div>
+</header>
+<div class="grid">
+  <div class="device" data-screen="home_cc">  <div class="dev-title">HOME · CC (Active)</div>  <div class="bezel">    <div class="lcd"><img src="home_cc.svg" alt="HOME · CC (Active)" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="home_batt">  <div class="dev-title">HOME · Battery Test</div>  <div class="bezel">    <div class="lcd"><img src="home_batt.svg" alt="HOME · Battery Test" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="home_dcr">  <div class="dev-title">HOME · DCR Test</div>  <div class="bezel">    <div class="lcd"><img src="home_dcr.svg" alt="HOME · DCR Test" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="menu_grid">  <div class="dev-title">MENU · 2×4 Icon Grid</div>  <div class="bezel">    <div class="lcd"><img src="menu_grid.svg" alt="MENU · 2×4 Icon Grid" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="mode_select">  <div class="dev-title">MODE · Selector</div>  <div class="bezel">    <div class="lcd"><img src="mode_select.svg" alt="MODE · Selector" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="protect_cfg">  <div class="dev-title">PROTECT · Limits</div>  <div class="bezel">    <div class="lcd"><img src="protect_cfg.svg" alt="PROTECT · Limits" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="graphs_vip">  <div class="dev-title">GRAPHS · Live V/I/P</div>  <div class="bezel">    <div class="lcd"><img src="graphs_vip.svg" alt="GRAPHS · Live V/I/P" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="comm_cfg">  <div class="dev-title">COMM · USB/BLE/SPP</div>  <div class="bezel">    <div class="lcd"><img src="comm_cfg.svg" alt="COMM · USB/BLE/SPP" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="diag_info">  <div class="dev-title">DIAG · Info & DFU</div>  <div class="bezel">    <div class="lcd"><img src="diag_info.svg" alt="DIAG · Info & DFU" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div><div class="device" data-screen="fault_ovp">  <div class="dev-title">FAULT · OVP Overlay</div>  <div class="bezel">    <div class="lcd"><img src="fault_ovp.svg" alt="FAULT · OVP Overlay" width="320" height="170"></div>    <div class="keypad" title="Actual EL15 9-button physical keypad (NON-TOUCH LCD)">      <div class="k">⚙</div><div class="k up">▲</div><div class="k">⌂</div>      <div class="k">◀</div><div class="k ok">OK</div><div class="k">▶</div>      <div class="k">↩</div><div class="k dn">▼</div><div class="k pwr">⏻</div>    </div>  </div></div>
+</div>
+<div class="note">
+  <b>Hardware Fidelity Note:</b> Per <i>EL15 User Manual V1.3</i> §2.1–2.2, the EL15 uses a <b>non-touch</b> 1.9" 320×170 IPS display and <b>9 physical buttons</b> (no rotary encoder). All navigation is designed strictly for <code>▲▼◀▶</code>, <code>OK</code>, <code>↩</code>, <code>⌂</code>, <code>⚙</code>, and <code>⏻</code> (hold <code>⏻</code> to lock/unlock keys; hold <code>⚙</code> on USB plug-in for DFU).
+</div>
+<script>
+  document.getElementById('btnHints').onclick = function() {
+    document.body.classList.toggle('hints');
+    this.classList.toggle('on');
+  };
+  let z = false;
+  document.getElementById('btnZoom').onclick = function() {
+    z = !z;
+    this.classList.toggle('on', z);
+    document.querySelectorAll('.lcd, .lcd img').forEach(el => {
+      el.style.width = z ? '480px' : '320px';
+      el.style.height = z ? '255px' : '170px';
+    });
+  };
+</script>
+</body>
+</html>
