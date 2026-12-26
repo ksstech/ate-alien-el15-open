@@ -1,13 +1,16 @@
 /* SPDX-License-Identifier: MIT
- * Linker script for Alientek EL15 (AT32F403A, app base = 0x08001000)
- * Stock 4 KB bootloader occupies 0x08000000..0x08000FFF — NEVER TOUCHED.
- * P2/P4: Zero heap (_heap_size = 0) enforced at link time.
+ * Linker script for Alientek EL15 (AT32F403AVGT7: 1024 KB Flash, 224 KB SRAM)
+ * Verified from v2_seg1.bin disassembly (docs/DECOMPILED_FIRMWARE.md):
+ *   - 0x08000000..0x08000FFF (  4 KB): Stock DFU bootloader — NEVER TOUCHED
+ *   - 0x08001000..0x080F9FFF (996 KB): Application Flash (Bank 1 + Bank 2)
+ *   - 0x080FA000..0x080FFFFF ( 24 KB): Stock NV / factory calibration (sector 501 @ 0x080FA800) — PROTECTED
+ * P2/P4: Zero heap enforced at link time.
  */
 ENTRY(Reset_Handler)
 
 MEMORY
 {
-    FLASH (rx)  : ORIGIN = 0x08001000, LENGTH = 508K
+    FLASH (rx)  : ORIGIN = 0x08001000, LENGTH = 996K
     RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 224K
 }
 

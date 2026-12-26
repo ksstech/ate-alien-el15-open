@@ -107,7 +107,7 @@ static int addr_allowed(uint32_t addr, uint32_t len)
 {
     uint32_t flash_bytes = (uint32_t)AT32_FLASH_SIZE_KB * 1024UL;
     if (flash_bytes == 0 || flash_bytes > 1024UL * 1024UL) {
-        flash_bytes = 512UL * 1024UL; // safe fallback
+        flash_bytes = 1024UL * 1024UL; // AT32F403AVGT7 verified 1 MB dual-bank Flash
     }
     if (addr >= AT32_FLASH_BASE && (addr + len) <= (AT32_FLASH_BASE + flash_bytes)) {
         return 1;

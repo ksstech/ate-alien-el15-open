@@ -62,7 +62,7 @@ def verify_rsp(raw: bytes) -> tuple[int, int, int, bytes]:
 class MockDumper:
     """In-memory mock AT32F403A flash dumper for hardware-independent verification."""
 
-    def __init__(self, flash_kb: int = 512):
+    def __init__(self, flash_kb: int = 1024):
         self.flash_kb = flash_kb
         self.boot = bytes((i * 13 + 7) & 0xFF for i in range(AT32_BOOT_SIZE))
         self.upper = bytes((i * 29 + 3) & 0xFF for i in range(flash_kb * 1024 - (AT32_SEG2_BASE - AT32_FLASH_BASE)))
@@ -149,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Stage 0 EL15 verified flash backup client")
     p.add_argument("-o", "--out-dir", default="backup_el15", help="Output directory")
     p.add_argument("--mock", action="store_true", help="Run against in-memory mock dumper")
-    p.add_argument("--flash-kb", type=int, default=512, help="Mock flash size in KB")
+    p.add_argument("--flash-kb", type=int, default=1024, help="Mock flash size in KB (AT32F403AVGT7 = 1024)")
     args = p.parse_args(argv)
 
     if not args.mock:
