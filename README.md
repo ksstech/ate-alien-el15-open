@@ -26,6 +26,8 @@ make arm-fw ATK_PROTO=0
 ```
 
 ## Flashing & Hands-Free Updates
+> **First time converting an EL15?** Follow the complete beginner walkthrough in [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md).
+
 1. **Mandatory Stage 0 Backup (first time on any unit):** Flash `build/el15_dumper.atk` via `tools/el15_flash.py` (hold `⚙` while plugging USB-C for stock DFU `2E3C:5745`) and archive a double-read SHA-256 backup using `tools/el15_backup.py`.
 2. **Initial Open-Firmware Flash:** Flash `build/el15_open.atk` via `tools/el15_flash.py`.
 3. **Hands-Free SCPI OTA Updates (no DFU button needed):**
@@ -51,6 +53,7 @@ Licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-
 Vendored `third_party/scpi/` retains its `MIT` license; `third_party/littlefs/` retains its `BSD-3-Clause` license.
 
 ## Documentation
+- [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md) — Complete beginner step-by-step EL15 conversion, backup, OTA, and stock-recovery guide
 - [docs/scpi/command-reference.md](docs/scpi/command-reference.md) — Complete categorized SCPI-99 / Keysight EL30000 command & syntax reference
 - [docs/GUI_MENU.md](docs/GUI_MENU.md) — 9-button `320×170` Focus-Ring UI specification + [docs/ui/index.html](docs/ui/index.html)
 - [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Live-verified peripheral, pinout, calibration, and IRQ map

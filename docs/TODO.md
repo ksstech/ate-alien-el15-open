@@ -12,6 +12,7 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 - [x] **Stage 0 read-only dumper skeleton & backup client (`dumper/dumper_main.c`, `tools/el15_backup.py`):** Compiles to `1,044 B` `.text` (`1,057 B` `.atk`), `1,024 KiB` default, CRC32 chunks + SHA-256 manifest verified in `--mock` mode.
 - [x] **Replace `USART1` placeholder in `dumper/dumper_main.c` with `USBD` (`0x40005C00`):** Implemented zero-heap AT32F403A Full-Speed USB-CDC (`bsp/at32f403a/el15_usbd_cdc.{h,c}`, `HICK48` + `ACC` SOF auto-calibration at `240 MHz` SCLK) and wired into `dumper/dumper_main.c` (`2,788 B` `.text`, `2,809 B` `.atk`).
 - [x] **Implement serial/USB transport in `tools/el15_backup.py`:** Added POSIX `termios` `SerialCdcTransport` (`--port`, `--reboot-dfu`, 3× retry per chunk) and verified full `1,024 KiB` E2E capture over a live POSIX PTY.
+- [x] **Beginner conversion guide (`docs/CONVERSION_GUIDE.md`):** Added step-by-step walkthrough covering toolchain install, host tests, DFU probe, mandatory double-read Stage 0 backup, initial flash, SCPI verification, OTA updates, stock recovery, and troubleshooting.
 
 ---
 

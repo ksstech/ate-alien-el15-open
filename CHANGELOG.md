@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Step-by-Step Beginner Conversion Guide (`docs/CONVERSION_GUIDE.md`, `README.md`, `docs/TODO.md`):**
+  - Added complete ASD-STE100 step-by-step conversion manual covering prerequisites (macOS/Linux + `udev` rules), host build and self-test, stock DFU probe (`2E3C:5745`), mandatory double-read SHA-256 Stage 0 Flash backup (`tools/el15_backup.py`), first-time DFU install (`tools/el15_flash.py`), USB-CDC and BLE SCPI verification, hands-free SCPI OTA updates (`tools/el15_ota.py`), stock Alientek recovery, and troubleshooting.
 - **9-Category SCPI Help Matrix, Paged `SYST:HELP?` & Full SCPI Reference Matching `ate-atorch-t3-open` (`0.1.7`, `core/el15_help.{h,c}`, `proto/el15_scpi.c`, `ui/el15_ui.{h,c}`, `app/el15_main.c`, `docs/scpi/command-reference.md`, `tests/host/test_el15.c`):**
   - Created zero-heap Flash-resident 9-category SCPI help library (`core/el15_help.{h,c}`: `ieee`, `load`, `prot`, `meas`, `prof`, `disp`, `syst`, `log`, `syn`) with live `SYST:DIAG ON|OFF` section filtering (`0 B` SRAM).
   - Added `SYSTem:HELP:TOPics?` and `SYSTem:HELP? ["<topic>"[,<start_line>]]` using the exact PyVISA-safe paged wire format (`<= 245` chars) of `ate-atorch-t3-open`.
