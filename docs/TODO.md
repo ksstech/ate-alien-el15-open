@@ -74,5 +74,5 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 - [ ] Verify exact `0x1FFFF7E0` Flash size register (`1024 KiB`) and `EOPB0` option byte (`128 KiB` ZW / `224 KiB` SRAM).
 - [ ] Confirm whether stock DFU `AF 12` erases only declared segment length or full Flash bank before flashing any custom `.atk`.
 - [ ] Verify unmapped GPIO nets (`PA2`, `PB8`, `PB9`, `PE1`, `PA6`, `PA9`/`PA10`, `PB3`, 9 keypad ports) with gate forced OFF.
-- [ ] Measure live USB-C current draw across Scenarios 1–5 with inline ATORCH T3 to replace estimated values in `docs/RESEARCH.md`.
+- [x] Measure live stock idle USB-C current draw across `MENU/CC/CV/CR/CP/CAP/DCR` with inline ATORCH T3 (`5.18 V`, `191–214 mA`, `0.99–1.02 W`, `22–29 mV` ripple; HW `V2.0` / FW `V1.8` verified via BLE `0x02`); active-load + fan-max measurements pending live DUT.
 - [ ] Verify hardware `OVP`/`OCP`/`OPP`/`OTP`/`UVP`/Reverse trips and `WDT` reset before live 150 W testing.

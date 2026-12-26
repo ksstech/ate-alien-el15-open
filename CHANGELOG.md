@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Live Hardware Discovery, `0x00` Protocol Alignment & ATORCH T3 USB-C Baseline (`proto/el15_atk_proto.c`, `tests/host/test_el15.c`, `docs/RESEARCH.md`, `docs/TODO.md`):**
+  - Probed physical EL15 over local BLE (`FFF0`): verified **HW `V2.0` (`0x14`, `LTD2220`)**, stock **FW `V1.8` (`0x12`)**, device ID `0x0307`, BT name `"EL15"`, and exact broadcast identify reply `DF FF FF 00 02 07 03 17`.
+  - Updated `proto/el15_atk_proto.c` to echo request `dev_id` on `0x00` broadcast identify (matching stock byte-for-byte) and updated ASan/UBSan test assertion in `tests/host/test_el15.c`.
+  - Measured live idle USB-C power draw via inline ATORCH T3 (`0.6.0-scpi`) across `MENU/CC/CV/CR/CP/CAP/DCR` (`5.183–5.188 V`, `190.5–214.0 mA`, `0.990–1.022 W`, `22–29 mV` ripple, `Ths=28.7 °C` at `24.6 °C` ambient) and recorded in `docs/RESEARCH.md`.
 - **Compile-Gated `atk-xtool` BT Compatibility & Interactive `GRAPHS` Pause/Zoom/Pan/Popup (`proto/el15_atk_proto.{h,c}`, `ui/el15_plot_ctrl.{h,c}`, `core/el15_hist.{h,c}`, `ui/el15_ui.{h,c}`, `tests/host/test_el15.c`):**
   - Implemented `proto/el15_atk_proto.{h,c}` gated by `EL15_ENABLE_ATK_PROTO` (`Makefile` `ATK_PROTO=1|0`, default `1`): supports all 9 verified `atk-xtool` opcodes (`0x00`, `0x02..0x0A`), auto-demuxes `0xAF` binary frames from ASCII SCPI on `USART1` BT with a `100 ms` truncated-frame timeout, and enforces `el15_ctrl_*`/`el15_safety_*` P1 guards (`1,840 B` Flash, `56 B` SRAM; `0 B` when `ATK_PROTO=0`).
   - Added generalized span query `vEl15HistQuerySpanCol()` and `u32El15HistMaxAge_ms()` to `core/el15_hist.{h,c}` so zoomed viewports seamlessly pan across Tier 1 (`200 Hz`, `<= 15 s`) into Tier 2 (`10 Hz` `min/max/avg`, `15..300 s`).

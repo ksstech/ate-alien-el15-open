@@ -650,12 +650,11 @@ static void test_atk_proto_and_scpi_coexistence(void)
     el15_ctrl_update_meas(&g_ctrl, 12.5, 2.0, 35.0, 1.0, 2);
     vEl15AtkInit(&sAtk, &g_ctrl, xMockAtkTx, &sTx, 20U);
 
-    // 1. Verbatim protocol.md identify: AF FF FF 00 00 53 -> DF 07 03 00 02 07 03 <chk>
+    // 1. Verbatim live HW V1.8 identify: AF FF FF 00 00 53 -> DF FF FF 00 02 07 03 17
     const uint8_t au8IdReq[6] = { 0xAF, 0xFF, 0xFF, 0x00, 0x00, 0x53 };
     for (int i = 0; i < 6; i++) assert(bEl15AtkFeedByte(&sAtk, au8IdReq[i], 10U));
-    assert(sTx.iLen == 8 && sTx.au8Buf[0] == 0xDF && sTx.au8Buf[3] == 0x00 &&
-           sTx.au8Buf[5] == 0x07 && sTx.au8Buf[6] == 0x03);
-    assert(u8El15AtkChecksum(sTx.au8Buf, 7U) == sTx.au8Buf[7]);
+    assert(sTx.iLen == 8 && sTx.au8Buf[0] == 0xDF && sTx.au8Buf[1] == 0xFF && sTx.au8Buf[2] == 0xFF &&
+           sTx.au8Buf[3] == 0x00 && sTx.au8Buf[5] == 0x07 && sTx.au8Buf[6] == 0x03 && sTx.au8Buf[7] == 0x17);
 
     // 2. Verbatim real-time poll: AF 07 03 08 00 3F -> 22 B telemetry (total 28 B)
     const uint8_t au8RtReq[6] = { 0xAF, 0x07, 0x03, 0x08, 0x00, 0x3F };

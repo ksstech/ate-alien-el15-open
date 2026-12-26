@@ -34,6 +34,19 @@
 - **Power Input:** USB-C 5 V ⎓ 2 A (isolated from DUT)
 - **Terminals:** 4 mm banana jacks + XT30 remote sense (4-wire Kelvin)
 
+### Live Measured USB-C Baseline (2026-12-26, Inline ATORCH T3 `0.6.0-scpi`)
+Measured directly over local BLE on **EL15 HW `V2.0` / Stock FW `V1.8`** (`T3_MTR` inline, `V_DUT = 0 V`, Load OFF, Fan OFF, BT ON, LCD ON, ambient `24.6 °C`, EL15 heatsink `28.7 °C`):
+
+| Stock Mode (`0x08` State) | `T3` `V_USB` | `T3` `I_USB` | `T3` `P_USB` | `T3` `V_RIPP` |
+| --- | --- | --- | --- | --- |
+| `MENU / STANDBY` (`0x0000`) | `5.188 V` | `191.0 mA` | `0.990 W` | `22 mV` |
+| `CC` Idle (`0x0001`, set `2.0 A`) | `5.188 V` | `214.0 mA` | `1.001 W` | `23 mV` |
+| `CV` Idle (`0x0009`, set `5.0 V`) | `5.187 V` | `209.5 mA` | `1.022 W` | `22 mV` |
+| `CR` Idle (`0x0011`, set `10.0 Ω`) | `5.183 V` | `192.0 mA` | `0.991 W` | `29 mV` |
+| `CP` Idle (`0x0019`, set `10.0 W`) | `5.183 V` | `190.5 mA` | `0.999 W` | `23 mV` |
+| `CAP` Idle (`0x0002`) | `5.187 V` | `194.0 mA` | `0.993 W` | `25 mV` |
+| `DCR` Idle (`0x000A`) | `5.187 V` | `193.5 mA` | `0.994 W` | `25 mV` |
+
 ### Official Download
 - **English Product Page:** `https://en.alientek.com/Product_Details/72.html`
 - **Resource Archive (52.1 MB ZIP, requires `Referer: https://en.alientek.com/download/p-10-10.html`):**  

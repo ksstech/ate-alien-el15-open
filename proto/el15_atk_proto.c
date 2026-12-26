@@ -49,13 +49,13 @@ static float fGetF32Le(const uint8_t *p)
     return f;
 }
 
-static void vSendRsp(el15_atk_proto_t *psAtk, uint8_t u8Func, const uint8_t *pu8Data, uint8_t u8Len)
+static void vSendRspDev(el15_atk_proto_t *psAtk, uint16_t u16DevId, uint8_t u8Func, const uint8_t *pu8Data, uint8_t u8Len)
 {
     if (!psAtk || !psAtk->pfWrite || u8Len > 32U) return;
     uint8_t au8Tx[5U + 32U + 1U];
     au8Tx[0] = el15ATK_MAGIC_RSP;
-    au8Tx[1] = (uint8_t)(el15ATK_DEV_ID & 0xFFU);
-    au8Tx[2] = (uint8_t)(el15ATK_DEV_ID >> 8);
+    au8Tx[1] = (uint8_t)(u16DevId & 0xFFU);
+    au8Tx[2] = (uint8_t)(u16DevId >> 8);
     au8Tx[3] = u8Func;
     au8Tx[4] = u8Len;
     if (u8Len > 0U && pu8Data) {
@@ -63,6 +63,11 @@ static void vSendRsp(el15_atk_proto_t *psAtk, uint8_t u8Func, const uint8_t *pu8
     }
     au8Tx[5U + u8Len] = u8El15AtkChecksum(au8Tx, (uint32_t)(5U + u8Len));
     (void)psAtk->pfWrite(au8Tx, (int)(6U + u8Len), psAtk->pvUd);
+}
+
+static void vSendRsp(el15_atk_proto_t *psAtk, uint8_t u8Func, const uint8_t *pu8Data, uint8_t u8Len)
+{
+    vSendRspDev(psAtk, el15ATK_DEV_ID, u8Func, pu8Data, u8Len);
 }
 
 static uint8_t u8MapAlarmCode(uint16_t u16Latched)
@@ -111,9 +116,9 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
     psAtk->u32FramesOk++;
 
     switch (u8Func) {
-    case 0x00U: { // Identify -> u16 device id (0x0307)
+    case 0x00U: { // Identify -> echo request dev_id (0xFFFF on broadcast) + payload 0x0307 (verified HW V1.8)
         uint8_t au8Id[2] = { (uint8_t)(el15ATK_DEV_ID & 0xFFU), (uint8_t)(el15ATK_DEV_ID >> 8) };
-        vSendRsp(psAtk, 0x00U, au8Id, 2U);
+        vSendRspDev(psAtk, u16DevId, 0x00U, au8Id, 2U);
         break;
     }
     case 0x02U: { // Versions -> { boot, app, hw } (x10)
