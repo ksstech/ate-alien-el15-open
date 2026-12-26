@@ -125,6 +125,7 @@ int main(void)
     vHwGateOff();
     vEl15BspClockInit240MHz();
     vEl15BspIoInit();
+    vEl15LcdXmcInit();
     vEl15BspBtInit();
     vEl15BspSpi4Bind(&g_sAdc);
     (void)eEl15AdcDetectAndInit(&g_sAdc, 660U);

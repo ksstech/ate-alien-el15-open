@@ -13,8 +13,9 @@ extern "C" {
 
 #define el15LCD_XMC_CMD_ADDR    0x60000000UL
 #define el15LCD_XMC_DATA_ADDR   0x60020000UL
-#define el15LCD_COL_OFFSET      35U
+#define el15LCD_ROW_OFFSET      35U // +35 Y offset in 320x170 landscape (MADCTL=0x70, v2_seg1:0x08008F82)
 
+void     vEl15LcdXmcInit(void);
 void     vEl15LcdXmcCmd(uint8_t u8Cmd);
 void     vEl15LcdXmcData8(uint8_t u8Dat);
 uint32_t u32El15LcdXmcReadId(void);
