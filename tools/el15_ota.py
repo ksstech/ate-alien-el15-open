@@ -66,7 +66,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Flash EL15 open firmware via SCPI OTA over USB-C CDC")
     ap.add_argument("bin_file", help="Path to raw firmware binary (e.g. build/el15_open.bin)")
     ap.add_argument("-p", "--port", help="Serial port (auto-detects /dev/cu.usbmodemEL15*)")
-    ap.add_argument("--chunk", type=int, default=192, help="Binary bytes per SYST:OTA:DATA command (default 192)")
+    ap.add_argument("--chunk", type=int, default=128, help="Binary bytes per SYST:OTA:DATA command (default 128)")
     args = ap.parse_args()
 
     img = open(args.bin_file, "rb").read()
@@ -91,8 +91,8 @@ def main() -> int:
             part = img[sent : sent + args.chunk]
             send_cmd(fd, f'SYST:OTA:DATA "{part.hex()}"')
             sent += len(part)
-            # Flow-control ack every 2 KiB so LittleFS NZW writes never overrun RX ring
-            if (sent % (args.chunk * 8)) == 0 or sent == len(img):
+            # Ack every 2 chunks (~550 B in flight < 1024 B USB RX ring) so LittleFS writes never overrun
+            if (sent % (args.chunk * 2)) == 0 or sent == len(img):
                 pos = query(fd, "SYST:OTA:POS?", timeout=5.0)
                 if pos != str(sent):
                     err = query(fd, "SYST:ERR?")

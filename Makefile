@@ -32,6 +32,7 @@ CORE_SRCS := \
 	core/el15_disp_pwr.c \
 	core/el15_hist.c \
 	core/el15_adc_drv.c \
+	core/el15_cal.c \
 	core/el15_storage.c \
 	core/el15_ota.c \
 	ui/el15_gfx_strip.c \

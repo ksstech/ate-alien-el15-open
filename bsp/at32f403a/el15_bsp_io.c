@@ -83,11 +83,9 @@ void vEl15BspGateForceOff(void)
 
 void vEl15BspSetRemoteSense(bool bExt)
 {
-    if (bExt) {
-        GPIO_SCR(GPIOA_BASE) = (1UL << 1);
-    } else {
-        GPIO_CLR(GPIOA_BASE) = (1UL << 1);
-    }
+    // Verified v2_seg1:0x08009A20/0x08009CB0: PA1 is dual-bank current enable (NOT 4W relay).
+    // 2W vs 4W selects factory cal Key 1 vs Key 3 in software; keep PA1 forced LOW while load is OFF.
+    (void)bExt;
 }
 
 void vEl15BspBacklightDuty_pct(uint8_t u8Duty_pct)
@@ -180,9 +178,14 @@ void vEl15BspIoInit(void)
     ADC2_SPT2  = (7UL << 18); // Max sample time on ch6
     ADC2_CTRL2 = (1UL << 0) | (7UL << 17) | (1UL << 20); // ADCEN | SWTRG | OCTEN
 
-    // PA1 push-pull output for 4-wire XT30 sense switch (default internal = 0)
-    GPIO_CLR(GPIOA_BASE) = (1UL << 1);
+    // PA1 (bank-2 current enable) & PA2 (CC=0/CV=1 loop mux): force LOW at boot (P1, v2_seg1:0x08009A76)
+    GPIO_CLR(GPIOA_BASE) = (1UL << 1) | (1UL << 2);
     vGpioCfgPin(GPIOA_BASE, 1U, 0x2U); // Output PP 2 MHz
+    vGpioCfgPin(GPIOA_BASE, 2U, 0x2U); // Output PP 2 MHz
+
+    // PE1 analog front-end power rail enable (verified v2_seg1:0x08014680, set HIGH after DAC/PA1/PA2=0)
+    vGpioCfgPin(GPIOE_BASE, 1U, 0x2U);
+    GPIO_SCR(GPIOE_BASE) = (1UL << 1);
 
     // Configure 9 verified physical keypad inputs with pull-ups (mode=0x8, ODT=1)
     for (uint8_t i = 0U; i < el15KEY_COUNT; i++) {

@@ -26,7 +26,8 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
   - [x] Implement hardware-agnostic `SPI4` 24-bit ADC auto-detect driver (`core/el15_adc_drv.{h,c}`) + `SPI4` BSP (`bsp/at32f403a/el15_bsp_io.{h,c}`) supporting **both HW 1.x (`SC1641`)** and **HW 2.x (`LTD2220`)** in one binary.
   - [x] Implement `SENSe:SAMPling:RATE` and 2-tier `min`/`max`/`avg` transient envelope capture (`core/el15_hist.{h,c}`).
   - [x] Implement `DAC_OUT1/2` (`PA4`/`PA5`), `ADC2_IN6` (`PA6`), `PA1` 4-wire XT30 sense switch, and `TMR3_CH4` (`PC9`) 1 kHz backlight PWM (`bsp/at32f403a/el15_bsp_io.{h,c}`).
-  - [x] Extract verified 9-button keypad pinout directly from `v2_seg1.bin:0x08019914..0x0801994B` (`PE15, PE14, PB11, PE13, PB10, PB0, PE12, PB1, PD8`); map silkscreen labels on hardware.
+  - [x] Verify all 9 physical keypad pins + silkscreen labels live (`K0=PE15 ⚙`, `K1=PE14 ▲`, `K2=PB11 ⌂`, `K3=PE13 ◀`, `K4=PB10 OK`, `K5=PB0 ▶`, `K6=PE12 ↩`, `K7=PB1 ▼`, `K8=PD8 ⏻`) and wire full debounced UI navigation + BT toggle.
+  - [x] Implement `TMR1_CH2` (`PA9`, `25 kHz`) cooling fan PWM + `SYST:FAN:PWM` step override (`0% → 100% → AUTO` verified live on ATORCH T3: `157.1 mA` → `266.3 mA`), `ADC2_IN6` (`PA6`) live NTC temperature (`26.5..28.6 °C`), and read-only OEM factory calibration loader (`core/el15_cal.{h,c}`, sector `501` @ `0x080FA800`).
 
 ---
 
@@ -73,6 +74,6 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 - [x] Run Stage 0 `dumper/` + `tools/el15_backup.py` and archive double-read SHA-256 verified full `1,024 KiB` dump (`backup_el15/`, gitignored) — discovered real `36 KiB` USB-HID DFU bootloader at `0x080C8000..0x080D0FFF`, OEM NV at `0x080AF000` / `0x080E1000..0x080FBFFF`, and unit identity at `0x080FF800`; updated `el15_flash_nzw.h` LittleFS ceiling to `0x08062000..0x080ADFFF` (`304 KiB` verified empty NZW).
 - [x] Verify exact `0x1FFFF7E0` Flash size register (`1024 KiB`) and `EOPB0` option byte (`0xFE`/`0x01` = `128 KiB` ZW / `224 KiB` SRAM; `FAP=0xFF` SWD readout locked).
 - [x] Confirm stock DFU `AF 12` for `0xA0` leaves `0x08020000..0x080FFFFF` (`seg2`, `36 KiB` DFU bootloader, and OEM calibration) untouched.
-- [ ] Verify unmapped GPIO nets (`PA2`, `PB8`, `PB9`, `PE1`, `PA6`, `PA9`/`PA10`, `PB3`, 9 keypad ports) with gate forced OFF.
-- [x] Measure live stock idle USB-C current draw across `MENU/CC/CV/CR/CP/CAP/DCR` with inline ATORCH T3 (`5.18 V`, `191–214 mA`, `0.99–1.02 W`, `22–29 mV` ripple; HW `V2.0` / FW `V1.8` verified via BLE `0x02`); active-load + fan-max measurements pending live DUT.
-- [ ] Verify hardware `OVP`/`OCP`/`OPP`/`OTP`/`UVP`/Reverse trips and `WDT` reset before live 150 W testing.
+- [x] **Verify unmapped GPIO nets on live HW 2.0 silicon (gate forced OFF):** Confirmed `JD9853` LCD (`0x985300`), `LTD2220` SPI4 Mode 1, `PA9` (`TMR1_CH2` fan PWM), `PA10` (`TMR1_CH3` buzzer), `PB3` (`TMR2_CH2` aux PWM), `PC9` (`TMR3_CH4` BL), `PA6` (`ADC2_IN6` NTC `B=3950`), `PB6/7/8` BT (`USART1` + AT enable), `PA1` (bank-2 current enable), `PA2` (`CC/CV` loop mux), `PE1` (analog front-end enable), and all 9 physical buttons (`K0..K8`).
+- [x] Measure live stock idle USB-C current draw (`191–214 mA`, `0.99–1.02 W`) and live open-firmware fan sweep (`0% = 157.1 mA / 0.827 W` through `100% = 266.3 mA / 1.390 W`) via inline ATORCH T3; active-load measurements pending live DUT.
+- [ ] Verify live passive voltmeter accuracy with a known bench voltage source (gate forced OFF), then verify hardware `OVP`/`OCP`/`OPP`/`OTP`/`UVP`/Reverse trips and `WDT` reset before live 150 W testing.

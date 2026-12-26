@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // test_el15.c — Comprehensive host C unit & safety tests (ASan + UBSan)
 #include "el15_adc_drv.h"
+#include "el15_cal.h"
 #include "el15_ctrl.h"
 #include "el15_disp_pwr.h"
 #include "el15_gfx_strip.h"
@@ -769,6 +770,46 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     printf("[PASS] test_plot_pause_zoom_pan_and_popup\n");
 }
 
+static void vPackOemKey(uint8_t *pu8Sec, size_t *pxOff, uint8_t u8Key, const float afVals[6])
+{
+    uint8_t au8Raw[24];
+    memcpy(au8Raw, afVals, 24U);
+    for (size_t i = 0; i < 24U; i++) {
+        pu8Sec[(*pxOff)++] = u8Key;
+        pu8Sec[(*pxOff)++] = au8Raw[i];
+    }
+}
+
+static void test_oem_factory_cal(void)
+{
+    uint8_t au8Sec[el15CAL_OEM_SEC501_LEN];
+    memset(au8Sec, 0xFF, sizeof(au8Sec));
+    au8Sec[0] = 0xAAU;
+    au8Sec[1] = 0xAAU;
+    size_t xOff = 2U;
+    const float afV2[6] = { 323323.6875f, 925236.8125f, 6459963.0f, 0.09992f, 4.997241f, 50.003223f };
+    const float afV4[6] = { 323708.75f,   931444.1875f, 6521565.0f, 0.102336f, 4.997933f, 50.003819f };
+    const float afI1[6] = { 487504.1875f, 1074019.25f,  7072776.0f, 0.12934f, 0.586061f, 5.257259f };
+    const float afI2[6] = { 487855.8125f, 1074415.75f,  7073213.0f, 0.129309f, 0.586231f, 5.257518f };
+    vPackOemKey(au8Sec, &xOff, 1U, afV2);
+    vPackOemKey(au8Sec, &xOff, 3U, afV4);
+    vPackOemKey(au8Sec, &xOff, 5U, afI1);
+    vPackOemKey(au8Sec, &xOff, 6U, afI2);
+
+    el15_cal_t sCal;
+    assert(bEl15CalLoadOemSector(&sCal, au8Sec, sizeof(au8Sec)));
+    assert(sCal.bLoadedFromOem);
+    assert(fabsf(fEl15CalEval(&sCal.sV2Wire, 925236.8125f) - 4.997241f) < 1e-4f);
+    assert(fabsf(fEl15CalEval(&sCal.sV2Wire, 6459963.0f)   - 50.003223f) < 1e-3f);
+    assert(fabsf(fEl15CalEval(&sCal.sIBank1, 1074019.25f)  - 0.586061f) < 1e-4f);
+    assert(fEl15CalEval(&sCal.sV2Wire, 310169.0f) < 0.0f);
+
+    memset(au8Sec, 0xFF, sizeof(au8Sec));
+    assert(!bEl15CalLoadOemSector(&sCal, au8Sec, sizeof(au8Sec)));
+    assert(!sCal.bLoadedFromOem && sCal.sV2Wire.bValid);
+    printf("[PASS] test_oem_factory_cal\n");
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -784,6 +825,7 @@ int main(void)
     test_atk_proto_and_scpi_coexistence();
 #endif
     test_plot_pause_zoom_pan_and_popup();
+    test_oem_factory_cal();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

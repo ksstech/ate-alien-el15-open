@@ -5,6 +5,7 @@
 #include "el15_atk_proto.h"
 #include "el15_bsp_clk.h"
 #include "el15_bsp_io.h"
+#include "el15_cal.h"
 #include "el15_config.h"
 #include "el15_ctrl.h"
 #include "el15_disp_pwr.h"
@@ -38,6 +39,7 @@ static union {
 #define g_sHistFreeze (g_uHistOta.sHist.sFreeze)
 static el15_plot_ctrl_t  g_sPlot;
 static el15_adc_drv_t    g_sAdc;
+static el15_cal_t        g_sCal;
 static el15_storage_t    g_sStorage;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
@@ -244,6 +246,11 @@ int main(void)
     g_sHwDiag.u32LcdId  = u32El15LcdXmcGetCachedId();
     g_sHwDiag.u8AdcType = (uint8_t)g_sAdc.eType;
 
+    // Read-only load of unit's factory calibration from OEM NV sector 501 (0x080FA800)
+    (void)bEl15CalLoadOemSector(&g_sCal,
+                                (const uint8_t *)(uintptr_t)el15CAL_OEM_SEC501_ADDR,
+                                el15CAL_OEM_SEC501_LEN);
+
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
     vEl15ProfInit(&g_sProf);
     el15_blkdev_t sNzwDev = { xNzwRd, xNzwWr, xNzwEr, NULL, el15FLASH_SECTOR_SZ, el15FLASH_LFS_SECTORS };
@@ -255,7 +262,7 @@ int main(void)
     vEl15HistInit(&g_sHist);
     vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
     vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, (g_sAdc.eType == el15ADC_SC1641) ? 10U : 20U);
-    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.0");
+    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001,0.1.1");
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
     vEl15ScpiBindDiag(&g_sHwDiag);
@@ -354,7 +361,23 @@ int main(void)
                                  (uint32_t)u16El15BspAdc2Read() + (uint32_t)u16El15BspAdc2Read();
             g_sHwDiag.u16Adc2Raw = (uint16_t)(u32NtcSum >> 2);
             double dTemp_c = dNtcTempFromAdc2(g_sHwDiag.u16Adc2Raw);
-            (void)el15_ctrl_update_meas(&g_sCtrl, g_sCtrl.meas.meas_v, g_sCtrl.meas.meas_i, dTemp_c, 0.005, 0U);
+
+            // Live factory-calibrated passive voltmeter & ammeter from LTD2220 (v2_seg1:0x08009C2C..0x08009CDE)
+            double dV = 0.0;
+            double dI = 0.0;
+            if (g_sAdc.eType != el15ADC_NONE) {
+                const el15_cal_curve_t *psVCurve = g_sCtrl.remote_sense ? &g_sCal.sV4Wire : &g_sCal.sV2Wire;
+                int32_t i32V = (g_sHwDiag.i32AdcCh0 > 0) ? g_sHwDiag.i32AdcCh0 : 0;
+                int32_t i32I = (g_sHwDiag.i32AdcCh1 > 0) ? g_sHwDiag.i32AdcCh1 : 0;
+                float fV = fEl15CalEval(psVCurve, (float)i32V);
+                float fI = fEl15CalEval(&g_sCal.sIBank1, (float)i32I);
+                if (fV < 0.0f) fV = 0.0f;
+                if (fI < 0.0f || (!g_sCtrl.load_on && fI < 0.002f)) fI = 0.0f;
+                dV = (double)fV;
+                dI = (double)fI;
+            }
+            (void)el15_ctrl_update_meas(&g_sCtrl, dV, dI, dTemp_c, 0.005, 0U);
+            vEl15HistPush(&g_sHist, (int32_t)(dV * 10000.0 + 0.5), (int32_t)(dI * 10000.0 + 0.5));
 
             vEl15BspSetRemoteSense(g_sCtrl.remote_sense);
             el15_safety_hb_ctrl(&g_sCtrl.safety, u32Now_ms);
