@@ -18,6 +18,7 @@
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
+#include "el15_sess_log.h"
 #include "el15_storage.h"
 #include "el15_ui.h"
 #include "el15_usbd_cdc.h"
@@ -55,6 +56,7 @@ static el15_plot_ctrl_t  g_sPlot;
 static el15_adc_drv_t    g_sAdc;
 static el15_cal_t        g_sCal;
 static el15_storage_t    g_sStorage;
+static el15_sess_log_t   g_sSessLog;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
 static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
@@ -1438,6 +1440,7 @@ int main(void)
     vEl15BspBacklightDuty_pct(u8El15DispPwrDuty_pct(&g_sDisp));
 
     vEl15OtaInit(&g_sOta, &g_sStorage);
+    vEl15SessLogInit(&g_sSessLog);
     vEl15HistInit(&g_sHist);
     vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
     vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, g_sCtrl.hw_rev10);
@@ -1686,10 +1689,13 @@ int main(void)
             if (bTripped) {
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
                 if (!g_bFaultPrev) {
+                    vHwGateOff(); // P1: guarantee hard-OFF before any Flash event write
                     vBeepStart(200U, u32Now_ms);
                     WDT_CMD = WDT_CMD_RELOAD;
                     (void)xEl15StorageAppendEvent(&g_sStorage, u32Now_ms, 0, g_sCtrl.safety.latched_faults);
                     WDT_CMD = WDT_CMD_RELOAD;
+                    u32LastDrdy_ms = g_u32Ms;
+                    el15_safety_hb_samp(&g_sCtrl.safety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after Flash write
                     g_bUiDirty = true;
                 }
             } else if (g_bFaultPrev) {
@@ -1734,6 +1740,16 @@ int main(void)
                                        g_au16Strip, vFlushLcdStrip, NULL);
                 }
             }
+        }
+
+        // G-07 / P3-1: RAM-only session capture outside 200 Hz hot path; P1-gated batch flush ONLY when load_on == false
+        vEl15SessLogTick(&g_sSessLog, &g_sCtrl, u32Now_ms);
+        if (g_sSessLog.bFlushPending && !g_sCtrl.load_on) {
+            WDT_CMD = WDT_CMD_RELOAD;
+            (void)xEl15SessLogFlush(&g_sSessLog, &g_sCtrl, &g_sStorage);
+            WDT_CMD = WDT_CMD_RELOAD;
+            u32LastDrdy_ms = g_u32Ms;
+            el15_safety_hb_samp(&g_sCtrl.safety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after Flash flush
         }
 
         if (el15_safety_can_kick_wdt(&g_sCtrl.safety, u32Now_ms)) {

@@ -13,6 +13,7 @@
 #include "el15_ota.h"
 #include "el15_plot_ctrl.h"
 #include "el15_scpi.h"
+#include "el15_sess_log.h"
 #include "el15_storage.h"
 #include "el15_ui.h"
 
@@ -1698,6 +1699,264 @@ static void test_group_a_accuracy_and_migration(void)
            (unsigned)u32ScpiHash, (unsigned)u32FocusHash);
 }
 
+// P1-guarded 152-sector (304 KiB, matching AT32F403A el15FLASH_LFS_SECTORS) NOR simulator
+// Asserts !psGuardCtrl->load_on on EVERY Flash program/erase call and counts exact ops.
+typedef struct {
+    uint8_t            au8Mem[152U * 2048U];
+    uint32_t           u32ProgCnt;
+    uint32_t           u32EraseCnt;
+    const el15_ctrl_t *psGuardCtrl;
+} guarded_nor_t;
+
+static int xGuardNorRd(uint32_t u32Blk, uint32_t u32Off, void *pvBuf, uint32_t u32Len, void *pvCtx)
+{
+    guarded_nor_t *psN = (guarded_nor_t *)pvCtx;
+    assert(u32Blk < 152U && u32Off + u32Len <= 2048U);
+    memcpy(pvBuf, &psN->au8Mem[u32Blk * 2048U + u32Off], u32Len);
+    return 0;
+}
+
+static int xGuardNorWr(uint32_t u32Blk, uint32_t u32Off, const void *pvBuf, uint32_t u32Len, void *pvCtx)
+{
+    guarded_nor_t *psN = (guarded_nor_t *)pvCtx;
+    assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->load_on); // P1 HARD INVARIANT
+    assert(u32Blk < 152U && u32Off + u32Len <= 2048U);
+    const uint8_t *pu8Src = (const uint8_t *)pvBuf;
+    uint8_t *pu8Dst = &psN->au8Mem[u32Blk * 2048U + u32Off];
+    for (uint32_t i = 0U; i < u32Len; i++) {
+        assert((pu8Src[i] & ~pu8Dst[i]) == 0U);
+        pu8Dst[i] &= pu8Src[i];
+    }
+    psN->u32ProgCnt++;
+    return 0;
+}
+
+static int xGuardNorEr(uint32_t u32Blk, void *pvCtx)
+{
+    guarded_nor_t *psN = (guarded_nor_t *)pvCtx;
+    assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->load_on); // P1 HARD INVARIANT
+    assert(u32Blk < 152U);
+    memset(&psN->au8Mem[u32Blk * 2048U], 0xFF, 2048U);
+    psN->u32EraseCnt++;
+    return 0;
+}
+
+static void test_session_log_producer(void)
+{
+    static guarded_nor_t sNor;
+    static el15_sess_log_t sLog;
+    el15_storage_t sSt;
+    el15_ota_t sOta;
+
+    memset(sNor.au8Mem, 0xFF, sizeof(sNor.au8Mem));
+    sNor.u32ProgCnt  = 0U;
+    sNor.u32EraseCnt = 0U;
+    sNor.psGuardCtrl = &g_ctrl;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
+    assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
+    vEl15OtaInit(&sOta, &sSt);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15ScpiBindStorage(&sSt, &sOta);
+    vEl15SessLogInit(&sLog);
+
+    // 1. P1 hard gate: ZERO pfProg / pfErase while load_on == true + direct flush refusal
+    uint32_t u32Er0 = sNor.u32EraseCnt, u32Pr0 = sNor.u32ProgCnt;
+    g_ctrl.curr_a = 1.0f;
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    for (uint32_t s = 0U; s < 60U; s++) {
+        for (uint32_t k = 0U; k < 200U; k++) {
+            el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 35.0f, 0.005f, 0U);
+        }
+        vEl15SessLogTick(&sLog, &g_ctrl, 1000U + s * 1000U);
+    }
+    // Force flush attempt while load_on == true -> MUST return 0 and perform 0 Flash ops
+    sLog.bFlushPending = true;
+    assert(xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 0);
+    sLog.bFlushPending = false;
+    assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0);
+    assert(sLog.u16Count == 60U && sSt.u32SessCount == 0U);
+
+    // End 60 s run via INP OFF -> flush 61 records (60 periodic + 1 exact summary)
+    exec_scpi("INP OFF");
+    assert(!g_ctrl.load_on);
+    vEl15SessLogTick(&sLog, &g_ctrl, 61000U);
+    assert(sLog.bFlushPending && sLog.u16Count == 61U);
+    u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
+    int iFlushed60 = xEl15SessLogFlush(&sLog, &g_ctrl, &sSt);
+    uint32_t u32Er60 = sNor.u32EraseCnt - u32Er0;
+    uint32_t u32Pr60 = sNor.u32ProgCnt  - u32Pr0;
+    assert(iFlushed60 == 61 && sSt.u32SessCount == 61U && !sLog.bFlushPending);
+
+    // Verify exact summary record from integer counters via storage API & DATA:LOG:SESS?
+    el15_sess_rec_t sRec;
+    assert(xEl15StorageReadSession(&sSt, 60U, &sRec) == 0);
+    assert((sRec.u8Flags & el15SESS_FLG_SUMMARY) != 0U && (sRec.u8Flags & el15SESS_FLG_LOAD_ON) == 0U);
+    assert(sRec.u32Ah_uAh == (g_ctrl.meas.u32Charge_Ah * 1000000UL + g_ctrl.meas.u32Charge_uAh));
+    assert(sRec.u32Wh_uWh == (g_ctrl.meas.u32Energy_Wh * 1000000UL + g_ctrl.meas.u32Energy_uWh));
+    assert(sRec.u32Ah_uAh == 16666U && sRec.u32Wh_uWh == 200000U); // 1A*60s/3600 = 16666.67 uAh, 12W*60s/3600 = 200000 uWh
+    assert(strcmp(exec_scpi("DATA:LOG:SESS? 60"), "61000,12.0000,1.0000,0.016666,0.200000,35.00,0x08") == 0);
+
+    // 2. Adaptive 2:1 decimation over a 10-hour (36,000 s) run with bounded RAM (<= 256 recs) & 0 Flash writes during run
+    assert(xEl15StorageClearSession(&sSt) == 0);
+    el15_ctrl_reset(&g_ctrl);
+    el15_ctrl_set_opmode(&g_ctrl, EL15_OPMODE_BATT);
+    g_ctrl.batt_a = 1.0f;
+    g_ctrl.batt_cutoff_v = 3.0f;
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
+    for (uint32_t s = 0U; s <= 36000U; s++) {
+        // 1 s step integration into exact integer counters
+        el15_ctrl_update_meas(&g_ctrl, 3.7f, 0.1f, 32.0f, 1.0f, 0U);
+        vEl15SessLogTick(&sLog, &g_ctrl, s * 1000U);
+        assert(sLog.u16Count < el15SESS_BUF_CAP); // Final slot always reserved for summary!
+    }
+    assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0); // ZERO Flash I/O over 10 hours!
+    assert(sLog.u32Period_ms == 256000U); // 1s -> 2s -> 4s -> 8s -> 16s -> 32s -> 64s -> 128s -> 256s
+    // Trigger (a): BATT cutoff completion (< 3.0 V -> load_on = false)
+    el15_ctrl_update_meas(&g_ctrl, 2.95f, 0.1f, 32.0f, 0.005f, 0U);
+    assert(!g_ctrl.load_on && g_ctrl.batt_cutoff_event);
+    vEl15SessLogTick(&sLog, &g_ctrl, 36001000U);
+    assert(sLog.bFlushPending && sLog.u16Count <= el15SESS_BUF_CAP);
+    uint16_t u16DecN = sLog.u16Count;
+    u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
+    int iFlushed10h = xEl15SessLogFlush(&sLog, &g_ctrl, &sSt);
+    uint32_t u32Er10h = sNor.u32EraseCnt - u32Er0;
+    uint32_t u32Pr10h = sNor.u32ProgCnt  - u32Pr0;
+    assert(iFlushed10h == (int)u16DecN && sSt.u32SessCount == (uint32_t)u16DecN);
+    // Verify monotonic timestamps from start (0 ms) to end (36,001,000 ms) & exact uniform stride
+    el15_sess_rec_t sPrev, sCur;
+    assert(xEl15StorageReadSession(&sSt, 0U, &sPrev) == 0 && sPrev.u32Time_ms == 0U);
+    for (uint32_t i = 1U; i < sSt.u32SessCount; i++) {
+        assert(xEl15StorageReadSession(&sSt, i, &sCur) == 0);
+        assert(sCur.u32Time_ms > sPrev.u32Time_ms);
+        if (i + 1U < sSt.u32SessCount) {
+            assert((sCur.u32Time_ms - sPrev.u32Time_ms) == 256000U);
+        } else {
+            assert((sCur.u8Flags & el15SESS_FLG_SUMMARY) != 0U && sCur.u32Time_ms == 36001000U);
+        }
+        sPrev = sCur;
+    }
+
+    // 3. UINT32_MAX saturation edge case (no modulo-2^32 wraparound)
+    assert(xEl15StorageClearSession(&sSt) == 0);
+    el15_ctrl_reset(&g_ctrl);
+    g_ctrl.meas.meas_v = 0.0f; g_ctrl.meas.meas_i = 0.0f; g_ctrl.meas.temp_c = 25.0f;
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    g_ctrl.meas.u32Charge_Ah = 4294U; g_ctrl.meas.u32Charge_uAh = 967295U; // Exact UINT32_MAX boundary
+    g_ctrl.meas.u32Energy_Wh = 5000U; g_ctrl.meas.u32Energy_uWh = 123456U; // Overflow > UINT32_MAX
+    vEl15SessLogTick(&sLog, &g_ctrl, 1000U);
+    g_ctrl.meas.u32Charge_Ah = 4295U; g_ctrl.meas.u32Charge_uAh = 0U;      // Overflow by +1 uAh -> saturates!
+    el15_ctrl_set_load(&g_ctrl, false);
+    vEl15SessLogTick(&sLog, &g_ctrl, 1500U);
+    u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
+    assert(xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
+    uint32_t u32Er2 = sNor.u32EraseCnt - u32Er0;
+    uint32_t u32Pr2 = sNor.u32ProgCnt  - u32Pr0;
+    assert(xEl15StorageReadSession(&sSt, 0U, &sRec) == 0 && sRec.u32Ah_uAh == UINT32_MAX && sRec.u32Wh_uWh == UINT32_MAX);
+    assert(xEl15StorageReadSession(&sSt, 1U, &sRec) == 0 && sRec.u32Ah_uAh == UINT32_MAX && sRec.u32Wh_uWh == UINT32_MAX);
+    assert(strcmp(exec_scpi("DATA:LOG:SESS? 1"), "1500,0.0000,0.0000,4294.967295,4294.967295,25.00,0x08") == 0);
+
+    // 4. All remaining flush triggers (b) DCR completion, (c) Fault trip, (d) INP OFF (tested above), (e) *RST, (f) Failsafe drop
+    // Trigger (b): DCR completion (load_on ON -> pulse completes -> gate OFF -> flush)
+    el15_ctrl_reset(&g_ctrl);
+    el15_ctrl_set_opmode(&g_ctrl, EL15_OPMODE_DCR);
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    vEl15SessLogTick(&sLog, &g_ctrl, 2000U);
+    el15_ctrl_update_meas(&g_ctrl, 3.65f, 1.0f, 30.0f, 0.25f, 0U);
+    mock_gate_off(); // DCR phase 2 auto-OFF
+    vEl15SessLogTick(&sLog, &g_ctrl, 2520U);
+    assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
+
+    // Trigger (c): Protection fault (OVP -> gate_off_cb forces load_on=false FIRST -> flush with FAULT|SUMMARY)
+    el15_ctrl_reset(&g_ctrl);
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    vEl15SessLogTick(&sLog, &g_ctrl, 3000U);
+    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 1.0f, 30.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(!g_ctrl.load_on); // P1: load forced OFF before flush!
+    vEl15SessLogTick(&sLog, &g_ctrl, 3005U);
+    assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
+    assert(xEl15StorageReadSession(&sSt, sSt.u32SessCount - 1U, &sRec) == 0);
+    assert((sRec.u8Flags & (el15SESS_FLG_FAULT | el15SESS_FLG_SUMMARY)) == (el15SESS_FLG_FAULT | el15SESS_FLG_SUMMARY));
+    el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.0f, 30.0f, 0.005f, 0U);
+    el15_safety_clear(&g_ctrl.safety);
+
+    // Trigger (e): *RST preserves pre-*RST exact Ah/Wh in run-end summary!
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    g_ctrl.meas.u32Charge_Ah = 1U; g_ctrl.meas.u32Charge_uAh = 234567U;
+    g_ctrl.meas.u32Energy_Wh = 12U; g_ctrl.meas.u32Energy_uWh = 345678U;
+    vEl15SessLogTick(&sLog, &g_ctrl, 4000U);
+    exec_scpi("*RST");
+    assert(!g_ctrl.load_on && g_ctrl.meas.u32Charge_Ah == 0U && g_ctrl.meas.u32Charge_uAh == 0U);
+    vEl15SessLogTick(&sLog, &g_ctrl, 4010U);
+    assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
+    assert(xEl15StorageReadSession(&sSt, sSt.u32SessCount - 1U, &sRec) == 0);
+    assert(sRec.u32Ah_uAh == 1234567U && sRec.u32Wh_uWh == 12345678U && (sRec.u8Flags & el15SESS_FLG_SUMMARY));
+
+    // Trigger (f): Remote USB/BT failsafe drop
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on && g_ctrl.load_started_remote);
+    vEl15SessLogTick(&sLog, &g_ctrl, 5000U);
+    if (g_ctrl.load_on && g_ctrl.bt_failsafe_off && g_ctrl.load_started_remote) mock_gate_off();
+    assert(!g_ctrl.load_on);
+    vEl15SessLogTick(&sLog, &g_ctrl, 5050U);
+    assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
+
+    // 5. Circular rotation across el15LOG_MAX_SESSION_REC (2048) + full-buffer 256-rec wear check + CRC-8 readback
+    assert(xEl15StorageClearSession(&sSt) == 0);
+    uint32_t u32Er256 = 0U, u32Pr256 = 0U;
+    for (uint32_t b = 0U; b < 9U; b++) { // 9 * 256 = 2304 > 2048 -> rotates once to /log/session.old!
+        el15_ctrl_reset(&g_ctrl);
+        assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+        for (uint32_t s = 0U; s < 255U; s++) {
+            g_ctrl.meas.meas_v = 10.0f + (float)b;
+            g_ctrl.meas.meas_i = 0.5f;
+            vEl15SessLogTick(&sLog, &g_ctrl, b * 300000U + s * 1000U);
+        }
+        el15_ctrl_set_load(&g_ctrl, false);
+        vEl15SessLogTick(&sLog, &g_ctrl, b * 300000U + 255000U);
+        assert(sLog.u16Count == 256U);
+        u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
+        assert(xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 256);
+        if (b == 1U) { // Steady-state non-rotating full 256-record batch
+            u32Er256 = sNor.u32EraseCnt - u32Er0;
+            u32Pr256 = sNor.u32ProgCnt  - u32Pr0;
+        }
+    }
+    assert(sSt.u32SessCount == 256U); // 8 * 256 = 2048 rotated to .old; 9th batch = 256 recs in session.bin
+    assert(strcmp(exec_scpi("DATA:LOG:COUN?"), "256,0") == 0);
+    struct lfs_info sOldInfo;
+    assert(lfs_stat(&sSt.sLfs, "/log/session.old", &sOldInfo) == LFS_ERR_OK &&
+           sOldInfo.size == (lfs_size_t)(el15LOG_MAX_SESSION_REC * sizeof(el15_sess_rec_t)));
+    // Verify CRC-8 & data integrity on EVERY single readback record in rotated /log/session.bin
+    for (uint32_t i = 0U; i < sSt.u32SessCount; i++) {
+        assert(xEl15StorageReadSession(&sSt, i, &sRec) == 0);
+        assert(sRec.i32Volt_100uV == 180000); // Batch 8 -> 10 + 8 = 18.0 V
+    }
+    // Also verify partial-boundary split rotation (batch crossing 2048 mid-batch: 2040 + 20 -> 2048 in .old + 12 in .bin)
+    assert(xEl15StorageClearSession(&sSt) == 0);
+    el15_sess_rec_t asBatch[256];
+    memset(asBatch, 0, sizeof(asBatch));
+    for (uint32_t i = 0U; i < 256U; i++) { asBatch[i].u32Time_ms = i; asBatch[i].i32Volt_100uV = 50000; }
+    for (uint32_t b = 0U; b < 7U; b++) assert(xEl15StorageAppendSessionBatch(&sSt, asBatch, 256U) == 0);
+    assert(xEl15StorageAppendSessionBatch(&sSt, asBatch, 248U) == 0); // 7*256 + 248 = 2040
+    assert(sSt.u32SessCount == 2040U);
+    assert(xEl15StorageAppendSessionBatch(&sSt, asBatch, 20U) == 0);  // 8 fill to 2048 -> rotate -> 12 in new file
+    assert(sSt.u32SessCount == 12U);
+    for (uint32_t i = 0U; i < 12U; i++) {
+        assert(xEl15StorageReadSession(&sSt, i, &sRec) == 0 && sRec.u32Time_ms == (8U + i));
+    }
+    vEl15StorageUnmount(&sSt);
+
+    printf("[PASS] test_session_log_producer "
+           "(152-sec NOR wear/flush: 2rec=%uE/%uP | 61rec=%uE/%uP | %urec(10h)=%uE/%uP | 256rec=%uE/%uP)\n",
+           (unsigned)u32Er2, (unsigned)u32Pr2,
+           (unsigned)u32Er60, (unsigned)u32Pr60,
+           (unsigned)u16DecN, (unsigned)u32Er10h, (unsigned)u32Pr10h,
+           (unsigned)u32Er256, (unsigned)u32Pr256);
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -1716,6 +1975,7 @@ int main(void)
     test_oem_factory_cal();
     test_audit_regressions();
     test_group_a_accuracy_and_migration();
+    test_session_log_producer();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

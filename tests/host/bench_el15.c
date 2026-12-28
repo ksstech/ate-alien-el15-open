@@ -10,6 +10,7 @@
 #include "el15_plot_ctrl.h"
 #include "el15_profile.h"
 #include "el15_scpi.h"
+#include "el15_sess_log.h"
 #include "el15_ui.h"
 
 #include <math.h>
@@ -150,6 +151,20 @@ int main(int argc, char **argv)
         r[run] = (double)(t1 - t0) / 200000.0;
     }
     report_bench("el15_ctrl_update_meas (200k)", r, RUNS);
+
+    // 1b. Session log RAM producer tick (200,000 iters, load ON, outside 200 Hz hot path)
+    static el15_sess_log_t sBenchLog;
+    for (int run = 0; run < RUNS; run++) {
+        vEl15SessLogInit(&sBenchLog);
+        uint64_t t0 = now_ns();
+        for (uint32_t i = 0U; i < 200000U; i++) {
+            vEl15SessLogTick(&sBenchLog, &ctrl, i * 5U);
+        }
+        uint64_t t1 = now_ns();
+        g_sink += sBenchLog.u16Count + sBenchLog.u32Period_ms;
+        r[run] = (double)(t1 - t0) / 200000.0;
+    }
+    report_bench("vEl15SessLogTick (200k)", r, RUNS);
 
     // 2. Calibration & DAC loop (200,000 iters)
     for (int run = 0; run < RUNS; run++) {

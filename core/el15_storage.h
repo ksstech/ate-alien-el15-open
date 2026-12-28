@@ -59,7 +59,7 @@ typedef struct {
     uint32_t u32Ah_uAh;
     uint32_t u32Wh_uWh;
     int16_t  i16Temp_cC; // 0.01 degC
-    uint8_t  u8Flags;    // bit0=load_on, bit1=4W, bit2=fault
+    uint8_t  u8Flags;    // bit0=load_on, bit1=4W, bit2=fault, bit3=summary
     uint8_t  u8Crc8;
 } el15_sess_rec_t;
 
@@ -106,6 +106,7 @@ int     xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg);
 
 // Persistent session telemetry log (/log/session.bin)
 int     xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec);
+int     xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *psRecs, uint32_t u32Count);
 int     xEl15StorageReadSession(el15_storage_t *psSt, uint32_t u32Idx, el15_sess_rec_t *psOut);
 int     xEl15StorageClearSession(el15_storage_t *psSt);
 

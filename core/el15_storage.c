@@ -314,29 +314,51 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     return -3;
 }
 
+int xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *psRecs, uint32_t u32Count)
+{
+    if (!psSt || !psSt->bMounted || (!psRecs && u32Count > 0U)) return -1;
+    if (u32Count == 0U) return 0;
+
+    uint32_t u32Done = 0U;
+    while (u32Done < u32Count) {
+        if (psSt->u32SessCount >= el15LOG_MAX_SESSION_REC) {
+            (void)lfs_rename(&psSt->sLfs, "/log/session.bin", "/log/session.old");
+            psSt->u32SessCount = 0U;
+        }
+        uint32_t u32Space = el15LOG_MAX_SESSION_REC - psSt->u32SessCount;
+        uint32_t u32Chunk = u32Count - u32Done;
+        if (u32Chunk > u32Space) u32Chunk = u32Space;
+
+        lfs_file_t sFile;
+        struct lfs_file_config sFc;
+        memset(&sFc, 0, sizeof(sFc));
+        sFc.buffer = psSt->au8FileBuf;
+        if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/session.bin",
+                             LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &sFc) != LFS_ERR_OK) {
+            return -2;
+        }
+        uint32_t u32Written = 0U;
+        for (uint32_t i = 0U; i < u32Chunk; i++) {
+            el15_sess_rec_t sR = psRecs[u32Done + i];
+            sR.u8Crc8 = u8El15Crc8(&sR, offsetof(el15_sess_rec_t, u8Crc8));
+            if (lfs_file_write(&psSt->sLfs, &sFile, &sR, sizeof(sR)) != (lfs_ssize_t)sizeof(sR)) {
+                (void)lfs_file_close(&psSt->sLfs, &sFile);
+                return -3;
+            }
+            u32Written++;
+        }
+        if (lfs_file_close(&psSt->sLfs, &sFile) != LFS_ERR_OK) {
+            return -3;
+        }
+        psSt->u32SessCount += u32Written;
+        u32Done            += u32Written;
+    }
+    return 0;
+}
+
 int xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec)
 {
-    if (!psSt || !psSt->bMounted) return -1;
-    sRec.u8Crc8 = u8El15Crc8(&sRec, offsetof(el15_sess_rec_t, u8Crc8));
-
-    // Rotate cleanly when circular ceiling reached
-    if (psSt->u32SessCount >= el15LOG_MAX_SESSION_REC) {
-        (void)lfs_rename(&psSt->sLfs, "/log/session.bin", "/log/session.old");
-        psSt->u32SessCount = 0U;
-    }
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/session.bin",
-                         LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &sFc) != LFS_ERR_OK) {
-        return -2;
-    }
-    lfs_ssize_t xW = lfs_file_write(&psSt->sLfs, &sFile, &sRec, sizeof(sRec));
-    int iCl = lfs_file_close(&psSt->sLfs, &sFile);
-    if (xW != (lfs_ssize_t)sizeof(sRec) || iCl != LFS_ERR_OK) return -3;
-    psSt->u32SessCount++;
-    return 0;
+    return xEl15StorageAppendSessionBatch(psSt, &sRec, 1U);
 }
 
 int xEl15StorageReadSession(el15_storage_t *psSt, uint32_t u32Idx, el15_sess_rec_t *psOut)
