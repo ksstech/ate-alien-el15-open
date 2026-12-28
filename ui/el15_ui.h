@@ -77,6 +77,37 @@ typedef struct {
 // Updates live hardware self-test health displayed on DIAG screen.
 void vEl15UiSetHwHealth(uint8_t u8AdcType, bool bStorageMounted);
 
+// Non-blocking strip-sliced frame iterator state (P4-RT-01: 1 strip per main() iteration)
+typedef struct {
+    el15_screen_e eScr;
+    uint16_t      u16Bg;
+    uint16_t      u16Fg;
+    const char   *pcTag;
+    int16_t       i16Y;
+    int16_t       i16YEnd;
+    bool          bTopBarOnly;
+    bool          bActive;
+} el15_ui_frame_ctx_t;
+
+// Locks frame metadata (and PLOT column cache once) and resets strip cursor to y = 0.
+void vEl15UiFrameBegin(el15_ui_frame_ctx_t *psCtx,
+                       const el15_ui_state_t *psUi,
+                       const el15_ctrl_t *psCtrl,
+                       const el15_hist_t *psHist,
+                       bool bTopBarOnly);
+
+// Renders and flushes exactly ONE horizontal strip (<= el15STRIP_H rows).
+// Returns true while more strips remain, false once the frame completes (psCtx->bActive = false).
+bool bEl15UiFrameStep(el15_ui_frame_ctx_t *psCtx,
+                      const el15_ui_state_t *psUi,
+                      const el15_ctrl_t *psCtrl,
+                      const el15_prof_store_t *psProf,
+                      const el15_hist_t *psHist,
+                      const el15_disp_pwr_t *psDisp,
+                      uint16_t *pu16StripBuf,
+                      el15_strip_flush_fn pfFlush,
+                      void *pvUd);
+
 // Renders only the top 22 px status bar (strips 0..1) for fast periodic refresh on static screens.
 void vEl15UiRenderTopBarOnly(const el15_ui_state_t *psUi,
                              const el15_ctrl_t *psCtrl,

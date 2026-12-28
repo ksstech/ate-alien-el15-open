@@ -60,7 +60,8 @@ static el15_storage_t    g_sStorage;
 static el15_sess_log_t   g_sSessLog;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
-static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
+static el15_ui_state_t     g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
+static el15_ui_frame_ctx_t g_sUiFrame;
 static uint32_t          g_u32ToastUntil_ms = 0U;
 static bool              g_bUiDirty         = false;
 static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U, 0, 1U, el15DAC_HARD_OFF, 0U };
@@ -1522,7 +1523,8 @@ int main(void)
         DWT_CTRL  |= DWT_CTRL_CYCCNTENA;
     }
     vEl15PerfReset();
-    uint32_t u32LoopPrevCyc = DWT_CYCCNT;
+    uint32_t u32LoopPrevCyc   = DWT_CYCCNT;
+    uint32_t u32UiFrameCycAcc = 0U;
 #endif
     for (;;) {
 #if EL15_ENABLE_PERF
@@ -1766,27 +1768,61 @@ int main(void)
             vEl15BspFanDuty_pct(u8FanPct);
         }
 
-        if (g_bUiDirty || (u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake
-            bool bFull = g_bUiDirty;
-            g_bUiDirty   = false;
-            u32LastUi_ms = u32Now_ms;
-            if (g_sUi.pcToast && (int32_t)(u32Now_ms - g_u32ToastUntil_ms) >= 0) {
-                g_sUi.pcToast = NULL;
-                bFull = true;
-            }
-            if (g_sDisp.eState != el15DISP_SLEEP) {
-                if (!bFull && !el15_safety_is_tripped(&g_sCtrl.safety) &&
-                    bScreenIsStatic(g_sUi.eScreen) && !g_sUi.sEdit.bActive &&
-                    !g_sUi.sTextEdit.bActive && g_sUi.u8HelpPage == 0U && g_sUi.pcToast == NULL) {
-                    el15PERF_START(u32TopT0);
-                    vEl15UiRenderTopBarOnly(&g_sUi, &g_sCtrl, g_au16Strip, vFlushLcdStrip, NULL);
-                    el15PERF_END(el15PERF_UI_TOPBAR, u32TopT0);
-                } else {
-                    el15PERF_START(u32UiT0);
-                    vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp,
-                                       g_au16Strip, vFlushLcdStrip, NULL);
-                    el15PERF_END(el15PERF_UI_FRAME, u32UiT0);
+        // P4-RT-01: Non-blocking strip-sliced UI (1 strip per main() iteration) to keep 200 Hz control exact
+        if (g_sDisp.eState == el15DISP_SLEEP) {
+            g_sUiFrame.bActive = false;
+            g_bUiDirty         = false;
+#if EL15_ENABLE_PERF
+            u32UiFrameCycAcc   = 0U;
+#endif
+        } else {
+            bool bFaultPreempt = g_sUiFrame.bActive &&
+                                 el15_safety_is_tripped(&g_sCtrl.safety) &&
+                                 g_sUiFrame.eScr != el15SCR_FAULT;
+            if (g_bUiDirty || bFaultPreempt) {
+                g_bUiDirty   = false;
+                u32LastUi_ms = u32Now_ms;
+                if (g_sUi.pcToast && (int32_t)(u32Now_ms - g_u32ToastUntil_ms) >= 0) {
+                    g_sUi.pcToast = NULL;
                 }
+                vEl15UiFrameBegin(&g_sUiFrame, &g_sUi, &g_sCtrl, &g_sHist, false);
+#if EL15_ENABLE_PERF
+                u32UiFrameCycAcc = 0U;
+#endif
+            } else if (!g_sUiFrame.bActive && (u32Now_ms - u32LastUi_ms) >= 100U) {
+                u32LastUi_ms = u32Now_ms;
+                bool bFull = false;
+                if (g_sUi.pcToast && (int32_t)(u32Now_ms - g_u32ToastUntil_ms) >= 0) {
+                    g_sUi.pcToast = NULL;
+                    bFull = true;
+                }
+                bool bTopBarOnly = !bFull && !el15_safety_is_tripped(&g_sCtrl.safety) &&
+                                   bScreenIsStatic(g_sUi.eScreen) && !g_sUi.sEdit.bActive &&
+                                   !g_sUi.sTextEdit.bActive && g_sUi.u8HelpPage == 0U &&
+                                   g_sUi.pcToast == NULL;
+                vEl15UiFrameBegin(&g_sUiFrame, &g_sUi, &g_sCtrl, &g_sHist, bTopBarOnly);
+#if EL15_ENABLE_PERF
+                u32UiFrameCycAcc = 0U;
+#endif
+            }
+
+            if (g_sUiFrame.bActive) {
+                bool bTop = g_sUiFrame.bTopBarOnly;
+#if EL15_ENABLE_PERF
+                uint32_t u32StripT0 = DWT_CYCCNT;
+#endif
+                bool bMore = bEl15UiFrameStep(&g_sUiFrame, &g_sUi, &g_sCtrl, &g_sProf, &g_sHist,
+                                              &g_sDisp, g_au16Strip, vFlushLcdStrip, NULL);
+#if EL15_ENABLE_PERF
+                u32UiFrameCycAcc += (uint32_t)(DWT_CYCCNT - u32StripT0);
+                if (!bMore) {
+                    vEl15PerfRecordSpan(bTop ? el15PERF_UI_TOPBAR : el15PERF_UI_FRAME, 0UL, u32UiFrameCycAcc);
+                    u32UiFrameCycAcc = 0U;
+                }
+#else
+                (void)bTop;
+                (void)bMore;
+#endif
             }
         }
 

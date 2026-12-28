@@ -1998,6 +1998,105 @@ static void test_session_log_producer(void)
            (unsigned)u32Er256, (unsigned)u32Pr256);
 }
 
+static void test_ui_strip_sliced_parity_and_preemption(void)
+{
+    static uint16_t au16FbRef[el15LCD_W * el15LCD_H];
+    static uint16_t au16FbSlice[el15LCD_W * el15LCD_H];
+    static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    static el15_hist_t sH;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sH);
+    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    el15_ctrl_update_meas(&g_ctrl, 12.345f, 2.500f, 38.0f, 1.0f, 0U);
+    assert(!el15_safety_is_tripped(&g_ctrl.safety));
+    for (uint32_t i = 0U; i < 600U; i++) {
+        vEl15HistPush(&sH, (i == 300U) ? 240000 : 123450, 25000);
+    }
+
+    // 1. Bit-exact pixel & CRC32 parity across all 16 screens (exact 11 strips each)
+    for (uint8_t s = 0U; s <= (uint8_t)el15SCR_SCPI_TOPIC; s++) {
+        el15_ui_state_t sUi = { (el15_screen_e)s, 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+        memset(au16FbRef,   0, sizeof(au16FbRef));
+        memset(au16FbSlice, 0, sizeof(au16FbSlice));
+        vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+
+        el15_ui_frame_ctx_t sCtx;
+        vEl15UiFrameBegin(&sCtx, &sUi, &g_ctrl, &sH, false);
+        uint32_t u32Strips = 0U;
+        while (sCtx.bActive) {
+            (void)bEl15UiFrameStep(&sCtx, &sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+            u32Strips++;
+        }
+        assert(u32Strips == 11U);
+        assert(el15_crc32(au16FbSlice, sizeof(au16FbSlice)) == el15_crc32(au16FbRef, sizeof(au16FbRef)));
+        assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+    }
+
+    // 2. Bit-exact parity on MENU + HELP overlay (Page 1 & Page 2) and TopBarOnly (exact 2 strips)
+    for (uint8_t pg = 1U; pg <= 2U; pg++) {
+        el15_ui_state_t sHelp = { el15SCR_MENU, 2U, NULL, 0U, {0}, {0}, pg, NULL, false };
+        memset(au16FbRef,   0, sizeof(au16FbRef));
+        memset(au16FbSlice, 0, sizeof(au16FbSlice));
+        vEl15UiRenderFrame(&sHelp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+
+        el15_ui_frame_ctx_t sCtx;
+        vEl15UiFrameBegin(&sCtx, &sHelp, &g_ctrl, &sH, false);
+        uint32_t u32Strips = 0U;
+        while (sCtx.bActive) {
+            (void)bEl15UiFrameStep(&sCtx, &sHelp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+            u32Strips++;
+        }
+        assert(u32Strips == 11U);
+        assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+    }
+
+    el15_ui_state_t sTop = { el15SCR_SCPI_TOPIC, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    memset(au16FbRef,   0x5AU, sizeof(au16FbRef));
+    memset(au16FbSlice, 0x5AU, sizeof(au16FbSlice));
+    vEl15UiRenderTopBarOnly(&sTop, &g_ctrl, au16Strip, vHostFlushFb, au16FbRef);
+    el15_ui_frame_ctx_t sTopCtx;
+    vEl15UiFrameBegin(&sTopCtx, &sTop, &g_ctrl, &sH, true);
+    uint32_t u32TopStrips = 0U;
+    while (sTopCtx.bActive) {
+        (void)bEl15UiFrameStep(&sTopCtx, &sTop, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+        u32TopStrips++;
+    }
+    assert(u32TopStrips == 2U);
+    assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+
+    // 3. Mid-frame P1 fault preemption: step 4 strips on LOAD, trip OVP, restart from y=0 -> matches FAULT bit-exact
+    el15_ui_state_t sLoad = { el15SCR_LOAD, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    memset(au16FbSlice, 0, sizeof(au16FbSlice));
+    el15_ui_frame_ctx_t sPreCtx;
+    vEl15UiFrameBegin(&sPreCtx, &sLoad, &g_ctrl, &sH, false);
+    for (int k = 0; k < 4; k++) {
+        assert(bEl15UiFrameStep(&sPreCtx, &sLoad, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice));
+    }
+    assert(sPreCtx.bActive && sPreCtx.eScr == el15SCR_LOAD);
+    // Trip OVP fault mid-frame -> preempt immediately from y=0
+    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 0.0f, 38.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(el15_safety_is_tripped(&g_ctrl.safety));
+    vEl15UiFrameBegin(&sPreCtx, &sLoad, &g_ctrl, &sH, false);
+    assert(sPreCtx.eScr == el15SCR_FAULT && sPreCtx.i16Y == 0);
+    uint32_t u32FltStrips = 0U;
+    while (sPreCtx.bActive) {
+        (void)bEl15UiFrameStep(&sPreCtx, &sLoad, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+        u32FltStrips++;
+    }
+    assert(u32FltStrips == 11U);
+
+    memset(au16FbRef, 0, sizeof(au16FbRef));
+    vEl15UiRenderFrame(&sLoad, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+    assert(el15_crc32(au16FbSlice, sizeof(au16FbSlice)) == el15_crc32(au16FbRef, sizeof(au16FbRef)));
+    assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+    printf("[PASS] test_ui_strip_sliced_parity_and_preemption (16 screens + HELP + TopBar + P1 fault preempt)\n");
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -2076,6 +2175,7 @@ int main(void)
     test_audit_regressions();
     test_group_a_accuracy_and_migration();
     test_session_log_producer();
+    test_ui_strip_sliced_parity_and_preemption();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif

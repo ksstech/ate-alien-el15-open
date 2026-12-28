@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Non-Blocking Strip-Sliced UI Rendering & P1 Fault Preemption (`P4-RT-01`, `ui/el15_ui.{h,c}`, `app/el15_main.c`, `tests/host/test_el15.c`, `docs/TODO.md`):**
+  - Added zero-heap strip-slice iterator (`el15_ui_frame_ctx_t`, `vEl15UiFrameBegin()`, `bEl15UiFrameStep()`) and refactored `vEl15UiRenderFrame()` and `vEl15UiRenderTopBarOnly()` onto it with zero duplication (`-336 B` ZW Flash saved to `112,232 B` `ATK_PROTO=1` / `14,744 B` free, `+16 B` SRAM, `libgcc.a = 40 B`).
+  - Added BPE overlay text-row strip clipping in `vRenderHelpOverlay()` to skip redundant BPE decodes on strips outside the card text rows.
+  - Replaced blocking full-frame UI blits in `app/el15_main.c` with 1-strip-per-iteration stepping, immediate `SLEEP` cancellation, immediate P1 fault and `g_bUiDirty` preemption from `y = 0`, and per-frame `EL15_PERF=1` cycle accumulation.
+  - Added `test_ui_strip_sliced_parity_and_preemption()` verifying bit-exact CRC32/pixel parity across all 16 screens (`11` strips), `MENU+HELP` Pages 1–2, `TopBarOnly` (`2` strips), and mid-frame P1 OVP preemption (`16/16` ASan/UBSan PASS `EL15_PERF=0`, `17/17` PASS `EL15_PERF=1`; live HW 2.0 `200 Hz` verification pending post-audit OTA check).
 - **Live HW 2.0 Silicon A/B `DWT->CYCCNT` Verification (`8922542` vs `ffa4cb8` @ `240 MHz`) & Pinned CI `14.2.rel1` Hardware Check (`docs/TODO.md`, `CHANGELOG.md`):**
   - Captured apples-to-apples live `240 MHz` AT32F403A `DWT->CYCCNT` silicon benchmarks on HW 2.0 (`arm-none-eabi-gcc 16.2.0`, `EL15_PERF=1`, `0,"No error"` on both runs):
     - `ctrl_200hz` (`el15_ctrl_update_meas` + `vActiveLoadRegulateTick` + `vEl15HistPush`): **`1,549 → 392` cycles avg (`6.45 → 1.63 µs`, `-74.7%` / `4.0×` faster)**, **`1,649 → 502` cycles max (`6.87 → 2.09 µs`, `-69.6%`)**.

@@ -1263,26 +1263,32 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
     vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
     vEl15StripRect(psSt, (int16_t)(px + 2), (int16_t)(py + 2), (int16_t)(pw - 4), 19, COL_BLUE_BG);
 
-    // A3: Zero-SRAM BPE decode directly into stack buffer (<= 224 B stack, 0 B static SRAM)
-    uint8_t u8Card = (psUi->u8HelpPage == 1U) ? u8FocusHelpCardIdx(eScr, psUi) : 53U;
-    char acCard[el15HELP_CARD_BUF_SZ];
-    const char *pcBody = "";
-    (void)xEl15HelpFocusCard(u8Card, acCard, sizeof(acCard), &pcBody);
+    // P4-RT-01: Skip BPE decode on strips outside the title + 5 body text rows [py+4 .. py+103)
+    if (psSt->i16Sy < (int16_t)(py + 23 + 5 * 16) && (psSt->i16Sy + psSt->i16Sh) > (int16_t)(py + 4)) {
+        // A3: Zero-SRAM BPE decode directly into stack buffer (<= 224 B stack, 0 B static SRAM)
+        uint8_t u8Card = (psUi->u8HelpPage == 1U) ? u8FocusHelpCardIdx(eScr, psUi) : 53U;
+        char acCard[el15HELP_CARD_BUF_SZ];
+        const char *pcBody = "";
+        (void)xEl15HelpFocusCard(u8Card, acCard, sizeof(acCard), &pcBody);
 
-    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), acCard, COL_TEXT, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 4),
-                          (psUi->u8HelpPage == 1U) ? "HELP 1/2" : "HELP 2/2", COL_KEY, el15FONT_MD);
-    const char *p = pcBody;
-    for (int i = 0; i < 5 && p && *p; i++) {
-        char acLn[el15HELP_BODY_LINE_BUF_SZ];
-        _Static_assert(sizeof(acLn) > el15HELP_MAX_BODY_LINE_LEN, "acLn smaller than longest focus body line");
-        size_t k = 0U;
-        while (*p && *p != '\n' && k + 1U < sizeof(acLn)) acLn[k++] = *p++;
-        acLn[k] = '\0';
-        while (*p && *p != '\n') p++; // P3-2: Skip remainder of any over-long line so tail never spills
-        if (*p == '\n') p++;
-        uint16_t col = (i == 4) ? COL_CYAN : ((i == 3) ? COL_MUTED : COL_TEXT);
-        vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 23 + i * 16), acLn, col, el15FONT_MD);
+        vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), acCard, COL_TEXT, el15FONT_MD);
+        vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 4),
+                              (psUi->u8HelpPage == 1U) ? "HELP 1/2" : "HELP 2/2", COL_KEY, el15FONT_MD);
+        const char *p = pcBody;
+        for (int i = 0; i < 5 && p && *p; i++) {
+            char acLn[el15HELP_BODY_LINE_BUF_SZ];
+            _Static_assert(sizeof(acLn) > el15HELP_MAX_BODY_LINE_LEN, "acLn smaller than longest focus body line");
+            size_t k = 0U;
+            while (*p && *p != '\n' && k + 1U < sizeof(acLn)) acLn[k++] = *p++;
+            acLn[k] = '\0';
+            while (*p && *p != '\n') p++; // P3-2: Skip remainder of any over-long line so tail never spills
+            if (*p == '\n') p++;
+            int16_t ly = (int16_t)(py + 23 + i * 16);
+            if (ly + 16 > psSt->i16Sy && ly < psSt->i16Sy + psSt->i16Sh) {
+                uint16_t col = (i == 4) ? COL_CYAN : ((i == 3) ? COL_MUTED : COL_TEXT);
+                vEl15StripTextAa(psSt, (int16_t)(px + 8), ly, acLn, col, el15FONT_MD);
+            }
+        }
     }
     vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 19),
                            (psUi->u8HelpPage == 2U) ? "◀▶ Page 1/2  OK SCPI  ↩ Close"
@@ -1316,57 +1322,58 @@ static const char *pcScreenTopTag(el15_screen_e eScr, const el15_ctrl_t *psCtrl,
     }
 }
 
-void vEl15UiRenderTopBarOnly(const el15_ui_state_t *psUi,
-                             const el15_ctrl_t *psCtrl,
-                             uint16_t *pu16StripBuf,
-                             el15_strip_flush_fn pfFlush,
-                             void *pvUd)
+void vEl15UiFrameBegin(el15_ui_frame_ctx_t *psCtx,
+                       const el15_ui_state_t *psUi,
+                       const el15_ctrl_t *psCtrl,
+                       const el15_hist_t *psHist,
+                       bool bTopBarOnly)
 {
-    if (!psUi || !psCtrl || !pu16StripBuf || !pfFlush) return;
-    el15_screen_e eScr = el15_safety_is_tripped(&psCtrl->safety) ? el15SCR_FAULT : psUi->eScreen;
-    uint16_t u16Bg = COL_CYAN, u16Fg = COL_DARK;
-    const char *pcTag = pcScreenTopTag(eScr, psCtrl, &u16Bg, &u16Fg);
-
-    // Top bar occupies y = 0..21 (22 rows -> 2 strips: 0..15 and 16..21)
-    for (int16_t y = 0; y < 22; y = (int16_t)(y + (int16_t)el15STRIP_H)) {
-        int16_t sh = (int16_t)el15STRIP_H;
-        if (y + sh > 22) sh = (int16_t)(22 - y);
-        el15_strip_t sSt = { pu16StripBuf, (int16_t)el15LCD_W, y, sh };
-        vEl15StripFill(&sSt, COL_BG);
-        vDrawTopBar(&sSt, pcTag, u16Bg, u16Fg, psCtrl);
-        pfFlush(y, sh, pu16StripBuf, pvUd);
+    if (!psCtx || !psUi || !psCtrl) {
+        if (psCtx) psCtx->bActive = false;
+        return;
+    }
+    psCtx->eScr        = el15_safety_is_tripped(&psCtrl->safety) ? el15SCR_FAULT : psUi->eScreen;
+    psCtx->u16Bg       = COL_CYAN;
+    psCtx->u16Fg       = COL_DARK;
+    psCtx->pcTag       = pcScreenTopTag(psCtx->eScr, psCtrl, &psCtx->u16Bg, &psCtx->u16Fg);
+    psCtx->i16Y        = 0;
+    psCtx->i16YEnd     = bTopBarOnly ? 22 : (int16_t)el15LCD_H;
+    psCtx->bTopBarOnly = bTopBarOnly;
+    psCtx->bActive     = true;
+    if (!bTopBarOnly && psCtx->eScr == el15SCR_PLOT) {
+        vPreparePlotCache(psUi, psHist);
     }
 }
 
-void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
-                        const el15_ctrl_t *psCtrl,
-                        const el15_prof_store_t *psProf,
-                        const el15_hist_t *psHist,
-                        const el15_disp_pwr_t *psDisp,
-                        uint16_t *pu16StripBuf,
-                        el15_strip_flush_fn pfFlush,
-                        void *pvUd)
+bool bEl15UiFrameStep(el15_ui_frame_ctx_t *psCtx,
+                      const el15_ui_state_t *psUi,
+                      const el15_ctrl_t *psCtrl,
+                      const el15_prof_store_t *psProf,
+                      const el15_hist_t *psHist,
+                      const el15_disp_pwr_t *psDisp,
+                      uint16_t *pu16StripBuf,
+                      el15_strip_flush_fn pfFlush,
+                      void *pvUd)
 {
-    if (!psUi || !psCtrl || !pu16StripBuf || !pfFlush) {
-        return;
+    if (!psCtx || !psCtx->bActive || !psUi || !psCtrl || !pu16StripBuf || !pfFlush) {
+        if (psCtx) psCtx->bActive = false;
+        return false;
     }
-    el15_screen_e eScr = el15_safety_is_tripped(&psCtrl->safety) ? el15SCR_FAULT : psUi->eScreen;
-    uint16_t u16Bg = COL_CYAN, u16Fg = COL_DARK;
-    const char *pcTag = pcScreenTopTag(eScr, psCtrl, &u16Bg, &u16Fg);
-
-    if (eScr == el15SCR_PLOT) {
-        vPreparePlotCache(psUi, psHist);
+    int16_t y = psCtx->i16Y;
+    if (y >= psCtx->i16YEnd) {
+        psCtx->bActive = false;
+        return false;
     }
+    int16_t sh = (int16_t)el15STRIP_H;
+    if (y + sh > psCtx->i16YEnd) {
+        sh = (int16_t)(psCtx->i16YEnd - y);
+    }
+    el15_strip_t sSt = { pu16StripBuf, (int16_t)el15LCD_W, y, sh };
+    vEl15StripFill(&sSt, COL_BG);
+    vDrawTopBar(&sSt, psCtx->pcTag, psCtx->u16Bg, psCtx->u16Fg, psCtrl);
 
-    for (int16_t y = 0; y < (int16_t)el15LCD_H; y = (int16_t)(y + (int16_t)el15STRIP_H)) {
-        int16_t sh = (int16_t)el15STRIP_H;
-        if (y + sh > (int16_t)el15LCD_H) {
-            sh = (int16_t)((int16_t)el15LCD_H - y);
-        }
-        el15_strip_t sSt = { pu16StripBuf, (int16_t)el15LCD_W, y, sh };
-        vEl15StripFill(&sSt, COL_BG);
-        vDrawTopBar(&sSt, pcTag, u16Bg, u16Fg, psCtrl);
-
+    if (!psCtx->bTopBarOnly) {
+        el15_screen_e eScr = psCtx->eScr;
         switch (eScr) {
         case el15SCR_MAIN:       vRenderMain(&sSt, psUi, psCtrl, psProf); break;
         case el15SCR_MODE:       vRenderMode(&sSt, psUi, psProf); break;
@@ -1399,6 +1406,40 @@ void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
             vEl15StripRect(&sSt, 0, 150, 320, 1, u16Tfg);
             vEl15StripTextCenterAa(&sSt, 160, 152, psUi->pcToast, u16Tfg, el15FONT_MD);
         }
-        pfFlush(y, sh, pu16StripBuf, pvUd);
     }
+    pfFlush(y, sh, pu16StripBuf, pvUd);
+
+    psCtx->i16Y = (int16_t)(y + sh);
+    if (psCtx->i16Y >= psCtx->i16YEnd) {
+        psCtx->bActive = false;
+        return false;
+    }
+    return true;
+}
+
+void vEl15UiRenderTopBarOnly(const el15_ui_state_t *psUi,
+                             const el15_ctrl_t *psCtrl,
+                             uint16_t *pu16StripBuf,
+                             el15_strip_flush_fn pfFlush,
+                             void *pvUd)
+{
+    if (!psUi || !psCtrl || !pu16StripBuf || !pfFlush) return;
+    el15_ui_frame_ctx_t sCtx;
+    vEl15UiFrameBegin(&sCtx, psUi, psCtrl, NULL, true);
+    while (bEl15UiFrameStep(&sCtx, psUi, psCtrl, NULL, NULL, NULL, pu16StripBuf, pfFlush, pvUd)) {}
+}
+
+void vEl15UiRenderFrame(const el15_ui_state_t *psUi,
+                        const el15_ctrl_t *psCtrl,
+                        const el15_prof_store_t *psProf,
+                        const el15_hist_t *psHist,
+                        const el15_disp_pwr_t *psDisp,
+                        uint16_t *pu16StripBuf,
+                        el15_strip_flush_fn pfFlush,
+                        void *pvUd)
+{
+    if (!psUi || !psCtrl || !pu16StripBuf || !pfFlush) return;
+    el15_ui_frame_ctx_t sCtx;
+    vEl15UiFrameBegin(&sCtx, psUi, psCtrl, psHist, false);
+    while (bEl15UiFrameStep(&sCtx, psUi, psCtrl, psProf, psHist, psDisp, pu16StripBuf, pfFlush, pvUd)) {}
 }
