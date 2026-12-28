@@ -109,13 +109,14 @@ static int addr_allowed(uint32_t addr, uint32_t len)
     if (flash_bytes == 0 || flash_bytes > 1024UL * 1024UL) {
         flash_bytes = 1024UL * 1024UL; // AT32F403AVGT7 verified 1 MB dual-bank Flash
     }
-    if (addr >= AT32_FLASH_BASE && (addr + len) <= (AT32_FLASH_BASE + flash_bytes)) {
+    // D-03: Overflow-safe subtraction bounds checks (prevent 32-bit wrap at 0xFFFFxxxx)
+    if (len <= flash_bytes && addr >= AT32_FLASH_BASE && (addr - AT32_FLASH_BASE) <= (flash_bytes - len)) {
         return 1;
     }
-    if (addr >= AT32_UID_BASE && (addr + len) <= (AT32_UID_BASE + 12UL)) {
+    if (len <= 12UL && addr >= AT32_UID_BASE && (addr - AT32_UID_BASE) <= (12UL - len)) {
         return 1;
     }
-    if (addr >= AT32_OPT_BASE && (addr + len) <= (AT32_OPT_BASE + AT32_OPT_SIZE)) {
+    if (len <= AT32_OPT_SIZE && addr >= AT32_OPT_BASE && (addr - AT32_OPT_BASE) <= (AT32_OPT_SIZE - len)) {
         return 1;
     }
     return 0;

@@ -12,9 +12,21 @@
 #define LTD_CMD_WREG(r, n)  ((uint8_t)(0x40U | (((r) & 3U) << 2) | (((n) - 1U) & 3U)))
 
 // SC1641 (AD7793-compatible) SPI commands (verified v1_seg1 @ 0x08001432, 0x0800144C)
-#define SC_CMD_READ_STAT 0x40U
-#define SC_CMD_READ_ID   0x60U
-#define SC_CMD_READ_DATA 0x58U
+#define SC_CMD_WRITE_MODE 0x08U
+#define SC_CMD_WRITE_CFG  0x10U
+#define SC_CMD_READ_STAT  0x40U
+#define SC_CMD_READ_ID    0x60U
+#define SC_CMD_READ_DATA  0x58U
+
+static uint8_t u8Sc1641FsForRate(uint16_t u16Rate_sps)
+{
+    // AD7793/SC1641 FS[3:0] update rate encoding (internal 64 kHz clock)
+    if (u16Rate_sps >= 350U) return 0x01U; // 470 Hz
+    if (u16Rate_sps >= 180U) return 0x02U; // 242 Hz
+    if (u16Rate_sps >= 90U)  return 0x03U; // 123 Hz
+    if (u16Rate_sps >= 55U)  return 0x04U; // 62 Hz
+    return 0x05U;                          // 50 Hz
+}
 
 static uint8_t u8LtdReg1ForRate(uint16_t u16Rate_sps)
 {
@@ -93,7 +105,15 @@ el15_adc_type_e eEl15AdcDetectAndInit(el15_adc_drv_t *psDrv, uint16_t u16Rate_sp
 
     // AD7793/SC1641 low nibble ID is 0xB (or 0xA for AD7792-class)
     if ((u8Id & 0x0FU) == 0x0BU || (u8Id & 0x0FU) == 0x0AU) {
+        // Program MODE register (continuous conversion + filter rate) and initial CONFIG (ch 0)
+        psDrv->pfCsSet(false, psDrv->pvUd);
+        psDrv->pfSpiXfer(SC_CMD_WRITE_MODE, psDrv->pvUd);
+        psDrv->pfSpiXfer(0x00U, psDrv->pvUd);
+        psDrv->pfSpiXfer(u8Sc1641FsForRate(u16Rate_sps), psDrv->pvUd);
+        psDrv->pfCsSet(true, psDrv->pvUd);
+
         psDrv->eType = el15ADC_SC1641;
+        (void)xEl15AdcSetMux(psDrv, 0U);
         return el15ADC_SC1641;
     }
 

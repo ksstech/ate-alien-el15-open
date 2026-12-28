@@ -89,6 +89,22 @@ uint16_t u16El15BspDacGetFine(void)
     return (uint16_t)(DAC_D2DTH12R & 0x0FFFUL);
 }
 
+#define NVIC_ISER1      REG32(0xE000E104UL) // IRQ 32..63 enable (USART1 = IRQ 37 -> bit 5)
+#define NVIC_ICER1      REG32(0xE000E184UL) // IRQ 32..63 disable
+#define USART1_IRQ_BIT  (1UL << 5)
+
+static el15_rx_ring_t *s_psBtRing = NULL;
+
+void vEl15BspEarlySafeOff(void)
+{
+    // A-26: Enable GPIOA, TMR2, and DAC clocks before writing gate-OFF registers
+    CRM_APB2EN |= (1UL << 2);
+    CRM_APB1EN |= (1UL << 0) | (1UL << 29);
+    GPIO_CLR(GPIOA_BASE) = (1UL << 1) | (1UL << 2);
+    DAC_D12RD = 0x0FFF0000UL;
+    TMR2_C2DT = 0UL;
+}
+
 void vEl15BspGateForceOff(void)
 {
     // P1 (v2_seg1:0x080098C8): PA1=0, PA2=0, DAC1=0, DAC2=4095 (inverting vernier max-OFF), PB3=0
@@ -226,10 +242,15 @@ void vEl15BspIoInit(void)
     // PB9 reverse-polarity / fault sense input (floating, verified v2_seg1:0x08009A48)
     vGpioCfgPin(GPIOB_BASE, 9U, 0x4U);
 
-    // PA6 analog input for ADC2_IN6
+    // PA6 analog input for ADC2_IN6 + AT32 ADC2 calibration sequence (A-11)
     vGpioCfgPin(GPIOA_BASE, 6U, 0x0U);
     ADC2_SPT2  = (7UL << 18); // Max sample time on ch6
     ADC2_CTRL2 = (1UL << 0) | (7UL << 17) | (1UL << 20); // ADCEN | SWTRG | OCTEN
+    for (volatile uint32_t i = 0U; i < 2000UL; i++) {}   // t_STAB after ADCEN
+    ADC2_CTRL2 |= (1UL << 3);                            // ADCALINIT (reset cal)
+    for (uint32_t g = 100000UL; ((ADC2_CTRL2 & (1UL << 3)) != 0UL) && g--; ) {}
+    ADC2_CTRL2 |= (1UL << 2);                            // ADCAL (start cal)
+    for (uint32_t g = 100000UL; ((ADC2_CTRL2 & (1UL << 2)) != 0UL) && g--; ) {}
 
     // PA1 (bank-2 current enable) & PA2 (CC=0/CV=1 loop mux): force LOW at boot (P1, v2_seg1:0x08009A76)
     GPIO_CLR(GPIOA_BASE) = (1UL << 1) | (1UL << 2);
@@ -332,12 +353,17 @@ void vEl15BspSpi4Bind(el15_adc_drv_t *psDrv)
 
 static void vBtSendAt(const char *pcCmd)
 {
+    // Pause USART1 RX IRQ while draining local AT response so AT replies do not enter SCPI ring
+    vEl15BspBtIrqMask(true);
     uint32_t u32Len = 0U;
     while (pcCmd[u32Len] != '\0') u32Len++;
     vEl15BspBtWrite((const uint8_t *)pcCmd, u32Len);
-    vSpi4Delay_ms(50U, NULL);
+    vSpi4Delay_ms(40U, NULL);
     uint8_t au8Drain[64];
     while (u32El15BspBtPollRead(au8Drain, sizeof(au8Drain)) > 0U) {}
+    if (s_psBtRing) {
+        vEl15BspBtIrqMask(false);
+    }
 }
 
 void vEl15BspBtSetEnable(bool bEn)
@@ -351,6 +377,88 @@ void vEl15BspBtSetEnable(bool bEn)
     } else {
         vBtSendAt("AT+SBSW0\r\n");
         vBtSendAt("AT+SSSW0\r\n");
+    }
+}
+
+void vEl15BspBtSetName(const char *pcName)
+{
+    if (!pcName || !pcName[0]) return;
+    // C-01 + D-04: Validate strict [A-Za-z0-9_-] 1..9 chars before forming AT commands
+    char acClean[10];
+    uint32_t n = 0U;
+    while (pcName[n] && n < 9U) {
+        char ch = pcName[n];
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
+            return;
+        }
+        acClean[n++] = ch;
+    }
+    acClean[n] = '\0';
+
+    char acCmd[24];
+    static const char acBlePre[] = "AT+SBN";
+    static const char acBleSuf[] = "_BLE\r\n";
+    uint32_t k = 0U;
+    for (uint32_t i = 0U; acBlePre[i]; i++) acCmd[k++] = acBlePre[i];
+    for (uint32_t i = 0U; i < n; i++)       acCmd[k++] = acClean[i];
+    for (uint32_t i = 0U; acBleSuf[i]; i++) acCmd[k++] = acBleSuf[i];
+    acCmd[k] = '\0';
+    vBtSendAt(acCmd);
+
+    static const char acSppPre[] = "AT+SSN";
+    static const char acSppSuf[] = "_SPP\r\n";
+    k = 0U;
+    for (uint32_t i = 0U; acSppPre[i]; i++) acCmd[k++] = acSppPre[i];
+    for (uint32_t i = 0U; i < n; i++)       acCmd[k++] = acClean[i];
+    for (uint32_t i = 0U; acSppSuf[i]; i++) acCmd[k++] = acSppSuf[i];
+    acCmd[k] = '\0';
+    vBtSendAt(acCmd);
+}
+
+void vEl15BspBtIrqMask(bool bMask)
+{
+    if (bMask) {
+        NVIC_ICER1 = USART1_IRQ_BIT;
+    } else {
+        NVIC_ISER1 = USART1_IRQ_BIT;
+    }
+    __asm__ volatile("dsb\nisb" ::: "memory");
+}
+
+void vEl15BspBtBindRing(el15_rx_ring_t *psRing)
+{
+    vEl15BspBtIrqMask(true);
+    s_psBtRing = psRing;
+    if (psRing) {
+        // Clear any stale STS/DT error flags before enabling RXNE + ERR IRQ (A-08)
+        (void)USART1_STS;
+        (void)USART1_DT;
+        USART1_CTRL1 |= (1UL << 5); // RDBFIE
+        USART1_CTRL3 |= (1UL << 0); // ERRIE
+        vEl15BspBtIrqMask(false);
+    } else {
+        USART1_CTRL1 &= ~(1UL << 5);
+        USART1_CTRL3 &= ~(1UL << 0);
+    }
+}
+
+void USART1_IRQHandler(void)
+{
+    uint32_t u32Sts = USART1_STS;
+    // A-08 Guardrail #3: On AT32F403A, ROERR/FERR/NERR/PERR clear via STS read followed by DT read
+    if (u32Sts & ((1UL << 3) | (1UL << 2) | (1UL << 1) | (1UL << 0))) {
+        (void)USART1_DT;
+        if (s_psBtRing) {
+            el15_rx_ring_mark_reset(s_psBtRing);
+        }
+        return;
+    }
+    while ((USART1_STS & (1UL << 5)) != 0UL) {
+        uint8_t u8Ch = (uint8_t)(USART1_DT & 0xFFUL);
+        if (s_psBtRing) {
+            el15_rx_ring_push(s_psBtRing, &u8Ch, 1U);
+        }
     }
 }
 
@@ -384,7 +492,9 @@ void vEl15BspBtInit(void)
 void vEl15BspBtWrite(const uint8_t *pu8Data, uint32_t u32Len)
 {
     for (uint32_t i = 0U; i < u32Len; i++) {
-        while ((USART1_STS & (1UL << 7)) == 0UL) {} // TDBE
+        uint32_t u32Guard = 200000UL; // Bounded wait (~4 ms max per byte)
+        while (((USART1_STS & (1UL << 7)) == 0UL) && u32Guard--) {} // TDBE
+        if ((USART1_STS & (1UL << 7)) == 0UL) break;
         USART1_DT = pu8Data[i];
     }
 }

@@ -15,13 +15,14 @@ extern "C" {
 
 #define el15LOG_CACHE_SZ        256U
 #define el15LOG_LOOKAHEAD_SZ    64U
-#define el15LOG_MAX_SESSION_REC 4096U // 96 KiB circular session log ceiling
+#define el15LOG_MAX_SESSION_REC 2048U // 48 KiB circular session log ceiling (guarantees OTA headroom)
 #define el15LOG_MAX_EVENT_REC   512U  // 4 KiB circular freestanding error/fault ring
-#define el15SETTINGS_MAGIC      0x454C5331UL // "ELS1"
+#define el15SETTINGS_MAGIC      0x454C5332UL // "ELS2"
 
 // CRC32-protected persistent instrument settings (/cfg/settings.bin)
 typedef struct {
     uint32_t u32Magic;
+    uint32_t u32Reserved;
     double   dOvp_V;
     double   dOcp_A;
     double   dOpp_W;
@@ -37,6 +38,7 @@ typedef struct {
     double   dDcrI2_A;
     uint32_t u32DimDelay_ms;
     uint32_t u32SleepDelay_ms;
+    char     acBleName[12];
     uint8_t  u8UvpEnabled;
     uint8_t  u8ActiveLvl;
     uint8_t  u8DimLvl;
@@ -44,7 +46,7 @@ typedef struct {
     uint8_t  u8RemoteSense;
     uint8_t  u8BuzzerLvl;
     uint8_t  u8BootMode;
-    uint8_t  u8Pad;
+    uint8_t  u8BtFailsafeOff;
     uint32_t u32Crc32;
 } el15_settings_t;
 

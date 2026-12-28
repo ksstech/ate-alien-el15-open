@@ -154,10 +154,35 @@ int xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg)
     if (!psSt || !psSt->bMounted || !psCfg) {
         return -1;
     }
-    el15_settings_t sOut = *psCfg;
-    sOut.u32Magic = el15SETTINGS_MAGIC;
-    sOut.u8Pad    = 0U;
-    sOut.u32Crc32 = el15_crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
+    el15_settings_t sOut;
+    memset(&sOut, 0, sizeof(sOut));
+    sOut.u32Magic         = el15SETTINGS_MAGIC;
+    sOut.u32Reserved      = 0U;
+    sOut.dOvp_V           = psCfg->dOvp_V;
+    sOut.dOcp_A           = psCfg->dOcp_A;
+    sOut.dOpp_W           = psCfg->dOpp_W;
+    sOut.dOtp_degC        = psCfg->dOtp_degC;
+    sOut.dUvp_V           = psCfg->dUvp_V;
+    sOut.dCurr_A          = psCfg->dCurr_A;
+    sOut.dVolt_V          = psCfg->dVolt_V;
+    sOut.dRes_Ohm         = psCfg->dRes_Ohm;
+    sOut.dPow_W           = psCfg->dPow_W;
+    sOut.dBatt_A          = psCfg->dBatt_A;
+    sOut.dBattCut_V       = psCfg->dBattCut_V;
+    sOut.dDcrI1_A         = psCfg->dDcrI1_A;
+    sOut.dDcrI2_A         = psCfg->dDcrI2_A;
+    sOut.u32DimDelay_ms   = psCfg->u32DimDelay_ms;
+    sOut.u32SleepDelay_ms = psCfg->u32SleepDelay_ms;
+    strncpy(sOut.acBleName, psCfg->acBleName, sizeof(sOut.acBleName) - 1U);
+    sOut.u8UvpEnabled     = psCfg->u8UvpEnabled ? 1U : 0U;
+    sOut.u8ActiveLvl      = psCfg->u8ActiveLvl;
+    sOut.u8DimLvl         = psCfg->u8DimLvl;
+    sOut.u8BtEnabled      = psCfg->u8BtEnabled ? 1U : 0U;
+    sOut.u8RemoteSense    = psCfg->u8RemoteSense ? 1U : 0U;
+    sOut.u8BuzzerLvl      = psCfg->u8BuzzerLvl;
+    sOut.u8BootMode       = psCfg->u8BootMode;
+    sOut.u8BtFailsafeOff  = psCfg->u8BtFailsafeOff ? 1U : 0U;
+    sOut.u32Crc32         = el15_crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
 
     lfs_file_t sFile;
     struct lfs_file_config sFc;

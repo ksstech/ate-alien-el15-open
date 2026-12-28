@@ -57,8 +57,8 @@ typedef struct {
     uint32_t        u32T2Count;
     // Active decimation accumulator (20 T1 samples -> 1 T2 bucket)
     uint32_t        u32AccCount;
-    int64_t         i64AccVSum;
-    int64_t         i64AccISum;
+    int32_t         i32AccVSum;
+    int32_t         i32AccISum;
     int32_t         i32AccVMin;
     int32_t         i32AccVMax;
     int32_t         i32AccIMin;

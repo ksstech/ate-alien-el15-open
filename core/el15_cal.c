@@ -65,23 +65,32 @@ void vEl15CalInitDefaults(el15_cal_t *psCal)
 static bool bReadOemKeyBytes(const uint8_t *pu8Sec, size_t xLen, uint8_t u8Key,
                              uint8_t *pu8Out, size_t xWant)
 {
-    if (!pu8Sec || !pu8Out || xLen < 4U + xWant * 2U || pu8Sec[0] != 0xAAU || pu8Sec[1] != 0xAAU) {
+    uint8_t au8Tmp[64];
+    if (!pu8Sec || !pu8Out || xWant == 0U || xWant > sizeof(au8Tmp) ||
+        xLen < 4U + xWant * 2U || pu8Sec[0] != 0xAAU || pu8Sec[1] != 0xAAU) {
         return false;
     }
+    bool bFound = false;
     size_t xGot = 0U;
     size_t xOff = 2U;
+    // Scan full TLV stream to 0xFFFF and keep the LAST complete record for u8Key
     while (xOff + 1U < xLen) {
         uint8_t k = pu8Sec[xOff];
         uint8_t v = pu8Sec[xOff + 1U];
         if (k == 0xFFU && v == 0xFFU) break;
         if (k == u8Key) {
-            if (xGot < xWant) pu8Out[xGot++] = v;
-        } else if (xGot > 0U) {
-            break;
+            au8Tmp[xGot++] = v;
+            if (xGot == xWant) {
+                memcpy(pu8Out, au8Tmp, xWant);
+                bFound = true;
+                xGot = 0U;
+            }
+        } else {
+            xGot = 0U;
         }
         xOff += 2U;
     }
-    return xGot == xWant;
+    return bFound;
 }
 
 static bool bReadOemKey24(const uint8_t *pu8Sec, size_t xLen, uint8_t u8Key, el15_cal_curve_t *psOut)
@@ -259,4 +268,29 @@ bool bEl15CalTrimFine(uint16_t u16CurFine, float fErr, float fSlope, float fFine
     }
     *pu16NextFine = (uint16_t)i32Next;
     return true;
+}
+
+uint32_t u32El15CalRecenterDac(uint32_t u32CurDual, float fErr, float fSlope, float fFineGain)
+{
+    if (!isfinite(fErr) || !isfinite(fSlope) || !isfinite(fFineGain) ||
+        (fFineGain > -1.0f && fFineGain < 1.0f)) {
+        return u32CurDual;
+    }
+    int32_t i32C = (int32_t)(u32CurDual & 0x0FFFUL);
+    int32_t i32F = (int32_t)((u32CurDual >> 16) & 0x0FFFUL);
+    float fDelta = fErr * fSlope * fFineGain;
+    float fTargetF = (float)i32F + fDelta;
+
+    // Preserve equivalent coarse+fine drive while pulling DAC2 back to 2000
+    float fEffCoarse = (float)i32C + (fTargetF - 2000.0f) / fFineGain;
+    int32_t i32NewC = (fEffCoarse >= 0.0f) ? (int32_t)(fEffCoarse + 0.5f) : (int32_t)(fEffCoarse - 0.5f);
+    if (i32NewC > 4000) i32NewC = 4000;
+    else if (i32NewC < 200) i32NewC = 200;
+
+    float fNewF = 2000.0f + (fEffCoarse - (float)i32NewC) * fFineGain;
+    int32_t i32NewF = (fNewF >= 0.0f) ? (int32_t)(fNewF + 0.5f) : (int32_t)(fNewF - 0.5f);
+    if (i32NewF > 4000) i32NewF = 4000;
+    else if (i32NewF < 200) i32NewF = 200;
+
+    return ((uint32_t)i32NewC & 0x0FFFUL) | (((uint32_t)i32NewF & 0x0FFFUL) << 16);
 }

@@ -195,11 +195,14 @@ static void test_scpi_full_surface(void)
     exec_scpi("*RCL 2");
     assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -221);
 
-    // BT name validation
+    // BT name validation (D-04: strict [A-Za-z0-9_-], 1..9 chars)
     exec_scpi("SYST:COMM:BLE:NAME \"EL15PRO\"");
     assert(strcmp(exec_scpi("SYST:COMM:BLE:NAME?"), "EL15PRO") == 0);
+    assert(g_ctrl.ble_name_dirty);
     exec_scpi("SYST:COMM:BLE:NAME \"TOOLONGNAME123\"");
-    assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -223);
+    assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -222);
+    exec_scpi("SYST:COMM:BLE:NAME \"AT+RST\"");
+    assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -222);
 
     // OPER bit 12 reflects load ON
     exec_scpi("INP ON");
@@ -638,49 +641,72 @@ static void test_littlefs_storage_and_scpi_ota(void)
     assert(xEl15StorageReadSession(&sSt, 0U, &sRdRec) == 0 && sRdRec.i32Volt_100uV == 120000);
     assert(xEl15StorageReadEvent(&sSt, 0U, &sRdEvt) == 0 && sRdEvt.u16FaultMask == EL15_FLT_OVP);
 
-    // 3. Stage-Verify-Then-RAM-Commit OTA via SCPI (requires SYST:DIAG ON)
+    // 3. Stage-Verify-Then-RAM-Commit OTA via SCPI (requires USB + SYST:DIAG ON + EL15 marker)
     el15_ota_t sOta;
     vEl15OtaInit(&sOta, &sSt);
     assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
 
+    // C-05: DATA:LOG:COUN? / EVEN? / SESS? queries before clearing
     assert(strcmp(exec_scpi("DATA:LOG:COUN?"), "1,1") == 0);
+    assert(strcmp(exec_scpi("DATA:LOG:EVEN? 0"), "1200,-300,0x0001") == 0);
+    assert(strncmp(exec_scpi("DATA:LOG:SESS? 0"), "1000,12.0000,2.0000,", 20) == 0);
     exec_scpi("DATA:LOG:CLE");
     assert(strcmp(exec_scpi("DATA:LOG:COUN?"), "0,0") == 0);
+    assert(strcmp(exec_scpi("DATA:LOG:EVEN?"), "EMPTY") == 0);
 
-    // Build valid 32-byte Cortex-M4 image (MSP=0x20038000, Reset=0x0800118D)
-    uint8_t au8Img[32];
+    // Build valid 416-byte Cortex-M4 image with 16 B EL15 header at offset 0x184 (D-01)
+    uint8_t au8Img[416];
     memset(au8Img, 0xAA, sizeof(au8Img));
     uint32_t u32Msp = 0x20038000UL, u32Rst = 0x0800118DUL;
     memcpy(au8Img + 0U, &u32Msp, 4U);
     memcpy(au8Img + 4U, &u32Rst, 4U);
+    el15_img_hdr_t sHdr = { el15OTA_IMG_MAGIC, el15OTA_BOARD_ID, el15OTA_IMG_TYPE_APP, el15OTA_HDR_VER, 0U, 0UL };
+    memcpy(au8Img + el15OTA_HDR_OFFSET, &sHdr, sizeof(sHdr));
     uint32_t u32Crc = el15_crc32(au8Img, sizeof(au8Img));
 
     // Must reject OTA when SYST:DIAG is OFF
     char acCmd[160];
-    snprintf(acCmd, sizeof(acCmd), "SYST:OTA:BEG 32,\"%08X\"", (unsigned)u32Crc);
+    snprintf(acCmd, sizeof(acCmd), "SYST:OTA:BEG %u,\"%08X\"", (unsigned)sizeof(au8Img), (unsigned)u32Crc);
     exec_scpi(acCmd);
     assert(sOta.eState == el15OTA_IDLE);
 
-    // Unlock SYST:DIAG ON, stage 32 bytes in 2 hex chunks, verify, and check commit gate
+    // Unlock SYST:DIAG ON, stage 416 bytes in 13x32-byte hex chunks, verify, and check commit gate
     exec_scpi("SYST:DIAG ON");
     exec_scpi(acCmd);
     assert(sOta.eState == el15OTA_STAGING);
 
-    char acHex[40];
-    for (int half = 0; half < 2; half++) {
-        for (int i = 0; i < 16; i++) {
-            snprintf(&acHex[i * 2], 3, "%02X", (unsigned)au8Img[half * 16 + i]);
+    char acHex[72];
+    for (size_t off = 0U; off < sizeof(au8Img); off += 32U) {
+        for (size_t i = 0U; i < 32U; i++) {
+            snprintf(&acHex[i * 2U], 3, "%02X", (unsigned)au8Img[off + i]);
         }
         snprintf(acCmd, sizeof(acCmd), "SYST:OTA:DATA \"%s\"", acHex);
         exec_scpi(acCmd);
     }
-    assert(strcmp(exec_scpi("SYST:OTA:POS?"), "32") == 0);
+    assert(strcmp(exec_scpi("SYST:OTA:POS?"), "416") == 0);
     assert(strcmp(exec_scpi("SYST:OTA:VER?"), "1") == 0);
-    assert(strcmp(exec_scpi("SYST:OTA:STAT?"), "VERIFIED,32,32") == 0);
+    assert(strcmp(exec_scpi("SYST:OTA:STAT?"), "VERIFIED,416,416") == 0);
     assert(bEl15OtaCanCommit(&sOta, &g_ctrl));
     exec_scpi("SYST:OTA:COMM");
     assert(psEl15ScpiEnv()->bOtaCommitReq == true);
+    vEl15ScpiClearOtaCommitReq();
+    assert(psEl15ScpiEnv()->bOtaCommitReq == false);
+
+    // D-01 negative test: image without EL15 app header at 0x184 (e.g. dumper) MUST fail VERify
+    memset(au8Img + el15OTA_HDR_OFFSET, 0x00, sizeof(sHdr));
+    u32Crc = el15_crc32(au8Img, sizeof(au8Img));
+    snprintf(acCmd, sizeof(acCmd), "SYST:OTA:BEG %u,\"%08X\"", (unsigned)sizeof(au8Img), (unsigned)u32Crc);
+    exec_scpi(acCmd);
+    for (size_t off = 0U; off < sizeof(au8Img); off += 32U) {
+        for (size_t i = 0U; i < 32U; i++) {
+            snprintf(&acHex[i * 2U], 3, "%02X", (unsigned)au8Img[off + i]);
+        }
+        snprintf(acCmd, sizeof(acCmd), "SYST:OTA:DATA \"%s\"", acHex);
+        exec_scpi(acCmd);
+    }
+    assert(strcmp(exec_scpi("SYST:OTA:VER?"), "0") == 0);
+    exec_scpi("SYST:OTA:ABOR");
 
     // Unsigned-underflow guard: stale u32Now_ms < u32LastAct_ms must NEVER trigger sleep
     el15_disp_pwr_t sDpGuard;
@@ -966,7 +992,186 @@ static void test_oem_factory_cal(void)
     el15_unit_id_t sId;
     assert(bEl15CalLoadOemUnitId(&sId, au8Sec511, sizeof(au8Sec511)));
     assert(sId.bValid && sId.u8HwRev10 == 20U && strcmp(sId.acSerial, "123456789012") == 0);
+
+    // A-18: Re-calibrated OEM sector appends newer Key 1 record; loader must retain the LAST record
+    memset(au8Sec, 0xFF, sizeof(au8Sec));
+    au8Sec[0] = 0xAAU; au8Sec[1] = 0xAAU;
+    xOff = 2U;
+    vPackOemKey(au8Sec, &xOff, 1U, afV2);
+    vPackOemKey(au8Sec, &xOff, 3U, afV4);
+    vPackOemKey(au8Sec, &xOff, 5U, afI1);
+    vPackOemKey(au8Sec, &xOff, 6U, afI2);
+    const float afV2New[6] = { 323323.6875f, 925236.8125f, 6459963.0f, 0.1000f, 5.1234f, 50.5000f };
+    vPackOemKey(au8Sec, &xOff, 1U, afV2New);
+    assert(bEl15CalLoadOemSector(&sCal, au8Sec, sizeof(au8Sec)));
+    assert(fabsf(fEl15CalEval(&sCal.sV2Wire, 925236.8125f) - 5.1234f) < 1e-4f);
+
+    // A-10: Vernier re-centering preserves accumulated coarse+fine drive while pulling DAC2 near 2000
+    uint32_t u32NearRail = 500UL | (310UL << 16);
+    uint32_t u32Rec = u32El15CalRecenterDac(u32NearRail, 0.005f, sCal.sDac.fCc1Slope, sCal.sDac.fFineGain);
+    uint16_t u16NewC = (uint16_t)(u32Rec & 0x0FFFUL);
+    uint16_t u16NewF = (uint16_t)((u32Rec >> 16) & 0x0FFFUL);
+    assert(u16NewC > 580U && u16NewC < 605U);
+    assert(u16NewF >= 1985U && u16NewF <= 2015U);
+
     printf("[PASS] test_oem_factory_cal\n");
+}
+
+static void test_audit_regressions(void)
+{
+    int iCode = 0;
+    char acMsg[64];
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+    static el15_hist_t sH;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sH);
+    el15_hw_diag_t sDiag;
+    memset(&sDiag, 0, sizeof(sDiag));
+    sDiag.u8AdcType  = 2U;
+    sDiag.u8CalFlags = 0x07U;
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15ScpiBindEnv(&sP, &sDp, &sH);
+    vEl15ScpiBindDiag(&sDiag);
+
+    // A-02: temp > 150 C latches EL15_FLT_NTC (not OTP) and forces fan speed 5
+    uint16_t u16F = el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 165.0, 0.005, 0U);
+    assert((u16F & EL15_FLT_NTC) != 0U && (u16F & EL15_FLT_OTP) == 0U);
+    assert(g_ctrl.meas.fan_speed == 5U);
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    el15_safety_clear(&g_ctrl.safety);
+
+    // A-23: Fan 2 degC hysteresis (rises to step 1 at 35 C, stays step 1 at 34 C, drops at 32.5 C)
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 36.0, 0.005, 0U);
+    assert(g_ctrl.meas.fan_speed == 1U);
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 34.0, 0.005, 0U);
+    assert(g_ctrl.meas.fan_speed == 1U);
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 32.5, 0.005, 0U);
+    assert(g_ctrl.meas.fan_speed == 0U);
+
+    // C-03: Uncommanded leakage current (>50 mA for >=100 ms while load OFF) trips EL15_FLT_LEAK
+    assert(!g_ctrl.load_on);
+    for (int i = 0; i < 10; i++) {
+        assert((el15_ctrl_update_meas(&g_ctrl, 12.0, 0.08, 30.0, 0.005, 0U) & EL15_FLT_LEAK) == 0U);
+    }
+    for (int i = 0; i < 15; i++) {
+        (void)el15_ctrl_update_meas(&g_ctrl, 12.0, 0.08, 30.0, 0.005, 0U);
+    }
+    assert((g_ctrl.safety.latched_faults & EL15_FLT_LEAK) != 0U);
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    el15_safety_clear(&g_ctrl.safety);
+
+    // A-05: FUNC change and *RCL force load OFF
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on && g_ctrl.load_started_remote);
+    exec_scpi("FUNC VOLT");
+    assert(!g_ctrl.load_on);
+    exec_scpi("*SAV 1");
+    exec_scpi("VOLT 12");
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on);
+    exec_scpi("*RCL 1");
+    assert(!g_ctrl.load_on);
+
+    // C-04: DCR:I1 / DCR:I2 SCPI commands + profile persistence
+    exec_scpi("DCR:I1 0.75");
+    exec_scpi("DCR:I2 3.25");
+    assert(fabs(atof(exec_scpi("DCR:I1?")) - 0.75) < 1e-3);
+    assert(fabs(atof(exec_scpi("DCR:I2?")) - 3.25) < 1e-3);
+    exec_scpi("PROF:SAV 3,\"DCR TEST\"");
+    exec_scpi("DCR:I1 0.50");
+    exec_scpi("PROF:LOAD 3");
+    assert(fabs(g_ctrl.dcr_i1_a - 0.75) < 1e-3 && fabs(g_ctrl.dcr_i2_a - 3.25) < 1e-3);
+
+    // C-06: DIAG:CAL? on USB reports adc_oem,dac_oem,uid_oem,adc_type
+    assert(strcmp(exec_scpi("DIAG:CAL?"), "1,1,1,2") == 0);
+
+    // D-01: Strict channel isolation — BT (ch1) blocked from DIAG/OTA/DFU/FAN:PWM even if USB unlocked DIAG!
+    exec_scpi_ch(0, "SYST:DIAG ON");
+    assert(g_ctrl.diag_unlocked);
+    exec_scpi_ch(1, "*CLS");
+    exec_scpi_ch(1, "SYST:DIAG ON");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(1, "SYST:DFU");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.dfu_requested);
+    exec_scpi_ch(1, "SYST:FAN:PWM 50");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(1, "DIAG:HW?");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(1, "DIAG:CAL?");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(1, "DIAG:FAUL 1");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(1, "SYST:OTA:STAT?");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+
+    // D-08: DIAG:FAUL 8192 injects EL15_FLT_NTC; DIAG:FAUL 0 clears injected bits without clobbering active OVP
+    exec_scpi_ch(0, "DIAG:FAUL 8192");
+    assert((g_ctrl.safety.latched_faults & EL15_FLT_NTC) != 0U);
+    el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U); // Real active OVP
+    exec_scpi_ch(0, "DIAG:FAUL 0");
+    assert((g_ctrl.safety.injected_faults) == 0U);
+    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U); // Real OVP still active & latched!
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    el15_safety_clear(&g_ctrl.safety);
+
+    // D-05: 5-minute SYST:DIAG auto-relock + manual fan PWM reset
+    exec_scpi_ch(0, "SYST:FAN:PWM 60");
+    assert(psEl15ScpiEnv()->i8FanPwmOverride == 60);
+    vEl15ScpiTick(1000U);
+    vEl15ScpiTick(300999U);
+    assert(g_ctrl.diag_unlocked);
+    vEl15ScpiTick(301000U);
+    assert(!g_ctrl.diag_unlocked && psEl15ScpiEnv()->i8FanPwmOverride == -1);
+
+    // D-07: Single-channel exclusive control lease + P1 emergency INP OFF override
+    assert(strcmp(exec_scpi_ch(0, "SYST:LOCK:OWN?"), "NONE") == 0);
+    assert(strcmp(exec_scpi_ch(0, "SYST:LOCK:REQ?"), "1") == 0);
+    assert(strcmp(exec_scpi_ch(1, "SYST:LOCK:REQ?"), "0") == 0);
+    assert(strcmp(exec_scpi_ch(1, "SYST:LOCK:OWN?"), "USB") == 0);
+    exec_scpi_ch(0, "FUNC CURR");
+    exec_scpi_ch(0, "CURR 1.5");
+    exec_scpi_ch(0, "INP ON");
+    assert(g_ctrl.load_on);
+    exec_scpi_ch(1, "CURR 5.0");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4);
+    // P1 Safety: INP OFF from non-owning channel MUST ALWAYS SUCCEED
+    exec_scpi_ch(1, "INP OFF");
+    assert(!g_ctrl.load_on);
+    exec_scpi_ch(0, "SYST:LOCK:REL");
+    assert(strcmp(exec_scpi_ch(0, "SYST:LOCK:OWN?"), "NONE") == 0);
+
+    // A-13 & A-14: SYST:BOOT:MODE directly updates g_ctrl.boot_mode; SYST:COMM:BT:FAIL toggles bt_failsafe_off
+    exec_scpi("SYST:BOOT:MODE CR");
+    assert(g_ctrl.boot_mode == 3U);
+    exec_scpi("SYST:COMM:BT:FAIL OFF");
+    assert(!g_ctrl.bt_failsafe_off && strcmp(exec_scpi("SYST:COMM:BT:FAIL?"), "0") == 0);
+    exec_scpi("SYST:COMM:BT:FAIL ON");
+    assert(g_ctrl.bt_failsafe_off);
+
+    // A-21 & A-23 & D-04: scpiT_BOOL finite guard, SYST:HELP? start>=total, bad OTA CRC hex, bad profile name
+    exec_scpi("INP NaN");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -104);
+    exec_scpi("INP 1e30");
+    assert(g_ctrl.load_on);
+    exec_scpi("INP OFF");
+    assert(strcmp(exec_scpi("SYST:HELP? \"ieee\",300"), "ieee,300,0,14") == 0);
+    exec_scpi("PROF:SAV 4,\"BAD\x01NAME\"");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+
+    // B-07: vEl15UiRenderTopBarOnly flushes only top 22 rows
+    static uint16_t au16Fb[el15LCD_W * el15LCD_H];
+    static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    el15_ui_state_t sUi = { el15SCR_MENU, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    memset(au16Fb, 0, sizeof(au16Fb));
+    vEl15UiRenderTopBarOnly(&sUi, &g_ctrl, au16Strip, vHostFlushFb, au16Fb);
+    assert(au16Fb[25U * el15LCD_W] == 0U); // Row 25 untouched!
+
+    printf("[PASS] test_audit_regressions\n");
 }
 
 int main(void)
@@ -985,6 +1190,7 @@ int main(void)
 #endif
     test_plot_pause_zoom_pan_and_popup();
     test_oem_factory_cal();
+    test_audit_regressions();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

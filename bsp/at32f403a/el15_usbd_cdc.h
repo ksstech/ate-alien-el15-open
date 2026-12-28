@@ -8,14 +8,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// C-02: Optional per-unit USB serial string (call before vEl15UsbdCdcInit; max 12 ASCII chars).
+void vEl15UsbdCdcSetSerial(const char *pcSerial);
+
 // Initializes HICK48 + ACC SOF calibration and AT32 USBD CDC-ACM (EP0/EP1/EP2/EP3).
 void vEl15UsbdCdcInit(void);
 
-// Services USB reset, EP0 control transfers, EP2 OUT RX, and EP1 IN TX completions.
+// Services USB reset, suspend/wake, EP0 control transfers, EP2 OUT RX, and EP1 IN TX completions.
 void vEl15UsbdCdcPoll(void);
 
-// Returns true once USB host has issued SET_CONFIGURATION(1).
+// Returns true once USB host has issued SET_CONFIGURATION(1) and bus is not suspended.
 bool bEl15UsbdCdcReady(void);
+
+// Returns true once when USB bus reset, suspend, or DTR drop occurred (for A-09/A-14).
+bool bEl15UsbdCdcTakeResetEvent(void);
 
 // Pops up to u32Max bytes from RX ring (non-blocking).
 uint32_t u32El15UsbdCdcRead(uint8_t *pu8Out, uint32_t u32Max);

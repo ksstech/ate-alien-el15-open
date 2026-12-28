@@ -7,7 +7,7 @@
  *   - 0x08062000..0x080ADFFF (304 KiB): NZW LittleFS + OTA staging (152 x 2 KiB)
  *   - 0x080AF000..0x080FFFFF (324 KiB): OEM NV, real 36 KiB DFU BL (0x080C8000),
  *                                       OEM cal (sector 501 @ 0x080FA800), UID (511) — PROTECTED
- * P2/P4: Zero heap enforced at link time.
+ * P2/P4: Zero heap enforced at link time; .ramfunc split cleanly from .data (no RWX warning).
  */
 ENTRY(Reset_Handler)
 
@@ -18,6 +18,13 @@ MEMORY
     RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 224K
 }
 
+PHDRS
+{
+    text    PT_LOAD FLAGS(5); /* R | X */
+    ramfunc PT_LOAD FLAGS(5); /* R | X (copied from Flash to SRAM by Reset_Handler) */
+    data    PT_LOAD FLAGS(6); /* R | W */
+}
+
 _estack = ORIGIN(RAM) + LENGTH(RAM);
 
 SECTIONS
@@ -26,8 +33,9 @@ SECTIONS
     {
         . = ALIGN(4);
         KEEP(*(.isr_vector))
+        KEEP(*(.el15_hdr))
         . = ALIGN(4);
-    } > FLASH
+    } > FLASH :text
 
     .text :
     {
@@ -36,7 +44,18 @@ SECTIONS
         *(.rodata*)
         . = ALIGN(4);
         _etext = .;
-    } > FLASH
+    } > FLASH :text
+
+    _siramfunc = LOADADDR(.ramfunc);
+
+    .ramfunc :
+    {
+        . = ALIGN(4);
+        _sramfunc = .;
+        *(.ramfunc*)
+        . = ALIGN(4);
+        _eramfunc = .;
+    } > RAM AT > FLASH :ramfunc
 
     _sidata = LOADADDR(.data);
 
@@ -45,12 +64,11 @@ SECTIONS
         . = ALIGN(4);
         _sdata = .;
         *(.data*)
-        *(.ramfunc*)
         . = ALIGN(4);
         _edata = .;
-    } > RAM AT > FLASH
+    } > RAM AT > FLASH :data
 
-    .bss :
+    .bss (NOLOAD) :
     {
         . = ALIGN(4);
         _sbss = .;
@@ -58,7 +76,7 @@ SECTIONS
         *(COMMON)
         . = ALIGN(4);
         _ebss = .;
-    } > RAM
+    } > RAM :NONE
 
     /* P2: Fail link if anything pulls in heap allocation or exceeds stack reserve */
     ._user_stack (NOLOAD) :
@@ -66,7 +84,7 @@ SECTIONS
         . = ALIGN(8);
         . = . + 0x2000; /* 8 KB minimum guaranteed MSP stack */
         . = ALIGN(8);
-    } > RAM
+    } > RAM :NONE
 
     /DISCARD/ :
     {

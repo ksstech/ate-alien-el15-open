@@ -42,15 +42,15 @@ void vEl15HistPush(el15_hist_t *psH, int32_t i32Volt_100uV, int32_t i32Curr_100u
         psH->i32AccVMax = i32Volt_100uV;
         psH->i32AccIMin = i32Curr_100uA;
         psH->i32AccIMax = i32Curr_100uA;
-        psH->i64AccVSum = i32Volt_100uV;
-        psH->i64AccISum = i32Curr_100uA;
+        psH->i32AccVSum = i32Volt_100uV;
+        psH->i32AccISum = i32Curr_100uA;
     } else {
         if (i32Volt_100uV < psH->i32AccVMin) psH->i32AccVMin = i32Volt_100uV;
         if (i32Volt_100uV > psH->i32AccVMax) psH->i32AccVMax = i32Volt_100uV;
         if (i32Curr_100uA < psH->i32AccIMin) psH->i32AccIMin = i32Curr_100uA;
         if (i32Curr_100uA > psH->i32AccIMax) psH->i32AccIMax = i32Curr_100uA;
-        psH->i64AccVSum += i32Volt_100uV;
-        psH->i64AccISum += i32Curr_100uA;
+        psH->i32AccVSum += i32Volt_100uV;
+        psH->i32AccISum += i32Curr_100uA;
     }
     psH->u32AccCount++;
 
@@ -58,10 +58,10 @@ void vEl15HistPush(el15_hist_t *psH, int32_t i32Volt_100uV, int32_t i32Curr_100u
         el15_hist_t2_t *psB = &psH->asT2[psH->u32T2Head];
         psB->u16VMin_mV = u16ClampMilli(psH->i32AccVMin);
         psB->u16VMax_mV = u16ClampMilli(psH->i32AccVMax);
-        psB->u16VAvg_mV = u16ClampMilli((int32_t)(psH->i64AccVSum / (int64_t)el15HIST_T2_DECIM));
+        psB->u16VAvg_mV = u16ClampMilli(psH->i32AccVSum / (int32_t)el15HIST_T2_DECIM);
         psB->u16IMin_mA = u16ClampMilli(psH->i32AccIMin);
         psB->u16IMax_mA = u16ClampMilli(psH->i32AccIMax);
-        psB->u16IAvg_mA = u16ClampMilli((int32_t)(psH->i64AccISum / (int64_t)el15HIST_T2_DECIM));
+        psB->u16IAvg_mA = u16ClampMilli(psH->i32AccISum / (int32_t)el15HIST_T2_DECIM);
 
         psH->u32T2Head = (psH->u32T2Head + 1U) % el15HIST_T2_CAP;
         if (psH->u32T2Count < el15HIST_T2_CAP) {
@@ -120,7 +120,7 @@ void vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
         if (u32End <= u32Start) u32End = u32Start + 1U;
 
         int32_t vMin = INT32_MAX, vMax = INT32_MIN, iMin = INT32_MAX, iMax = INT32_MIN;
-        int64_t vSum = 0, iSum = 0;
+        int32_t vSum = 0, iSum = 0;
         uint32_t n = 0U;
         for (uint32_t k = u32Start; k < u32End; k++) {
             uint32_t u32Age = u32BaseAge + (u32Span - 1U) - k;
@@ -132,17 +132,19 @@ void vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
             if (v > vMax) vMax = v;
             if (i < iMin) iMin = i;
             if (i > iMax) iMax = i;
-            vSum += v;
-            iSum += i;
+            int32_t vc = (v > 700000) ? 700000 : ((v < -700000) ? -700000 : v);
+            int32_t ic = (i > 700000) ? 700000 : ((i < -700000) ? -700000 : i);
+            vSum += vc;
+            iSum += ic;
             n++;
         }
         if (n > 0U) {
             psOut->i32VMin_100uV = vMin;
             psOut->i32VMax_100uV = vMax;
-            psOut->i32VAvg_100uV = (int32_t)(vSum / (int64_t)n);
+            psOut->i32VAvg_100uV = vSum / (int32_t)n;
             psOut->i32IMin_100uA = iMin;
             psOut->i32IMax_100uA = iMax;
-            psOut->i32IAvg_100uA = (int32_t)(iSum / (int64_t)n);
+            psOut->i32IAvg_100uA = iSum / (int32_t)n;
             psOut->bValid        = true;
             psOut->bIsTier2      = false;
         }
@@ -156,7 +158,7 @@ void vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
         if (u32End <= u32Start) u32End = u32Start + 1U;
 
         int32_t vMin = INT32_MAX, vMax = INT32_MIN, iMin = INT32_MAX, iMax = INT32_MIN;
-        int64_t vSum = 0, iSum = 0;
+        uint32_t vSum_mV = 0U, iSum_mA = 0U;
         uint32_t n = 0U;
         for (uint32_t k = u32Start; k < u32End; k++) {
             uint32_t u32Age = u32BaseAge + (u32Span - 1U) - k;
@@ -171,17 +173,17 @@ void vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
             if (bVMax > vMax) vMax = bVMax;
             if (bIMin < iMin) iMin = bIMin;
             if (bIMax > iMax) iMax = bIMax;
-            vSum += (int32_t)psB->u16VAvg_mV * 10;
-            iSum += (int32_t)psB->u16IAvg_mA * 10;
+            vSum_mV += (uint32_t)psB->u16VAvg_mV;
+            iSum_mA += (uint32_t)psB->u16IAvg_mA;
             n++;
         }
         if (n > 0U) {
             psOut->i32VMin_100uV = vMin;
             psOut->i32VMax_100uV = vMax;
-            psOut->i32VAvg_100uV = (int32_t)(vSum / (int64_t)n);
+            psOut->i32VAvg_100uV = (int32_t)((vSum_mV * 10U) / n);
             psOut->i32IMin_100uA = iMin;
             psOut->i32IMax_100uA = iMax;
-            psOut->i32IAvg_100uA = (int32_t)(iSum / (int64_t)n);
+            psOut->i32IAvg_100uA = (int32_t)((iSum_mA * 10U) / n);
             psOut->bValid        = true;
             psOut->bIsTier2      = true;
         }

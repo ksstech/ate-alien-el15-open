@@ -47,6 +47,7 @@ typedef struct {
     el15_safety_cfg_t cfg;
     volatile uint16_t latched_faults;
     volatile uint16_t active_faults;
+    volatile uint16_t injected_faults; // D-08: Tracks DIAG:FAUL simulated bits separately
     uint32_t          last_ctrl_hb_ms;
     uint32_t          last_samp_hb_ms;
     uint32_t          hb_timeout_ms;
@@ -62,6 +63,7 @@ bool     el15_safety_is_tripped(const el15_safety_t *s);
 uint16_t el15_safety_faults(const el15_safety_t *s);
 void     el15_safety_clear(el15_safety_t *s);
 void     el15_safety_inject(el15_safety_t *s, uint16_t fault_mask);
+void     el15_safety_clear_injected(el15_safety_t *s);
 
 // Health-gated hardware watchdog helpers
 void     el15_safety_hb_ctrl(el15_safety_t *s, uint32_t now_ms);

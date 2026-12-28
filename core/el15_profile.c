@@ -35,6 +35,8 @@ void vEl15ProfInit(el15_prof_store_t *psStore)
     psDef->u32Uvp_mV     = 0U;
     psDef->u32BattCut_mV = 3000U;
     psDef->u32Timer_s    = 0U;
+    psDef->u32DcrI1_mA   = 500U;
+    psDef->u32DcrI2_mA   = 2000U;
     psDef->u8Sense4W     = 0U;
     psDef->u8Valid       = 1U;
 
@@ -63,10 +65,27 @@ int xEl15ProfSave(el15_prof_store_t *psStore, uint8_t u8Idx, const el15_profile_
     if (!psStore || !psProf || u8Idx >= el15PROF_MAX) {
         return -1;
     }
-    psStore->asProf[u8Idx]         = *psProf;
-    psStore->asProf[u8Idx].u8Valid = 1U;
-    psStore->asProf[u8Idx].acName[el15PROF_NAME_MAX - 1U] = '\0';
-    psStore->u32Crc32              = u32StoreCrc(psStore);
+    el15_profile_t *psDst = &psStore->asProf[u8Idx];
+    memset(psDst, 0, sizeof(*psDst));
+    strncpy(psDst->acName, psProf->acName, el15PROF_NAME_MAX - 1U);
+    psDst->eFunc         = psProf->eFunc;
+    psDst->eOpMode       = psProf->eOpMode;
+    psDst->u32Set_mV     = psProf->u32Set_mV;
+    psDst->u32Set_mA     = psProf->u32Set_mA;
+    psDst->u32Set_mOhm   = psProf->u32Set_mOhm;
+    psDst->u32Set_mW     = psProf->u32Set_mW;
+    psDst->u32Ovp_mV     = psProf->u32Ovp_mV;
+    psDst->u32Ocp_mA     = psProf->u32Ocp_mA;
+    psDst->u32Opp_mW     = psProf->u32Opp_mW;
+    psDst->u32Uvp_mV     = psProf->u32Uvp_mV;
+    psDst->u32BattCut_mV = psProf->u32BattCut_mV;
+    psDst->u32Timer_s    = psProf->u32Timer_s;
+    psDst->u32DcrI1_mA   = (psProf->u32DcrI1_mA >= 50U) ? psProf->u32DcrI1_mA : 500U;
+    psDst->u32DcrI2_mA   = (psProf->u32DcrI2_mA >= 50U) ? psProf->u32DcrI2_mA : 2000U;
+    psDst->u16Otp_degC   = psProf->u16Otp_degC;
+    psDst->u8Sense4W     = psProf->u8Sense4W ? 1U : 0U;
+    psDst->u8Valid       = 1U;
+    psStore->u32Crc32    = u32StoreCrc(psStore);
     return 0;
 }
 
@@ -100,31 +119,41 @@ uint8_t u8El15ProfStepValid(const el15_prof_store_t *psStore, uint8_t u8Cur, int
     return psStore->u8DefaultIdx;
 }
 
+static uint32_t u32Clamp(uint32_t v, uint32_t lo, uint32_t hi)
+{
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
 int xEl15ProfSelect(el15_prof_store_t *psStore, uint8_t u8Idx, el15_ctrl_t *psCtrl)
 {
     if (!bEl15ProfVerify(psStore) || !psCtrl || u8Idx >= el15PROF_MAX) {
         return -1;
     }
     const el15_profile_t *psP = &psStore->asProf[u8Idx];
-    if (!psP->u8Valid) {
+    if (!psP->u8Valid || (unsigned)psP->eFunc > (unsigned)EL15_FUNC_POW ||
+        (unsigned)psP->eOpMode > (unsigned)EL15_OPMODE_DCR) {
         return -1;
     }
-    // P1: Force load OFF before applying profile parameters
+    // P1: Force load OFF before applying integer-clamped profile parameters
     el15_ctrl_set_load(psCtrl, false);
     psCtrl->func                    = psP->eFunc;
     psCtrl->opmode                  = psP->eOpMode;
-    psCtrl->curr_a                  = (double)psP->u32Set_mA / 1000.0;
-    psCtrl->volt_v                  = (double)psP->u32Set_mV / 1000.0;
-    psCtrl->res_ohm                 = (double)psP->u32Set_mOhm / 1000.0;
-    psCtrl->pow_w                   = (double)psP->u32Set_mW / 1000.0;
-    psCtrl->batt_a                  = (double)psP->u32Set_mA / 1000.0;
-    psCtrl->batt_cutoff_v           = (double)psP->u32BattCut_mV / 1000.0;
+    psCtrl->curr_a                  = (float)u32Clamp(psP->u32Set_mA, 0U, 12000U) * 1e-3f;
+    psCtrl->volt_v                  = (float)u32Clamp(psP->u32Set_mV, 100U, 60000U) * 1e-3f;
+    psCtrl->res_ohm                 = (float)u32Clamp(psP->u32Set_mOhm, 100U, 7500000U) * 1e-3f;
+    psCtrl->pow_w                   = (float)u32Clamp(psP->u32Set_mW, 0U, 150000U) * 1e-3f;
+    psCtrl->batt_a                  = (float)u32Clamp(psP->u32Set_mA, 50U, 12000U) * 1e-3f;
+    psCtrl->batt_cutoff_v           = (float)u32Clamp(psP->u32BattCut_mV, 100U, 60000U) * 1e-3f;
+    psCtrl->dcr_i1_a                = (float)u32Clamp(psP->u32DcrI1_mA ? psP->u32DcrI1_mA : 500U, 50U, 12000U) * 1e-3f;
+    psCtrl->dcr_i2_a                = (float)u32Clamp(psP->u32DcrI2_mA ? psP->u32DcrI2_mA : 2000U, 50U, 12000U) * 1e-3f;
     psCtrl->remote_sense            = (psP->u8Sense4W != 0U);
-    psCtrl->safety.cfg.ovp_v        = (double)psP->u32Ovp_mV / 1000.0;
-    psCtrl->safety.cfg.ocp_a        = (double)psP->u32Ocp_mA / 1000.0;
-    psCtrl->safety.cfg.opp_w        = (double)psP->u32Opp_mW / 1000.0;
-    psCtrl->safety.cfg.otp_c        = (double)psP->u16Otp_degC;
-    psCtrl->safety.cfg.uvp_v        = (double)psP->u32Uvp_mV / 1000.0;
+    psCtrl->safety.cfg.ovp_v        = (float)u32Clamp(psP->u32Ovp_mV, 500U, 62000U) * 1e-3f;
+    psCtrl->safety.cfg.ocp_a        = (float)u32Clamp(psP->u32Ocp_mA, 100U, 12500U) * 1e-3f;
+    psCtrl->safety.cfg.opp_w        = (float)u32Clamp(psP->u32Opp_mW, 500U, 153000U) * 1e-3f;
+    psCtrl->safety.cfg.otp_c        = (float)u32Clamp(psP->u16Otp_degC, 50U, 90U);
+    psCtrl->safety.cfg.uvp_v        = (float)u32Clamp(psP->u32Uvp_mV, 0U, 60000U) * 1e-3f;
     psCtrl->safety.cfg.uvp_enabled  = (psP->u32Uvp_mV > 0U);
 
     psStore->u8LastUsedIdx = u8Idx;

@@ -23,7 +23,7 @@ static void vUpdateCursorCol(el15_plot_ctrl_t *psPlot)
     if (u32RelFromRight > psPlot->u32Win_ms) {
         u32RelFromRight = psPlot->u32Win_ms;
     }
-    uint32_t u32ColFromRight = (uint32_t)(((uint64_t)u32RelFromRight * u32MaxCol + (psPlot->u32Win_ms / 2U)) / psPlot->u32Win_ms);
+    uint32_t u32ColFromRight = (u32RelFromRight * u32MaxCol + (psPlot->u32Win_ms / 2U)) / psPlot->u32Win_ms;
     if (u32ColFromRight > u32MaxCol) u32ColFromRight = u32MaxCol;
     psPlot->u16CursorCol = (uint16_t)(u32MaxCol - u32ColFromRight);
 }
@@ -122,7 +122,7 @@ el15_plot_act_e eEl15PlotHandleKey(el15_plot_ctrl_t *psPlot, el15_hist_t *psLive
         }
         const el15_hist_t *psSrc = psEl15PlotSource(psPlot, psLiveHist);
         uint32_t u32MaxAge_ms = u32El15HistMaxAge_ms(psSrc);
-        uint32_t u32Step_ms   = (uint32_t)(((uint64_t)psPlot->u32Win_ms * u8StepCols) / psPlot->u16PlotCols);
+        uint32_t u32Step_ms   = (psPlot->u32Win_ms * u8StepCols) / psPlot->u16PlotCols;
         if (u32Step_ms < 5U) u32Step_ms = 5U;
 
         if (psPlot->u32CursorAge_ms + u32Step_ms >= u32MaxAge_ms) {
@@ -146,7 +146,7 @@ el15_plot_act_e eEl15PlotHandleKey(el15_plot_ctrl_t *psPlot, el15_hist_t *psLive
         if (!psPlot->bPaused) {
             return el15PLOT_ACT_NONE;
         }
-        uint32_t u32Step_ms = (uint32_t)(((uint64_t)psPlot->u32Win_ms * u8StepCols) / psPlot->u16PlotCols);
+        uint32_t u32Step_ms = (psPlot->u32Win_ms * u8StepCols) / psPlot->u16PlotCols;
         if (u32Step_ms < 5U) u32Step_ms = 5U;
 
         if (psPlot->u32CursorAge_ms <= u32Step_ms) {

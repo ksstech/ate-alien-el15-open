@@ -14,7 +14,7 @@ extern "C" {
 
 #define el15PROF_MAX        8U
 #define el15PROF_NAME_MAX   16U
-#define el15PROF_MAGIC      0x454C5032UL // "ELP2" (8-slot layout)
+#define el15PROF_MAGIC      0x454C5033UL // "ELP3" (8-slot layout with DCR I1/I2)
 
 typedef struct {
     char          acName[el15PROF_NAME_MAX];
@@ -27,13 +27,14 @@ typedef struct {
     uint32_t      u32Ovp_mV;
     uint32_t      u32Ocp_mA;
     uint32_t      u32Opp_mW;
-    uint16_t      u16Otp_degC;
     uint32_t      u32Uvp_mV;
     uint32_t      u32BattCut_mV;
     uint32_t      u32Timer_s;
+    uint32_t      u32DcrI1_mA;
+    uint32_t      u32DcrI2_mA;
+    uint16_t      u16Otp_degC;
     uint8_t       u8Sense4W;
     uint8_t       u8Valid;
-    uint8_t       au8Pad[2];
 } el15_profile_t;
 
 typedef struct {

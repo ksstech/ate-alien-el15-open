@@ -69,11 +69,16 @@ typedef struct {
     el15_func_e       func;
     el15_opmode_e     opmode;
     bool              load_on;
+    bool              load_started_remote; // A-14: Distinguish remote vs local front-panel run
     bool              panel_locked;
     bool              remote_sense; // XT30 4-wire Kelvin
     bool              diag_unlocked; // Volatile SYST:DIAG gate (boot locked!)
     bool              dfu_requested;
     bool              bt_enabled;
+    bool              bt_failsafe_off; // A-14: Force Load OFF on remote link drop (P1 default ON)
+    bool              ble_name_dirty;  // C-01: Program AT+SBN/AT+SSN and persist
+    bool              batt_cutoff_event; // A-23: Set when BATT auto-stops at cutoff V
+    uint16_t          leak_ms;         // C-03: Consecutive ms of off-state leakage > 50 mA
     char              ble_name[12];
     double            curr_a;
     double            volt_v;

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_gfx_strip.c — Zero-heap strip-clipped RGB565 primitives
 #include "el15_gfx_strip.h"
-#include "el15_font5x7.h"
 #include "el15_fonts.h"
 
 #include <stddef.h>
@@ -139,90 +138,6 @@ void vEl15StripRoundCard(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t
     }
 }
 
-void vEl15StripText(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, uint8_t u8Scale)
-{
-    if (!psSt || !pcStr || u8Scale == 0U) return;
-    int16_t i16H = (int16_t)(7 * u8Scale);
-    // Reject glyphs completely outside current horizontal strip
-    if (i16Y + i16H <= psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
-
-    int16_t i16CurX = i16X;
-    for (const uint8_t *p = (const uint8_t *)pcStr; *p; p++) {
-        uint8_t u8Idx = (uint8_t)('?' - 0x20U);
-        if (p[0] == 0xC2U && p[1] == 0xB0U) {
-            u8Idx = el15GLYPH_DEG; p++;
-        } else if (p[0] == 0xCEU && p[1] == 0xA9U) {
-            u8Idx = el15GLYPH_OHM; p++;
-        } else if (p[0] == 0xC2U && p[1] == 0xB5U) {
-            u8Idx = el15GLYPH_MU; p++;
-        } else if (p[0] == 0xC2U && p[1] == 0xB1U) {
-            u8Idx = el15GLYPH_PM; p++;
-        } else if (p[0] >= 0x20U && p[0] <= 0x7EU) {
-            u8Idx = (uint8_t)(p[0] - 0x20U);
-        }
-        const uint8_t *pu8Col = s_au8Font5x7[u8Idx];
-        for (int16_t col = 0; col < 5; col++) {
-            uint8_t u8Bits = pu8Col[col];
-            if (u8Bits == 0U) continue;
-            for (int16_t row = 0; row < 7; row++) {
-                if (u8Bits & (1U << row)) {
-                    vEl15StripRect(psSt,
-                                   (int16_t)(i16CurX + col * (int16_t)u8Scale),
-                                   (int16_t)(i16Y + row * (int16_t)u8Scale),
-                                   (int16_t)u8Scale, (int16_t)u8Scale, u16Col);
-                }
-            }
-        }
-        i16CurX = (int16_t)(i16CurX + 6 * (int16_t)u8Scale);
-        if (i16CurX >= psSt->i16W) break;
-    }
-}
-
-// 7-segment masks: bit0=A(top), 1=B(TR), 2=C(BR), 3=D(bot), 4=E(BL), 5=F(TL), 6=G(mid)
-static const uint8_t s_au8Seg7[10] = {
-    0x3FU, 0x06U, 0x5BU, 0x4FU, 0x66U, 0x6DU, 0x7DU, 0x07U, 0x7FU, 0x6FU
-};
-
-void vEl15StripBigNum(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, int16_t i16H)
-{
-    if (!psSt || !pcStr || i16H < 16) return;
-    if (i16Y + i16H <= psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
-
-    int16_t t  = (i16H >= 32) ? 4 : 3;
-    int16_t w  = (int16_t)((i16H * 58) / 100);
-    int16_t mh = (int16_t)(i16H / 2);
-    int16_t cx = i16X;
-
-    for (const char *p = pcStr; *p; p++) {
-        char c = *p;
-        if (c >= '0' && c <= '9') {
-            uint8_t m = s_au8Seg7[c - '0'];
-            if (m & 0x01U) vEl15StripRect(psSt, (int16_t)(cx + 1), i16Y, (int16_t)(w - 2), t, u16Col);
-            if (m & 0x02U) vEl15StripRect(psSt, (int16_t)(cx + w - t), (int16_t)(i16Y + 1), t, (int16_t)(mh - 1), u16Col);
-            if (m & 0x04U) vEl15StripRect(psSt, (int16_t)(cx + w - t), (int16_t)(i16Y + mh), t, (int16_t)(i16H - mh - 1), u16Col);
-            if (m & 0x08U) vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(i16Y + i16H - t), (int16_t)(w - 2), t, u16Col);
-            if (m & 0x10U) vEl15StripRect(psSt, cx, (int16_t)(i16Y + mh), t, (int16_t)(i16H - mh - 1), u16Col);
-            if (m & 0x20U) vEl15StripRect(psSt, cx, (int16_t)(i16Y + 1), t, (int16_t)(mh - 1), u16Col);
-            if (m & 0x40U) vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(i16Y + mh - (t / 2)), (int16_t)(w - 2), t, u16Col);
-            cx = (int16_t)(cx + w + 5);
-        } else if (c == '.') {
-            vEl15StripRect(psSt, (int16_t)(cx + 1), (int16_t)(i16Y + i16H - t - 1), (int16_t)(t + 1), (int16_t)(t + 1), u16Col);
-            cx = (int16_t)(cx + t + 5);
-        } else if (c == '-') {
-            vEl15StripRect(psSt, (int16_t)(cx + 2), (int16_t)(i16Y + mh - (t / 2)), (int16_t)(w - 4), t, u16Col);
-            cx = (int16_t)(cx + w + 4);
-        } else if (c == ' ') {
-            cx = (int16_t)(cx + 7);
-        } else {
-            char acOne[2] = { c, '\0' };
-            uint8_t sc = (i16H >= 32) ? 3U : 2U;
-            vEl15StripText(psSt, cx, (int16_t)(i16Y + i16H - (int16_t)(7 * sc)), acOne, u16Col, sc);
-            cx = (int16_t)(cx + (int16_t)(6 * sc) + 2);
-        }
-        if (cx >= psSt->i16W) break;
-    }
-}
-
 static inline uint16_t u16Blend2(uint16_t u16Bg, uint16_t u16Fg, uint8_t u8A)
 {
     if (u8A == 3U) return u16Fg;
@@ -230,9 +145,10 @@ static inline uint16_t u16Blend2(uint16_t u16Bg, uint16_t u16Fg, uint8_t u8A)
     uint32_t fr = (u16Fg >> 11) & 0x1FU, fg = (u16Fg >> 5) & 0x3FU, fb = u16Fg & 0x1FU;
     uint32_t w  = (u8A == 2U) ? 2U : 1U;
     uint32_t iw = 3U - w;
-    uint32_t r  = (fr * w + br * iw + 1U) / 3U;
-    uint32_t g  = (fg * w + bg * iw + 1U) / 3U;
-    uint32_t b  = (fb * w + bb * iw + 1U) / 3U;
+    // Exact divide-by-3 via reciprocal multiply for 0..190: (x * 21846) >> 16
+    uint32_t r  = ((fr * w + br * iw + 1U) * 21846U) >> 16;
+    uint32_t g  = ((fg * w + bg * iw + 1U) * 21846U) >> 16;
+    uint32_t b  = ((fb * w + bb * iw + 1U) * 21846U) >> 16;
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
 

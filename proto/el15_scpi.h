@@ -27,10 +27,12 @@ typedef struct {
     int32_t  i32AdcCh2;
     uint8_t  u8PolPb9;
     uint32_t u32DacDual;
+    uint8_t  u8CalFlags; // bit0=adc_oem, bit1=dac_oem, bit2=uid_oem
 } el15_hw_diag_t;
 
 typedef void (*el15_diag_key_fn)(uint8_t u8Code, void *pvUd);
 typedef void (*el15_diag_scr_fn)(uint8_t u8Screen, void *pvUd);
+typedef bool (*el15_persist_fn)(void *pvUd);
 
 typedef struct {
     el15_ctrl_t          *psCtrl;
@@ -44,8 +46,9 @@ typedef struct {
     void                 *pvDiagKeyUd;
     el15_diag_scr_fn      pfDiagScr;
     void                 *pvDiagScrUd;
+    el15_persist_fn       pfPersist;
+    void                 *pvPersistUd;
     uint16_t              u16AdcRate_sps;
-    uint8_t               u8BootMode; // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
     int8_t                i8FanPwmOverride; // -1=AUTO thermal, 0..100=manual test PWM %
     bool                  bOtaCommitReq;
 } el15_scpi_env_t;
@@ -57,6 +60,10 @@ void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta);
 void vEl15ScpiBindDiag(const el15_hw_diag_t *psDiag);
 void vEl15ScpiBindKeyCb(el15_diag_key_fn pfCb, void *pvUd);
 void vEl15ScpiBindScrCb(el15_diag_scr_fn pfCb, void *pvUd);
+void vEl15ScpiBindPersistCb(el15_persist_fn pfCb, void *pvUd);
+void vEl15ScpiClearOtaCommitReq(void);
+void vEl15ScpiTick(uint32_t u32Now_ms);
+void vEl15ScpiReleaseLockForChan(uint8_t u8Chan);
 const el15_scpi_env_t *psEl15ScpiEnv(void);
 
 #ifdef __cplusplus

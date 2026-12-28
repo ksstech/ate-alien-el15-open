@@ -27,6 +27,8 @@
 #define USB_EPT_INVARIANT   0x070FU
 
 #define USB_INT_RST         (1UL << 10)
+#define USB_INT_SUSP        (1UL << 11)
+#define USB_INT_WKUP        (1UL << 12)
 #define USB_INT_TC          (1UL << 15)
 
 // PMA buffer offsets (bytes within 512 B PMA; hardware maps each 16-bit word at 32-bit stride)
@@ -74,7 +76,9 @@ static const uint8_t s_au8CfgDesc[67] = {
 static const uint8_t s_au8StrLang[4]  = { 4, 0x03, 0x09, 0x04 };
 static const uint8_t s_au8StrMfr[18]  = { 18, 0x03, 'A',0,'l',0,'i',0,'e',0,'n',0,'t',0,'e',0,'k',0 };
 static const uint8_t s_au8StrProd[22] = { 22, 0x03, 'E',0,'L',0,'1',0,'5',0,'-',0,'O',0,'p',0,'e',0,'n',0,' ',0 };
-static const uint8_t s_au8StrSer[18]  = { 18, 0x03, 'E',0,'L',0,'1',0,'5',0,'0',0,'0',0,'0',0,'1',0 };
+// C-02: Per-unit UTF-16LE USB serial descriptor (up to 12 ASCII chars; default "EL150001")
+static uint8_t  s_au8StrSer[26]       = { 18, 0x03, 'E',0,'L',0,'1',0,'5',0,'0',0,'0',0,'0',0,'1',0 };
+static uint16_t s_u16StrSerLen        = 18U;
 
 static uint8_t  s_au8LineCoding[7] = { 0x00, 0xC2, 0x01, 0x00, 0, 0, 8 }; // 115200 8N1
 static uint8_t  s_u8PendingAddr = 0U;
@@ -84,6 +88,24 @@ static uint16_t s_u16Ep0TxLeft  = 0U;
 static bool     s_bEp0OutData   = false;
 static bool     s_bEp1TxBusy    = false;
 static bool     s_bEp1NeedZlp   = false;
+static bool     s_bEp2RxPaused  = false; // A-07: Hardware NAK flow control when RX ring < 64 B free
+static bool     s_bSuspended    = false; // A-06: USB bus suspended
+static bool     s_bDtr          = false; // A-06: CDC DTR line state
+static bool     s_bResetEvent   = false; // A-09: Latched disconnect/reset event for SCPI ring reset
+
+void vEl15UsbdCdcSetSerial(const char *pcSerial)
+{
+    if (!pcSerial || !pcSerial[0]) return;
+    uint16_t u16N = 0U;
+    while (pcSerial[u16N] && u16N < 12U) {
+        s_au8StrSer[2U + u16N * 2U]      = (uint8_t)pcSerial[u16N];
+        s_au8StrSer[2U + u16N * 2U + 1U] = 0U;
+        u16N++;
+    }
+    s_u16StrSerLen = (uint16_t)(2U + u16N * 2U);
+    s_au8StrSer[0] = (uint8_t)s_u16StrSerLen;
+    s_au8StrSer[1] = 0x03U;
+}
 
 static uint8_t  s_au8RxRing[CDC_RING_SZ];
 static volatile uint32_t s_u32RxHead = 0U;
@@ -165,6 +187,9 @@ static void vEp0SendChunk(void)
 
 static void vHandleReset(void)
 {
+    if (s_u8ConfigVal != 0U) {
+        s_bResetEvent = true;
+    }
     s_u8PendingAddr = 0U;
     s_u8ConfigVal   = 0U;
     s_pu8Ep0Tx      = NULL;
@@ -172,6 +197,11 @@ static void vHandleReset(void)
     s_bEp0OutData   = false;
     s_bEp1TxBusy    = false;
     s_bEp1NeedZlp   = false;
+    s_bEp2RxPaused  = false;
+    s_bSuspended    = false;
+    s_bDtr          = false;
+    s_u32RxHead     = s_u32RxTail;
+    s_u32TxHead     = s_u32TxTail;
 
     USBD_BUFTBL = 0U;
     // EP0: Control 64B TX / 64B RX (RX_COUNT encoding: BLSIZE=1, NUM_BLOCK=1 -> 64B = 0x8400)
@@ -229,7 +259,7 @@ static void vHandleEp0Setup(void)
                 if (u8Idx == 0U) { pu8Reply = s_au8StrLang; u16ReplyLen = sizeof(s_au8StrLang); }
                 else if (u8Idx == 1U) { pu8Reply = s_au8StrMfr;  u16ReplyLen = sizeof(s_au8StrMfr); }
                 else if (u8Idx == 2U) { pu8Reply = s_au8StrProd; u16ReplyLen = sizeof(s_au8StrProd); }
-                else                  { pu8Reply = s_au8StrSer;  u16ReplyLen = sizeof(s_au8StrSer); }
+                else                  { pu8Reply = s_au8StrSer;  u16ReplyLen = s_u16StrSerLen; }
             } else {
                 vEpSetTxStatus(0U, USB_EPT_TX_STALL);
                 vEpSetRxStatus(0U, USB_EPT_RX_VALID);
@@ -251,8 +281,13 @@ static void vHandleEp0Setup(void)
             s_bEp0OutData = true;
             vEpSetRxStatus(0U, USB_EPT_RX_VALID);
             return;
+        } else if (u8BReq == 0x22U) { // SET_CONTROL_LINE_STATE (DTR = bit 0)
+            bool bNewDtr = (u16WVal & 1U) != 0U;
+            if (s_bDtr && !bNewDtr) {
+                s_bResetEvent = true; // Host closed serial port
+            }
+            s_bDtr = bNewDtr;
         }
-        // SET_CONTROL_LINE_STATE (0x22) and zero-len OUT ACK with ZLP below
     }
 
     if (u16ReplyLen > u16WLen) {
@@ -331,7 +366,19 @@ void vEl15UsbdCdcPoll(void)
         USBD_INTSTS = ~USB_INT_RST;
         vHandleReset();
     }
-    if (u32Sts & USB_INT_TC) {
+    if (u32Sts & USB_INT_SUSP) {
+        USBD_INTSTS = ~USB_INT_SUSP;
+        if (s_u8ConfigVal != 0U && !s_bSuspended) {
+            s_bSuspended  = true;
+            s_bResetEvent = true;
+        }
+    }
+    if (u32Sts & USB_INT_WKUP) {
+        USBD_INTSTS = ~USB_INT_WKUP;
+        s_bSuspended = false;
+    }
+    // A-07: Drain back-to-back endpoint completions in one poll
+    for (uint32_t u32Iter = 0U; u32Iter < 8U && ((u32Sts = USBD_INTSTS) & USB_INT_TC); u32Iter++) {
         uint8_t u8Ep = (uint8_t)(u32Sts & 0x0FU);
         uint16_t u16Epr = (uint16_t)USBD_EPT(u8Ep);
         if (u8Ep == 0U) {
@@ -379,7 +426,13 @@ void vEl15UsbdCdcPoll(void)
                     s_u32RxHead++;
                 }
             }
-            vEpSetRxStatus(2U, USB_EPT_RX_VALID);
+            // A-07: Hardware NAK flow control — only re-arm EP2 when >= 64 B free in RX ring
+            if ((CDC_RING_SZ - (s_u32RxHead - s_u32RxTail)) >= 64U) {
+                s_bEp2RxPaused = false;
+                vEpSetRxStatus(2U, USB_EPT_RX_VALID);
+            } else {
+                s_bEp2RxPaused = true;
+            }
         }
     }
     vKickEp1Tx();
@@ -387,7 +440,14 @@ void vEl15UsbdCdcPoll(void)
 
 bool bEl15UsbdCdcReady(void)
 {
-    return s_u8ConfigVal != 0U;
+    return (s_u8ConfigVal != 0U) && !s_bSuspended;
+}
+
+bool bEl15UsbdCdcTakeResetEvent(void)
+{
+    bool bEv = s_bResetEvent;
+    s_bResetEvent = false;
+    return bEv;
 }
 
 uint32_t u32El15UsbdCdcRead(uint8_t *pu8Out, uint32_t u32Max)
@@ -396,6 +456,11 @@ uint32_t u32El15UsbdCdcRead(uint8_t *pu8Out, uint32_t u32Max)
     while (u32N < u32Max && s_u32RxTail != s_u32RxHead) {
         pu8Out[u32N++] = s_au8RxRing[s_u32RxTail & CDC_RING_MASK];
         s_u32RxTail++;
+    }
+    // A-07: Re-arm EP2 OUT once >= 64 B free in RX ring
+    if (s_bEp2RxPaused && (CDC_RING_SZ - (s_u32RxHead - s_u32RxTail)) >= 64U) {
+        s_bEp2RxPaused = false;
+        vEpSetRxStatus(2U, USB_EPT_RX_VALID);
     }
     return u32N;
 }

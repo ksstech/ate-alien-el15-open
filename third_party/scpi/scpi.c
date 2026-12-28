@@ -442,8 +442,8 @@ static int xValue(const scpi_par_t * d, const char * t, bool bQuoted, scpi_val_t
 		if (strcasecmp(t, "OFF") == 0) { v->i = 0; return 0; }
 		{	char * End = NULL;
 			double n = strtod(t, &End);
-			if (End == t || *End) return -104;
-			v->i = (lround(n) != 0); }
+			if (End == t || *End || !isfinite(n)) return -104;
+			v->i = (n <= -0.5 || n >= 0.5) ? 1 : 0; }
 		return 0;
 	case scpiT_KW:
 		if (bQuoted) return -104;
@@ -585,13 +585,23 @@ int xScpiHelpStream(scpi_t * x) {						// "PATH,PATH?,..." in one line, any leng
 
 static const char * const apcType[] = { "", "int", "real", "bool", "keyword", "string", "channel list" };
 
-// Bounded append: k never passes Len - 1, so the size given to snprintf is never negative (a truncated text stays a
-// truncated text, never a buffer overrun). Help texts and names must not contain a '"' (not escaped).
-typedef struct { char * b; int Len, k; } jbuf_t;
+typedef struct {
+	char * b;
+	int Len, k, Total;
+	int (*pfWrite)(const void * p, int n, void * pvUd);
+	void * pvUd;
+} jbuf_t;
+
+static void vJFlush(jbuf_t * j) {
+	if (j->k > 0) {
+		j->Total += j->pfWrite(j->b, j->k, j->pvUd);
+		j->k = 0;
+	}
+}
 
 static void vJ(jbuf_t * j, const char * pcFmt, ...) __attribute__((format(printf, 2, 3)));
 static void vJ(jbuf_t * j, const char * pcFmt, ...) {
-	if (j->k >= j->Len - 1) return;
+	if (j->k >= j->Len - 160) vJFlush(j);
 	va_list ap;
 	va_start(ap, pcFmt);
 	int r = vsnprintf(j->b + j->k, (size_t) (j->Len - j->k), pcFmt, ap);
@@ -602,6 +612,7 @@ static void vJ(jbuf_t * j, const char * pcFmt, ...) {
 static void vJsonPar(jbuf_t * j, const scpi_par_t * d, int n) {
 	vJ(j, "[");
 	for (int i = 0; i < n; ++i) {
+		vJFlush(j);
 		vJ(j, "%s{\"name\":\"%s\",\"type\":\"%s\",\"opt\":%d,\"mmd\":%d,\"unit\":\"%s\",\"min\":%g,\"max\":%g,\"def\":%g",
 			i ? "," : "", d[i].pcName ? d[i].pcName : "", d[i].Type < 7 ? apcType[d[i].Type] : "?", (d[i].Flags & scpiPF_OPT) != 0,
 			(d[i].Flags & scpiPF_MMD) != 0, d[i].pcUnit ? d[i].pcUnit : "", d[i].Min, d[i].Max, d[i].Def);
@@ -615,26 +626,26 @@ static void vJsonPar(jbuf_t * j, const scpi_par_t * d, int n) {
 	vJ(j, "]");
 }
 
-// The tables as JSON, one command at a time to pfWrite: input for the generated command reference (host build).
+// The tables as JSON, streamed cleanly to pfWrite using a small stack buffer.
 int xScpiDumpJson(int (*pfWrite)(const void * p, int n, void * pvUd), void * pvUd) {
 	if (pfWrite == NULL) return -1;
-	char b[1536];
-	int Total = pfWrite("[", 1, pvUd);
+	char b[384];
+	jbuf_t j = { b, (int) sizeof(b), 0, 0, pfWrite, pvUd };
+	j.Total += pfWrite("[", 1, pvUd);
 	bool bFirst = true;
 	for (int t = 0; t < nTab; ++t)
 		for (int i = 0; i < apTab[t]->nCmd; ++i) {
 			const scpi_cmd_t * c = &apTab[t]->psCmd[i];
-			jbuf_t j = { b, (int) sizeof(b), 0 };
 			vJ(&j, "%s\n{\"table\":\"%s\",\"path\":\"%s\",\"secret\":%d,\"help\":\"%s\"", bFirst ? "" : ",",
 				apTab[t]->pcName ? apTab[t]->pcName : "", c->pcPath, (c->Flags & scpiCF_SECRET) != 0, c->pcHelp ? c->pcHelp : "");
 			if (c->pfSet) { vJ(&j, ",\"set\":"); vJsonPar(&j, c->psSet, c->nSet); }
 			if (c->pfQry) { vJ(&j, ",\"query\":"); vJsonPar(&j, c->psQry, c->nQry); }
 			vJ(&j, "}");
-			Total += pfWrite(b, j.k, pvUd);
+			vJFlush(&j);
 			bFirst = false;
 		}
-	Total += pfWrite("\n]\n", 3, pvUd);
-	return Total;
+	j.Total += pfWrite("\n]\n", 3, pvUd);
+	return j.Total;
 }
 
 // A program message of the line uses a scpiCF_SECRET header (set or query form). The line is not changed: callers that

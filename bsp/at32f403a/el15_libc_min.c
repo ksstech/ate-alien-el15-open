@@ -163,11 +163,19 @@ double strtod(const char *s, char **endptr)
         else if (*ep == '+') { ep++; }
         int exp = 0;
         if (isdigit((unsigned char)*ep)) {
-            while (isdigit((unsigned char)*ep)) { exp = exp * 10 + (*ep - '0'); ep++; }
+            // A-21: Prevent signed integer overflow UB on huge exponents like "1e9999999999"
+            while (isdigit((unsigned char)*ep)) {
+                if (exp < 1000) exp = exp * 10 + (*ep - '0');
+                ep++;
+            }
             p = ep;
-            double f = 1.0;
-            for (int i = 0; i < exp && i < 300; i++) f *= 10.0;
-            val = eneg ? (val / f) : (val * f);
+            if (exp > 308) {
+                val = eneg ? 0.0 : __builtin_huge_val();
+            } else {
+                double f = 1.0;
+                for (int i = 0; i < exp; i++) f *= 10.0;
+                val = eneg ? (val / f) : (val * f);
+            }
         }
     }
     if (endptr) *endptr = (char *)(has_dig ? p : s);
@@ -206,13 +214,14 @@ static void vPutChar(char *buf, size_t cap, size_t *pos, char ch)
     (*pos)++;
 }
 
-static void vPutUint64(char *buf, size_t cap, size_t *pos, uint64_t v, unsigned base,
+// B-02: Pure 32-bit formatter eliminates libgcc __udivmoddi4 / __fixunsdfdi (~1 KiB ZW Flash)
+static void vPutUint32(char *buf, size_t cap, size_t *pos, uint32_t v, unsigned base,
                        bool upper, int width, char pad)
 {
-    char tmp[24];
+    char tmp[16];
     int n = 0;
     const char *digs = upper ? "0123456789ABCDEF" : "0123456789abcdef";
-    do { tmp[n++] = digs[v % base]; v /= base; } while (v && n < 24);
+    do { tmp[n++] = digs[v % base]; v /= base; } while (v && n < 16);
     while (n < width) { vPutChar(buf, cap, pos, pad); width--; }
     while (n--) vPutChar(buf, cap, pos, tmp[n]);
 }
@@ -223,6 +232,7 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
     for (const char *f = fmt; *f; f++) {
         if (*f != '%') { vPutChar(buf, cap, &pos, *f); continue; }
         f++;
+        if (*f == '\0') break; // A-21: Guard trailing '%' OOB read
         char pad = ' ';
         int width = 0;
         if (*f == '0') { pad = '0'; f++; }
@@ -232,23 +242,20 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
             f++; prec = 0;
             while (isdigit((unsigned char)*f)) { prec = prec * 10 + (*f - '0'); f++; }
         }
-        bool is_ll = false;
-        while (*f == 'l' || *f == 'z') {
-            if (*f == 'l' && f[1] == 'l') { is_ll = true; f += 2; }
-            else f++;
-        }
+        while (*f == 'l' || *f == 'z') f++;
+        if (*f == '\0') break;
         if (*f == 'd' || *f == 'i') {
-            int64_t v = is_ll ? va_arg(ap, int64_t) : (int64_t)va_arg(ap, int32_t);
-            uint64_t u;
-            if (v < 0) { vPutChar(buf, cap, &pos, '-'); u = 0ULL - (uint64_t)v; if (width > 0) width--; }
-            else { u = (uint64_t)v; }
-            vPutUint64(buf, cap, &pos, u, 10U, false, width, pad);
+            int32_t v = va_arg(ap, int32_t);
+            uint32_t u;
+            if (v < 0) { vPutChar(buf, cap, &pos, '-'); u = 0U - (uint32_t)v; if (width > 0) width--; }
+            else { u = (uint32_t)v; }
+            vPutUint32(buf, cap, &pos, u, 10U, false, width, pad);
         } else if (*f == 'u') {
-            uint64_t u = is_ll ? va_arg(ap, uint64_t) : (uint64_t)va_arg(ap, uint32_t);
-            vPutUint64(buf, cap, &pos, u, 10U, false, width, pad);
+            uint32_t u = va_arg(ap, uint32_t);
+            vPutUint32(buf, cap, &pos, u, 10U, false, width, pad);
         } else if (*f == 'x' || *f == 'X') {
-            uint64_t u = is_ll ? va_arg(ap, uint64_t) : (uint64_t)va_arg(ap, uint32_t);
-            vPutUint64(buf, cap, &pos, u, 16U, *f == 'X', width, pad);
+            uint32_t u = va_arg(ap, uint32_t);
+            vPutUint32(buf, cap, &pos, u, 16U, *f == 'X', width, pad);
         } else if (*f == 's') {
             const char *s = va_arg(ap, const char *);
             if (!s) s = "(null)";
@@ -266,13 +273,19 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
             if (prec < 0) prec = 3;
             if (prec > 6) prec = 6;
             if (v < 0.0) { vPutChar(buf, cap, &pos, '-'); v = -v; }
+            // A-21 + B-02: Safe bound before uint32_t integer conversion
+            if (v >= 4294967294.0) {
+                const char *s = "9.91E+37";
+                while (*s) vPutChar(buf, cap, &pos, *s++);
+                continue;
+            }
             uint32_t scale = 1U;
             for (int i = 0; i < prec; i++) scale *= 10U;
-            uint64_t ipart = (uint64_t)v;
-            double fpart = (v - (double)ipart) * (double)scale + 0.5;
+            uint32_t ipart = (uint32_t)v;
+            float fpart = (float)(v - (double)ipart) * (float)scale + 0.5f;
             uint32_t frac = (uint32_t)fpart;
             if (frac >= scale) { ipart++; frac -= scale; }
-            vPutUint64(buf, cap, &pos, ipart, 10U, false, 0, ' ');
+            vPutUint32(buf, cap, &pos, ipart, 10U, false, 0, ' ');
             if (prec > 0) {
                 vPutChar(buf, cap, &pos, '.');
                 for (uint32_t d = scale / 10U; d > 0U; d /= 10U) {

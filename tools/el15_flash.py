@@ -180,6 +180,16 @@ def xfer(dev, pkt: bytes, timeout_ms: int = 3000) -> bytes:
     return bytes(resp)
 
 
+def verify_resp(resp: bytes, expected_cmd: int) -> bool:
+    """Validate DFU reply header, payload length, and 8-bit additive checksum (D-06)."""
+    if len(resp) < 5 or resp[0] != 0xDF or resp[1] != (expected_cmd & 0xFF):
+        return False
+    plen = resp[3]
+    if 5 + plen > len(resp):
+        return False
+    return (sum(resp[: 5 + plen]) & 0xFF) == 0
+
+
 def cmd_probe(args: argparse.Namespace) -> int:
     if args.dry_run:
         print(f"[dry-run] Would open HID {EL15_VID:04X}:{EL15_PID:04X} and send AF 10")
@@ -189,8 +199,8 @@ def cmd_probe(args: argparse.Namespace) -> int:
     try:
         pkt = make_packet(0x10, 0x00)
         resp = xfer(dev, pkt, timeout_ms=3000)
-        if not resp or resp[0] != 0xDF or resp[1] != 0x10:
-            print("No valid DF 10 response. Is EL15 in DFU mode?", file=sys.stderr)
+        if not verify_resp(resp, 0x10):
+            print("No valid DF 10 response (or bad checksum). Is EL15 in DFU mode?", file=sys.stderr)
             return 1
         plen = resp[3]
         print(f"DF 10 response ({plen} bytes payload): {resp[: 5 + plen].hex(' ')}")
@@ -239,10 +249,10 @@ def cmd_flash(args: argparse.Namespace) -> int:
         resp = b""
         for attempt in range(4):
             resp = xfer(dev, make_packet(0x10, 0x00), timeout_ms=3000)
-            if resp and resp[0] == 0xDF and resp[1] == 0x10:
+            if verify_resp(resp, 0x10):
                 break
             print(f"AF 10 attempt {attempt + 1} failed, retrying...")
-        if not resp or resp[0] != 0xDF or resp[1] != 0x10:
+        if not verify_resp(resp, 0x10):
             raise RuntimeError("EL15 not responding in DFU mode (AF 10)")
 
         plen = resp[3]
@@ -265,12 +275,12 @@ def cmd_flash(args: argparse.Namespace) -> int:
             hdr = (dev_id + seg.header[4:]) if (plen >= 4 and dev_id[:2] == seg.dev_id[:2]) else seg.header
             print(f"[seg {sidx}/{len(segs)}] Sending header (AF 11): {hdr.hex(' ')}...")
             r = xfer(dev, make_packet(0x11, 0x00, hdr), timeout_ms=3000)
-            if not r or r[0] != 0xDF or r[1] != 0x11 or (len(r) >= 5 and r[4] != 0x00):
+            if not verify_resp(r, 0x11) or (r[3] >= 1 and r[4] != 0x00):
                 raise RuntimeError(f"seg{sidx} header rejected: {r[:8].hex(' ')}")
 
             print(f"[seg {sidx}/{len(segs)}] Erasing flash (AF 12)...")
             r = xfer(dev, make_packet(0x12, 0x00), timeout_ms=15000)
-            if not r or r[0] != 0xDF or r[1] != 0x12 or (len(r) >= 5 and r[4] != 0x00):
+            if not verify_resp(r, 0x12) or (r[3] >= 1 and r[4] != 0x00):
                 raise RuntimeError(f"seg{sidx} erase failed: {r[:8].hex(' ')}")
 
             data = seg.payload_enc
@@ -280,9 +290,9 @@ def cmd_flash(args: argparse.Namespace) -> int:
                 chunk = data[off : off + CHUNK_SIZE]
                 addr = ci & 0xFF
                 r = xfer(dev, make_packet(0x13, addr, chunk), timeout_ms=3000)
-                if not r:
-                    raise RuntimeError(f"No response on seg{sidx} chunk {ci}/{nchunks}")
-                if r[0] == 0xDF and r[1] == 0x13 and len(r) >= 5 and r[4] != 0x00:
+                if not verify_resp(r, 0x13):
+                    raise RuntimeError(f"Invalid/bad-checksum response on seg{sidx} chunk {ci}/{nchunks}")
+                if r[3] >= 1 and r[4] != 0x00:
                     raise RuntimeError(
                         f"Write error on seg{sidx} chunk {ci}: {r[:8].hex(' ')}"
                     )
@@ -294,14 +304,14 @@ def cmd_flash(args: argparse.Namespace) -> int:
 
             print(f"[seg {sidx}/{len(segs)}] Committing (AF 14)...")
             r = xfer(dev, make_packet(0x14, 0x00), timeout_ms=10000)
-            if not r or r[0] != 0xDF or r[1] != 0x14 or (len(r) >= 5 and r[4] != 0x00):
+            if not verify_resp(r, 0x14) or (r[3] >= 1 and r[4] != 0x00):
                 raise RuntimeError(f"seg{sidx} commit failed: {r[:8].hex(' ') if r else 'timeout'}")
 
         # Step 3: Verify & reboot (AF 15)
         time.sleep(0.5)
         print(f"Verifying and rebooting (AF 15, tag=0x{verify_byte:02X})...")
         r = xfer(dev, make_packet(0x15, 0x00, bytes([verify_byte])), timeout_ms=10000)
-        if r and len(r) >= 5 and r[0] == 0xDF and r[1] == 0x15:
+        if verify_resp(r, 0x15) and r[3] >= 1:
             print(f"Verify status: 0x{r[4]:02X} (0x00/0x90 = OK)")
         else:
             print("No DF 15 reply (device may have already rebooted).")

@@ -72,13 +72,23 @@ static void vSendRsp(el15_atk_proto_t *psAtk, uint8_t u8Func, const uint8_t *pu8
 
 static uint8_t u8MapAlarmCode(uint16_t u16Latched)
 {
-    if (u16Latched & EL15_FLT_OVP) return 1U;
-    if (u16Latched & EL15_FLT_OCP) return 2U;
-    if (u16Latched & EL15_FLT_OPP) return 3U;
-    if (u16Latched & EL15_FLT_OTP) return 4U;
-    if (u16Latched & EL15_FLT_REV) return 6U;
-    if (u16Latched & EL15_FLT_UVP) return 9U;
+    if (u16Latched & EL15_FLT_OVP)    return 1U;
+    if (u16Latched & EL15_FLT_OCP)    return 2U;
+    if (u16Latched & EL15_FLT_OPP)    return 3U;
+    if (u16Latched & EL15_FLT_OTP)    return 4U;
+    if (u16Latched & EL15_FLT_NTC)    return 5U;
+    if (u16Latched & EL15_FLT_REV)    return 6U;
+    if (u16Latched & EL15_FLT_EXT_IC) return 7U;
+    if (u16Latched & EL15_FLT_LEAK)   return 8U;
+    if (u16Latched & EL15_FLT_UVP)    return 9U;
+    if (u16Latched & EL15_FLT_SUP_UV) return 10U;
     return 0U;
+}
+
+static bool bValidBleNameChar(uint8_t ch)
+{
+    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+           (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
 }
 
 static uint16_t u16BuildStateWord(const el15_ctrl_t *psC)
@@ -172,11 +182,17 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         vSendRsp(psAtk, 0x05U, pu8Dat, 4U);
         break;
     }
-    case 0x06U: { // Set BLE name (10 B NUL-padded, <=9 chars)
+    case 0x06U: { // Set BLE name (10 B NUL-padded, 1..9 strict [A-Za-z0-9_-] chars; D-04)
         if (u8Len == 0U || u8Len > 10U) return;
-        uint8_t u8Copy = (u8Len > 9U) ? 9U : u8Len;
+        uint8_t u8Copy = 0U;
+        while (u8Copy < u8Len && u8Copy < 9U && pu8Dat[u8Copy] != 0U) {
+            if (!bValidBleNameChar(pu8Dat[u8Copy])) return;
+            u8Copy++;
+        }
+        if (u8Copy == 0U) return;
         memcpy(psC->ble_name, pu8Dat, u8Copy);
         psC->ble_name[u8Copy] = '\0';
+        psC->ble_name_dirty   = true;
         vSendRsp(psAtk, 0x06U, pu8Dat, u8Len);
         break;
     }
@@ -198,8 +214,8 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
             vPutF32Le(&au8Rt[14], (float)(psC->meas.wh * 1000.0)); // mWh
             vPutF32Le(&au8Rt[18], (float)(psC->meas.ah * 1000.0)); // mAh
         } else if (psC->opmode == EL15_OPMODE_DCR) {
-            vPutF32Le(&au8Rt[10], (float)psC->curr_a);
-            vPutF32Le(&au8Rt[14], (float)psC->curr_a);
+            vPutF32Le(&au8Rt[10], (float)psC->dcr_i1_a);
+            vPutF32Le(&au8Rt[14], (float)psC->dcr_i2_a);
             vPutF32Le(&au8Rt[18], (float)(psC->meas.dcr_ohm * 1000.0)); // mOhm
         } else {
             double dSet = (psC->func == EL15_FUNC_CURR) ? psC->curr_a :
@@ -220,7 +236,10 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
             el15_safety_clear(&psC->safety);
         }
         // P1: el15_ctrl_set_load rejects ON if fault still latched
-        (void)el15_ctrl_set_load(psC, (u8Ctrl & 0x04U) != 0U);
+        bool bWantOn = (u8Ctrl & 0x04U) != 0U;
+        if (el15_ctrl_set_load(psC, bWantOn) == 0 && bWantOn) {
+            psC->load_started_remote = true;
+        }
         uint8_t u8Echo = (uint8_t)((psC->panel_locked ? 0x01U : 0U) | (psC->load_on ? 0x04U : 0U));
         vSendRsp(psAtk, 0x09U, &u8Echo, 1U);
         break;

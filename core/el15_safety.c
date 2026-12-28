@@ -45,32 +45,36 @@ uint16_t el15_safety_check(el15_safety_t *s,
     if (!isfinite(v) || !isfinite(i) || !isfinite(temp_c)) {
         flt |= EL15_FLT_EXT_IC;
     } else {
-        double p = fabs(v * i);
-        if (v < -0.2) {
+        float fv = (float)v;
+        float fi = (float)i;
+        float ft = (float)temp_c;
+        float fp = fabsf(fv * fi);
+        if (fv < -0.2f) {
             flt |= EL15_FLT_REV;
         }
-        if (v > s->cfg.ovp_v) {
+        if (fv > (float)s->cfg.ovp_v) {
             flt |= EL15_FLT_OVP;
         }
-        if (i > s->cfg.ocp_a) {
+        if (fi > (float)s->cfg.ocp_a) {
             flt |= EL15_FLT_OCP;
         }
-        if (p > s->cfg.opp_w) {
+        if (fp > (float)s->cfg.opp_w) {
             flt |= EL15_FLT_OPP;
         }
-        if (temp_c > s->cfg.otp_c) {
-            flt |= EL15_FLT_OTP;
-        } else if (temp_c < -30.0 || temp_c > 150.0) {
+        // A-02: Check out-of-range NTC fault BEFORE/INDEPENDENTLY of OTP threshold
+        if (ft < -30.0f || ft > 150.0f) {
             flt |= EL15_FLT_NTC;
+        } else if (ft > (float)s->cfg.otp_c) {
+            flt |= EL15_FLT_OTP;
         }
-        if (load_on && s->cfg.uvp_enabled && v < s->cfg.uvp_v) {
+        if (load_on && s->cfg.uvp_enabled && fv < (float)s->cfg.uvp_v) {
             flt |= EL15_FLT_UVP;
         }
     }
 
-    s->active_faults = flt;
-    if (flt != EL15_FLT_NONE) {
-        s->latched_faults |= flt;
+    s->active_faults = (uint16_t)(flt | s->injected_faults);
+    if (s->active_faults != EL15_FLT_NONE) {
+        s->latched_faults |= s->active_faults;
         if (s->gate_off_cb) {
             s->gate_off_cb();
         }
@@ -102,11 +106,23 @@ void el15_safety_inject(el15_safety_t *s, uint16_t fault_mask)
     if (!s) {
         return;
     }
-    s->active_faults  |= fault_mask;
-    s->latched_faults |= fault_mask;
+    s->injected_faults |= fault_mask;
+    s->active_faults   |= fault_mask;
+    s->latched_faults  |= fault_mask;
     if (fault_mask != EL15_FLT_NONE && s->gate_off_cb) {
         s->gate_off_cb();
     }
+}
+
+void el15_safety_clear_injected(el15_safety_t *s)
+{
+    if (!s) {
+        return;
+    }
+    uint16_t inj = s->injected_faults;
+    s->injected_faults = EL15_FLT_NONE;
+    s->active_faults  &= (uint16_t)(~inj);
+    el15_safety_clear(s);
 }
 
 void el15_safety_hb_ctrl(el15_safety_t *s, uint32_t now_ms)

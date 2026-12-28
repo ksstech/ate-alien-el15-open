@@ -93,6 +93,9 @@ uint32_t u32El15CalCvDac(const el15_cal_t *psCal, float fVolt_V, bool bSense4W);
 bool     bEl15CalTrimFine(uint16_t u16CurFine, float fErr, float fSlope, float fFineGain,
                           uint16_t *pu16NextFine);
 
+// Re-centers DAC1 & DAC2 around DAC2=2000 while preserving accumulated closed-loop trim.
+uint32_t u32El15CalRecenterDac(uint32_t u32CurDual, float fErr, float fSlope, float fFineGain);
+
 #ifdef __cplusplus
 }
 #endif

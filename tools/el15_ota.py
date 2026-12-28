@@ -11,9 +11,17 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import struct
 import sys
 import time
 import zlib
+
+EL15_OTA_MAX_BYTES = 124 * 1024
+EL15_OTA_HDR_OFFSET = 0x184
+EL15_OTA_MIN_BYTES = EL15_OTA_HDR_OFFSET + 16
+EL15_OTA_MAGIC = 0x35314C45  # "EL15"
+EL15_OTA_BOARD_ID = 0x0307
+EL15_OTA_IMG_APP = 0x0001
 
 try:
     import select
@@ -152,6 +160,25 @@ def wait_for_port(port: str, timeout_s: float = 8.0):
     return None
 
 
+def validate_local_image(img: bytes) -> None:
+    """Pre-validate binary size, Cortex-M4F vectors, and 16 B EL15 app header (D-01/D-05)."""
+    if len(img) < EL15_OTA_MIN_BYTES or len(img) > EL15_OTA_MAX_BYTES:
+        raise SystemExit(
+            f"Invalid firmware image size: {len(img)} B (expected {EL15_OTA_MIN_BYTES}..{EL15_OTA_MAX_BYTES} B)"
+        )
+    msp, reset = struct.unpack_from("<II", img, 0)
+    if not (0x20000400 <= msp <= 0x20038000):
+        raise SystemExit(f"Invalid MSP vector 0x{msp:08X} (expected AT32F403A SRAM)")
+    if (reset & 1) == 0 or not (0x08001001 <= reset < 0x08001000 + EL15_OTA_MAX_BYTES):
+        raise SystemExit(f"Invalid Reset vector 0x{reset:08X} (expected 124 KiB ZW slot)")
+    magic, board_id, img_type, _ver, _flags, _res = struct.unpack_from("<IHHHHI", img, EL15_OTA_HDR_OFFSET)
+    if magic != EL15_OTA_MAGIC or board_id != EL15_OTA_BOARD_ID or img_type != EL15_OTA_IMG_APP:
+        raise SystemExit(
+            f"Missing/invalid EL15 app marker at 0x{EL15_OTA_HDR_OFFSET:X} "
+            f"(magic=0x{magic:08X} board=0x{board_id:04X} type=0x{img_type:04X})"
+        )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Flash EL15 open firmware via SCPI OTA over USB-C CDC")
     ap.add_argument("bin_file", help="Path to raw firmware binary (e.g. build/el15_open.bin)")
@@ -165,15 +192,18 @@ def main() -> int:
 
     with open(args.bin_file, "rb") as fh:
         img = fh.read()
+    validate_local_image(img)
     crc = zlib.crc32(img) & 0xFFFFFFFF
     port = find_port(args.port)
     print(f"Target: {port}")
     print(f"Image : {args.bin_file} ({len(img):,} B, CRC32={crc:08X})")
 
     cdc = open_cdc(port)
+    committed = False
     try:
         idn = cdc.query("*IDN?")
         print(f"Before: {idn}")
+        cdc.send_cmd("*CLS")
         cdc.send_cmd("SYST:DIAG ON")
         cdc.send_cmd(f'SYST:OTA:BEG {len(img)},"{crc:08X}"')
         err = cdc.query("SYST:ERR?")
@@ -202,8 +232,15 @@ def main() -> int:
             raise SystemExit(f"OTA verify failed: {ver!r} (err={cdc.query('SYST:ERR?')})")
         print("Verified OK! Committing from SRAM and rebooting...")
         cdc.send_cmd("SYST:OTA:COMM")
-        time.sleep(0.25)  # Allow VirtualHere/USB-CDC TX flush before closing port
+        committed = True
+        time.sleep(0.25)  # Allow USB-CDC TX flush before closing port
     finally:
+        if not committed:
+            try:
+                cdc.send_cmd("SYST:OTA:ABOR")
+                cdc.send_cmd("SYST:DIAG OFF")
+            except Exception:
+                pass
         cdc.close()
 
     time.sleep(2.5)

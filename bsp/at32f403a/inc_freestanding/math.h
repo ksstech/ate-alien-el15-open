@@ -5,6 +5,7 @@
 #define isfinite(x) __builtin_isfinite(x)
 #define isnan(x)    __builtin_isnan(x)
 static inline double fabs(double x) { return (x < 0.0) ? -x : x; }
+static inline float  fabsf(float x) { return __builtin_fabsf(x); }
 static inline double llround_d(double x) { return (x >= 0.0) ? (double)(long long)(x + 0.5) : (double)(long long)(x - 0.5); }
 #define llround(x) ((long long)llround_d((double)(x)))
 #define lround(x)  ((long)llround_d((double)(x)))

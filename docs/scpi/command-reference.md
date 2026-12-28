@@ -64,6 +64,8 @@
 | `[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]` | `0.0..150.0 W` (`MIN\|MAX\|DEF` = `0\|150\|0`) | Set/query CP target power | `-222` |
 | `[SOURce:]BATTery:LEVel` | `0.0..12.0 A` (`MIN\|MAX\|DEF`) | Set/query battery constant discharge current | `-222` |
 | `[SOURce:]BATTery:CUToff` | `0.1..60.0 V` (`MIN\|MAX\|DEF` = `0.1\|60\|3.0`) | Set/query battery auto-stop cutoff voltage | `-222` |
+| `[SOURce:]DCR:I1` | `0.05..12.0 A` (`MIN\|MAX\|DEF` = `0.05\|12\|0.5`) | Set/query DCR low pulse step current `I1` | `-222` |
+| `[SOURce:]DCR:I2` | `0.05..12.0 A` (`MIN\|MAX\|DEF` = `0.05\|12\|0.5`) | Set/query DCR high pulse step current `I2` | `-222` |
 
 ---
 
@@ -135,20 +137,23 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SYSTem:ERRor[:NEXT]?` / `COUNt?` | `0,"No error"` / `%d` | Pop next queued error / count on this transport channel | — |
 | `SYSTem:VERSion?` | `1999.0` | SCPI-99 version | — |
 | `SYSTem:REMote` / `SYSTem:RWLock` / `SYSTem:LOCal` | — | Lock / unlock front-panel keypad (`LCK` pill; local unlock: hold `⏻ >= 1 s`) | — |
-| `SYSTem:BOOT:MODE <MAIN\|CC\|CV\|CR\|CP\|BATT\|DCR>` / `?` | screen tag | Power-up screen (Load always boots OFF) | `-224` |
-| `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`) | `-224` |
-| `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `<= 9` chars | Set/query Bluetooth broadcast name | `-223` |
-| `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual cooling-fan PWM test override (`PA9` `TMR1_CH2`, `4 kHz`) | `-222` |
-| `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile unlock for `SYST:OTA:*`, `SYST:DFU`, and `DIAG:*` test hooks (re-locks on `*RST`/boot) | `-224` |
-| `SYSTem:DFU` | — | Reboot into stock DFU (`2E3C:5745`); requires `SYST:DIAG ON` | `-221` |
-| `SYSTem:OTA:BEGin <size>,"<crc32>"` | `16..126976 B` | Begin staging `/ota/stage.bin` in LittleFS; requires `SYST:DIAG ON` + Load OFF | `-221`, `-222` |
-| `SYSTem:OTA:DATA "<hex>"` | uppercase/lowercase hex | Append staged OTA bytes | `-221` |
-| `SYSTem:OTA:POSition?` / `VERify?` / `STATus?` | bytes / `0\|1` / state | Query staged offset, validate CRC32 + Cortex-M4 vectors, query status | `-221` |
-| `SYSTem:OTA:COMMit` / `ABORt` | — | Commit verified image from SRAM `.ramfunc` (`0x08001000..0x0801FFFF`) & reboot / abort | `-221` |
-| `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8,ch2,pb9,dacDual` | Hardware bring-up telemetry (incl. Bank-2 `AIN3`, `PB9` polarity, `DAC_D12RD`) | — |
-| `DIAGnostic:KEY <0..8\|10..18>` | `0..8` short / `10..18` 1 s hold | Inject virtual front-panel key press for automated UI verification (`SYST:DIAG ON`) | `-221`, `-222` |
-| `DIAGnostic:SCReen <0..15>` | `el15_screen_e` index | Jump directly to UI screen `0..15` (`SYST:DIAG ON`) | `-221`, `-222` |
-| `DIAGnostic:FAULt <0..255>` | fault bitmask (`0` = clear) | Force Load OFF and simulate latched fault modal safely (`SYST:DIAG ON`) | `-221`, `-222` |
+| `SYSTem:BOOT:MODE <MAIN\|CC\|CV\|CR\|CP\|BATT\|DCR>` / `?` | screen tag | Power-up screen (Load always boots OFF; persisted to LittleFS) | `-224` |
+| `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`; forces Load OFF first) | `-224` |
+| `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `1..9` `[A-Za-z0-9_-]` | Set/query Bluetooth broadcast name (programs `AT+SBN`/`AT+SSN` & persists) | `-222` |
+| `SYSTem:COMMunicate:BT:FAILsafe <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (def `1`) | Force remote-started load OFF on USB/BT link drop (persisted to LittleFS) | `-224` |
+| `SYSTem:LOCK:REQuest?` / `RELease` / `OWNer?` | `1\|0` / — / `NONE\|USB\|BT` | Single-channel exclusive control lease (P1 `INP OFF` always overrides) | `-221` |
+| `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual fan PWM test override (**USB + `SYST:DIAG ON`**, un-overridable thermal floor at `OTP - 10 °C` / `NTC` / `OTP`) | `-221`, `-222` |
+| `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile **USB-only** unlock for `SYST:OTA:*`, `SYST:DFU`, `SYST:FAN:PWM`, and `DIAG:*` (auto-relocks on `*RST`, boot, or `5 min` idle) | `-221`, `-224` |
+| `SYSTem:DFU` | — | Reboot to stock DFU (`2E3C:5745`); **USB + `SYST:DIAG ON`** (hold `⚙` button during reboot) | `-221` |
+| `SYSTem:OTA:BEGin <size>,"<crc32>"` | `404..126976 B`, 8 hex chars | Begin staging `/ota/stage.bin` in LittleFS; **USB + `SYST:DIAG ON`** + Load OFF | `-221`, `-222` |
+| `SYSTem:OTA:DATA "<hex>"` | uppercase/lowercase hex | Append staged OTA bytes (**USB only**) | `-221` |
+| `SYSTem:OTA:POSition?` / `VERify?` / `STATus?` | bytes / `0\|1` / state | Query offset, validate CRC32 + Cortex-M4 vectors + `EL15` marker (`0x184`), query status (**USB only**) | `-221` |
+| `SYSTem:OTA:COMMit` / `ABORt` | — | Commit verified image from SRAM `.ramfunc` (`0x08001000..0x0801FFFF`) & reboot / abort (**USB + `SYST:DIAG ON`**) | `-221` |
+| `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8,ch2,pb9,dacDual` | Hardware bring-up telemetry (**USB only**) | `-221` |
+| `DIAGnostic:CALibration?` | `adc_oem,dac_oem,uid_oem,adc_type` | OEM factory calibration source flags & detected ADC type (**USB only**) | `-221` |
+| `DIAGnostic:KEY <0..8\|10..18>` | `0..8` short / `10..18` 1 s hold | Inject virtual front-panel key press (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
+| `DIAGnostic:SCReen <0..15>` | `el15_screen_e` index | Jump directly to UI screen `0..15` (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
+| `DIAGnostic:FAULt <0..65535>` | fault bitmask (`0` = clear injected) | Force Load OFF and inject simulated fault bits (`0` clears injected bits without clobbering active faults; **USB + `SYST:DIAG ON`**) | `-221`, `-222` |
 
 ---
 
@@ -159,6 +164,8 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `[SOURce:]VOLTage:SENSe[:SOURce] <INT\|EXT>` / `?` | `INT \| EXT` | `INT` = 2-wire banana, `EXT` = 4-wire XT30 Kelvin | `-224` |
 | `SENSe:SAMPling:RATE <40\|90\|180\|350\|660\|1200\|2000>` / `?` | SPS | Configure 24-bit ADC sample rate (default `1200`, auto MUX-settle discard) | `-222` |
 | `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
+| `DATA:LOG:EVENt? [<idx>]` | `<ms>,<code>,0x<mask>` / `EMPTY` | Read persisted fault/event record at `<idx>` (or latest when omitted) | `-221`, `-222` |
+| `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted) | `-221`, `-222` |
 | `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` | `-221` |
 
 ---

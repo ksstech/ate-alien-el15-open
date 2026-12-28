@@ -19,17 +19,11 @@ typedef enum {
 } el15_help_style_e;
 
 typedef struct {
-    uint8_t     u8Style; // el15_help_style_e
-    uint8_t     u8Sec;   // 0=always, 1=only when SYST:DIAG ON, 2=only when SYST:DIAG OFF
-    const char *pcText;  // <= 40 chars (fits 304 px proportional Md10x16 with zero wrapping)
-} el15_help_line_t;
-
-typedef struct {
-    const char             *pcId;
-    const char             *pcTitle;
-    const char             *pcSub;
-    const el15_help_line_t *psLines;
-    uint8_t                 u8LineCount;
+    const char *pcId;
+    const char *pcTitle;
+    const char *pcSub;
+    const char *pcPacked; // NUL-terminated packed lines (byte 0 = style/sec tag)
+    uint8_t     u8LineCount;
 } el15_help_topic_t;
 
 uint8_t                  u8El15HelpTopicCount(void);

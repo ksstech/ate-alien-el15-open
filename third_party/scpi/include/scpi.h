@@ -42,9 +42,13 @@ extern "C" {
 #ifndef scpiOPC_MS
 	#define scpiOPC_MS			120000					// *OPC, *OPC?, *WAI: longest wait for pfIdle
 #endif
-#define scpiERR_DEPTH_MAX		32						// error queue entries per channel (cfg ErrDepth <= this)
+#ifndef scpiERR_DEPTH_MAX
+	#define scpiERR_DEPTH_MAX	32						// error queue entries per channel (cfg ErrDepth <= this)
+#endif
 #define scpiERR_MSG				48						// error text, including the terminator
-#define scpiCHAN_MAX			4						// transport channels with their own queue and status
+#ifndef scpiCHAN_MAX
+	#define scpiCHAN_MAX		4						// transport channels with their own queue and status
+#endif
 #define scpiCLIST_MAX			32						// channel list: up to 32 channels (bit = channel - ChanFirst)
 
 // ########################################### tables ##############################################

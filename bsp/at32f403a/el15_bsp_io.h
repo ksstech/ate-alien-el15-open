@@ -6,6 +6,7 @@
 #define EL15_BSP_IO_H
 
 #include "el15_adc_drv.h"
+#include "el15_rx_ring.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,6 +24,9 @@ typedef enum {
     el15KEY_POWER = 8, // PD8
     el15KEY_COUNT = 9
 } el15_key_id_t;
+
+// P1 (A-26): Enables GPIOA/DAC/TMR2 clocks and forces power stage HARD-OFF before clock init.
+void vEl15BspEarlySafeOff(void);
 
 // Initializes GPIO clocks, safe gate-OFF DAC state, 9 keypad inputs, PA1 sense, and TMR3_CH4 BL.
 void vEl15BspIoInit(void);
@@ -65,7 +69,10 @@ bool bEl15BspSpi4Drdy(void);
 
 // Initializes remapped USART1 (PB6 TX / PB7 RX @ 115200 8N1) and PB8 status for BT module.
 void     vEl15BspBtInit(void);
+void     vEl15BspBtBindRing(el15_rx_ring_t *psRing);
+void     vEl15BspBtIrqMask(bool bMask);
 void     vEl15BspBtSetEnable(bool bEn);
+void     vEl15BspBtSetName(const char *pcName);
 bool     bEl15BspBtStatusPin(void);
 void     vEl15BspBtWrite(const uint8_t *pu8Data, uint32_t u32Len);
 uint32_t u32El15BspBtPollRead(uint8_t *pu8Out, uint32_t u32Max);

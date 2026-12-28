@@ -3,16 +3,33 @@
 """
 Zero-dependency RFC 6455 WebSocket <-> TCP SCPI-RAW bridge for `web/index.html`.
 Connects browser WebSocket on ws://127.0.0.1:8080 to `el15_sim` on 127.0.0.1:5025.
+
+Security hardening (D-02):
+  - Validates HTTP Origin against loopback allowlist (blocks CSWSH from public sites).
+  - Requires a valid Sec-WebSocket-Key header before upgrading.
+  - Enforces a strict 4096-byte maximum WebSocket frame length (prevents OOM DoS).
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import base64
 import hashlib
 import struct
-import sys
+import urllib.parse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MAX_WS_FRAME_BYTES = 4096
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def is_origin_allowed(origin: str, allow_null_origin: bool) -> bool:
+    if not origin:
+        return False
+    if origin.lower() == "null":
+        return allow_null_origin
+    parsed = urllib.parse.urlparse(origin)
+    return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in ALLOWED_HOSTS
 
 
 def ws_frame(text: str) -> bytes:
@@ -41,6 +58,8 @@ async def ws_read_text(reader: asyncio.StreamReader) -> str | None:
         length = struct.unpack("!H", await reader.readexactly(2))[0]
     elif length == 127:
         length = struct.unpack("!Q", await reader.readexactly(8))[0]
+    if length > MAX_WS_FRAME_BYTES:
+        return None
     mask = await reader.readexactly(4) if masked else b"\x00\x00\x00\x00"
     payload = bytearray(await reader.readexactly(length))
     if masked:
@@ -49,16 +68,38 @@ async def ws_read_text(reader: asyncio.StreamReader) -> str | None:
     return payload.decode("utf-8", errors="replace")
 
 
-async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, tcp_host: str, tcp_port: int):
+async def handle_client(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    tcp_host: str,
+    tcp_port: int,
+    allow_null_origin: bool,
+):
     try:
         req = await reader.readuntil(b"\r\n\r\n")
-    except asyncio.IncompleteReadError:
+    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         writer.close()
         return
-    key = ""
-    for line in req.decode("latin1").split("\r\n"):
-        if line.lower().startswith("sec-websocket-key:"):
-            key = line.split(":", 1)[1].strip()
+
+    headers: dict[str, str] = {}
+    for line in req.decode("latin1").split("\r\n")[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+
+    key = headers.get("sec-websocket-key", "")
+    origin = headers.get("origin", "")
+    if not key or len(key) < 16 or len(key) > 64:
+        writer.write(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
+        await writer.drain()
+        writer.close()
+        return
+    if not is_origin_allowed(origin, allow_null_origin):
+        writer.write(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+        await writer.drain()
+        writer.close()
+        return
+
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
     writer.write(
         (
@@ -95,14 +136,21 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
 
 
 async def main():
-    ws_port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-    tcp_port = int(sys.argv[2]) if len(sys.argv) > 2 else 5025
-    srv = await asyncio.start_server(
-        lambda r, w: handle_client(r, w, "127.0.0.1", tcp_port),
-        "127.0.0.1",
-        ws_port,
+    ap = argparse.ArgumentParser(description="Localhost RFC 6455 WebSocket <-> SCPI-RAW bridge")
+    ap.add_argument("ws_port", nargs="?", type=int, default=8080)
+    ap.add_argument("tcp_port", nargs="?", type=int, default=5025)
+    ap.add_argument(
+        "--allow-null-origin",
+        action="store_true",
+        help="Allow Origin: null (only if opening web/index.html directly from file://)",
     )
-    print(f"[ws_bridge] ws://127.0.0.1:{ws_port} <-> tcp://127.0.0.1:{tcp_port}")
+    args = ap.parse_args()
+    srv = await asyncio.start_server(
+        lambda r, w: handle_client(r, w, "127.0.0.1", args.tcp_port, args.allow_null_origin),
+        "127.0.0.1",
+        args.ws_port,
+    )
+    print(f"[ws_bridge] ws://127.0.0.1:{args.ws_port} <-> tcp://127.0.0.1:{args.tcp_port}")
     async with srv:
         await srv.serve_forever()
 

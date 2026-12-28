@@ -1,9 +1,10 @@
 LFS_FLAGS := -DLFS_NO_MALLOC -DLFS_NO_DEBUG -DLFS_NO_WARN -DLFS_NO_ERROR -DLFS_NO_ASSERT
+SCPI_FLAGS := -DscpiCHAN_MAX=2 -DscpiERR_DEPTH_MAX=16
 ATK_PROTO ?= 1
 FEAT_FLAGS := -DEL15_ENABLE_ATK_PROTO=$(ATK_PROTO)
 
 CC       := clang
-CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g $(LFS_FLAGS) $(FEAT_FLAGS) \
+CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g $(LFS_FLAGS) $(SCPI_FLAGS) $(FEAT_FLAGS) \
             -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Idumper
 SANFLAG  := -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS  := -lm
@@ -12,7 +13,7 @@ ARM_CC      := arm-none-eabi-gcc
 ARM_OBJCOPY := arm-none-eabi-objcopy
 ARM_SIZE    := arm-none-eabi-size
 ARM_FLAGS   := -std=c11 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard \
-               -ffreestanding -Os -ffunction-sections -fdata-sections $(LFS_FLAGS) $(FEAT_FLAGS) \
+               -ffreestanding -Os -ffunction-sections -fdata-sections $(LFS_FLAGS) $(SCPI_FLAGS) $(FEAT_FLAGS) \
                -Wall -Wextra -Werror \
                -Ibsp/at32f403a/inc_freestanding -Ibsp/at32f403a \
                -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Idumper

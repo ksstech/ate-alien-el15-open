@@ -212,7 +212,19 @@ void vEl15LcdXmcSetWin(uint16_t u16X0, uint16_t u16Y0, uint16_t u16X1, uint16_t 
 
 void vEl15LcdXmcBlitRgb565(const uint16_t *pu16Px, uint32_t u32Count)
 {
-    for (uint32_t i = 0U; i < u32Count; i++) {
+    // B-07: 4x unrolled RGB565 blit over 8-bit 8080 XMC bus
+    uint32_t i = 0U;
+    for (; i + 4U <= u32Count; i += 4U) {
+        uint16_t p0 = pu16Px[i];
+        uint16_t p1 = pu16Px[i + 1U];
+        uint16_t p2 = pu16Px[i + 2U];
+        uint16_t p3 = pu16Px[i + 3U];
+        LCD_DATA_REG = (uint8_t)(p0 >> 8); LCD_DATA_REG = (uint8_t)(p0 & 0xFFU);
+        LCD_DATA_REG = (uint8_t)(p1 >> 8); LCD_DATA_REG = (uint8_t)(p1 & 0xFFU);
+        LCD_DATA_REG = (uint8_t)(p2 >> 8); LCD_DATA_REG = (uint8_t)(p2 & 0xFFU);
+        LCD_DATA_REG = (uint8_t)(p3 >> 8); LCD_DATA_REG = (uint8_t)(p3 & 0xFFU);
+    }
+    for (; i < u32Count; i++) {
         uint16_t px = pu16Px[i];
         LCD_DATA_REG = (uint8_t)(px >> 8);
         LCD_DATA_REG = (uint8_t)(px & 0xFFU);

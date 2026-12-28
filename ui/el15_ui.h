@@ -74,6 +74,16 @@ typedef struct {
     bool              bToastGood;     // true=green confirmation toast, false=amber notice toast
 } el15_ui_state_t;
 
+// Updates live hardware self-test health displayed on DIAG screen.
+void vEl15UiSetHwHealth(uint8_t u8AdcType, bool bStorageMounted);
+
+// Renders only the top 22 px status bar (strips 0..1) for fast periodic refresh on static screens.
+void vEl15UiRenderTopBarOnly(const el15_ui_state_t *psUi,
+                             const el15_ctrl_t *psCtrl,
+                             uint16_t *pu16StripBuf,
+                             el15_strip_flush_fn pfFlush,
+                             void *pvUd);
+
 // Renders one full 320x170 frame strip-by-strip into pu16StripBuf (320 * el15STRIP_H pixels).
 // Zero heap allocation; calls pfFlush for each horizontal strip.
 void vEl15UiRenderFrame(const el15_ui_state_t *psUi,

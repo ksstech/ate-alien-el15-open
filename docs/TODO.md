@@ -83,3 +83,14 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 - [x] Verify `v0.1.10` adaptive MUX-settle discard (`1200 SPS` default / `2000 SPS` = `200–250 Hz` matching `40 SPS` accuracy within `0.4 mV` at `30 V`, `0.016–0.041%` across `5–40 V` vs Keysight 34465A) and **`93 W` sustained dual-bank thermal soak** (`24 V × 3.90 A` = `3.9000 A`, `<= 1.0 mA` / `0.025%` vs EA-PS 2342-06B, automatic cooling fan ramp `0 → 1 → 2 → 3` from `33.3 → 58.3 °C`, `0,"No error"`).
 - [x] **Cross-unit HW 2.0 (`ST7789V` `0x858552`) validation, 27-screen live hardware gallery (`docs/screenshots/`) & `1280×640` GitHub social banner (`docs/assets/github-social-banner.png`):** Verified auto-detected `ST7789V` display, untouched OEM Sectors `501`/`502`/`511` calibration (`0.71 mV` spread `40..2000 SPS`, `CC` `0.25–3.00 A`, `CR`/`CP`/`CV`/`DCR`), and hands-free SCPI OTA on a second independent EL15 board.
 - [ ] Run full `150 W` thermal/fan soak test (requires `> 100 W` bench supply), test Windows host tools on physical Windows 10/11, and verify physical HW 1.x (`SC1641`) silicon when available.
+
+---
+
+## 7. Deferred Audit Backlog (Tracked from Round 1 Audit)
+
+- [ ] **`B-06` (P4 Efficiency):** Evaluate further Flash consolidation between `ui/el15_ui.c` context help cards and `core/el15_help.c` if additional ZW headroom is needed for future features.
+- [ ] **`B-08` (P4 Efficiency):** Evaluate moving bulky help strings/tables into NZW Flash (`0x08020000+`) via a dedicated linker section if ZW slot approaches capacity.
+- [ ] **`C-07` (P3 Functionality):** Add transient/dynamic load pulse mode (`TRANsient:MODE CONT|PULS|TOGG`, `I_A`, `I_B`, `FREQ`, `DUTY`) via `TMR` + composite DAC switching.
+- [ ] **`C-08` (P3 Functionality):** Add programmable sequence/list mode (`LIST:*`) and timed test cycle auto-stop (`SOURce:TIMer`) with display wake on cycle end.
+- [ ] **`C-09` (P3 Functionality):** Add SCPI waveform/history trace export (`TRACe:DATA?`) streaming Tier 1 / Tier 2 ring samples as definite-length block or CSV.
+- [ ] **`D-01 / Ed25519` (P4 Security — Opt-in):** Add compile-gated (`EL15_OTA_SIGN=1`) Ed25519 signature verification over the OTA image header & payload for deployments requiring cryptographic firmware signing.
