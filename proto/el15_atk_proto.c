@@ -159,16 +159,15 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
     case 0x04U: { // Setpoint (float32 for active basic mode)
         if (u8Len != 4U || !bEl15ScpiLockAllowsChan(1U)) return;
         float fVal = fGetF32Le(pu8Dat);
-        if (!isfinite((double)fVal)) return;
-        double dVal = (double)fVal;
-        if (psC->func == EL15_FUNC_CURR && dVal >= EL15_CURR_MIN && dVal <= EL15_CURR_MAX) {
-            psC->curr_a = dVal;
-        } else if (psC->func == EL15_FUNC_VOLT && dVal >= EL15_VOLT_MIN && dVal <= EL15_VOLT_MAX) {
-            psC->volt_v = dVal;
-        } else if (psC->func == EL15_FUNC_RES && dVal >= EL15_RES_MIN && dVal <= EL15_RES_MAX) {
-            psC->res_ohm = dVal;
-        } else if (psC->func == EL15_FUNC_POW && dVal >= EL15_POW_MIN && dVal <= EL15_POW_MAX) {
-            psC->pow_w = dVal;
+        if (!isfinite(fVal)) return;
+        if (psC->func == EL15_FUNC_CURR && fVal >= EL15_CURR_MIN && fVal <= EL15_CURR_MAX) {
+            psC->curr_a = fVal;
+        } else if (psC->func == EL15_FUNC_VOLT && fVal >= EL15_VOLT_MIN && fVal <= EL15_VOLT_MAX) {
+            psC->volt_v = fVal;
+        } else if (psC->func == EL15_FUNC_RES && fVal >= EL15_RES_MIN && fVal <= EL15_RES_MAX) {
+            psC->res_ohm = fVal;
+        } else if (psC->func == EL15_FUNC_POW && fVal >= EL15_POW_MIN && fVal <= EL15_POW_MAX) {
+            psC->pow_w = fVal;
         } else {
             return;
         }
@@ -178,8 +177,8 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
     case 0x05U: { // Set CAP discharge current (float32 A)
         if (u8Len != 4U || !bEl15ScpiLockAllowsChan(1U)) return;
         float fVal = fGetF32Le(pu8Dat);
-        if (!isfinite((double)fVal) || (double)fVal < EL15_CURR_MIN || (double)fVal > EL15_CURR_MAX) return;
-        psC->batt_a = (double)fVal;
+        if (!isfinite(fVal) || fVal < EL15_CURR_MIN || fVal > EL15_CURR_MAX) return;
+        psC->batt_a = fVal;
         vSendRsp(psAtk, 0x05U, pu8Dat, 4U);
         break;
     }
@@ -208,23 +207,23 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         uint8_t au8Rt[22];
         memset(au8Rt, 0, sizeof(au8Rt));
         vPutU16Le(&au8Rt[0],  u16BuildStateWord(psC));
-        vPutF32Le(&au8Rt[2],  (float)psC->meas.meas_v);
-        vPutF32Le(&au8Rt[6],  (float)psC->meas.meas_i);
+        vPutF32Le(&au8Rt[2],  psC->meas.meas_v);
+        vPutF32Le(&au8Rt[6],  psC->meas.meas_i);
         if (psC->opmode == EL15_OPMODE_BATT) {
             vPutI32Le(&au8Rt[10], (int32_t)psC->meas.elapsed_s);
-            vPutF32Le(&au8Rt[14], (float)(psC->meas.wh * 1000.0)); // mWh
-            vPutF32Le(&au8Rt[18], (float)(psC->meas.ah * 1000.0)); // mAh
+            vPutF32Le(&au8Rt[14], psC->meas.wh * 1000.0f); // mWh
+            vPutF32Le(&au8Rt[18], psC->meas.ah * 1000.0f); // mAh
         } else if (psC->opmode == EL15_OPMODE_DCR) {
-            vPutF32Le(&au8Rt[10], (float)psC->dcr_i1_a);
-            vPutF32Le(&au8Rt[14], (float)psC->dcr_i2_a);
-            vPutF32Le(&au8Rt[18], (float)(psC->meas.dcr_ohm * 1000.0)); // mOhm
+            vPutF32Le(&au8Rt[10], psC->dcr_i1_a);
+            vPutF32Le(&au8Rt[14], psC->dcr_i2_a);
+            vPutF32Le(&au8Rt[18], psC->meas.dcr_ohm * 1000.0f); // mOhm
         } else {
-            double dSet = (psC->func == EL15_FUNC_CURR) ? psC->curr_a :
-                          (psC->func == EL15_FUNC_VOLT) ? psC->volt_v :
-                          (psC->func == EL15_FUNC_RES)  ? psC->res_ohm : psC->pow_w;
+            float fSet = (psC->func == EL15_FUNC_CURR) ? psC->curr_a :
+                         (psC->func == EL15_FUNC_VOLT) ? psC->volt_v :
+                         (psC->func == EL15_FUNC_RES)  ? psC->res_ohm : psC->pow_w;
             vPutI32Le(&au8Rt[10], (int32_t)psC->meas.elapsed_s);
-            vPutF32Le(&au8Rt[14], (float)psC->meas.temp_c);
-            vPutF32Le(&au8Rt[18], (float)dSet);
+            vPutF32Le(&au8Rt[14], psC->meas.temp_c);
+            vPutF32Le(&au8Rt[18], fSet);
         }
         vSendRsp(psAtk, 0x08U, au8Rt, 22U);
         break;

@@ -10,11 +10,11 @@ void el15_safety_set_defaults(el15_safety_cfg_t *cfg)
     if (!cfg) {
         return;
     }
-    cfg->ovp_v       = 62.0;
-    cfg->ocp_a       = 12.5;
-    cfg->opp_w       = 153.0;
-    cfg->otp_c       = 85.0;
-    cfg->uvp_v       = 0.0;
+    cfg->ovp_v       = 62.0f;
+    cfg->ocp_a       = 12.5f;
+    cfg->opp_w       = 153.0f;
+    cfg->otp_c       = 85.0f;
+    cfg->uvp_v       = 0.0f;
     cfg->uvp_enabled = false;
 }
 
@@ -34,7 +34,7 @@ void el15_safety_init(el15_safety_t *s, void (*gate_off_cb)(void))
 }
 
 uint16_t el15_safety_check(el15_safety_t *s,
-                           double v, double i, double temp_c,
+                           float v, float i, float temp_c,
                            bool load_on, uint16_t hw_fault_flags)
 {
     if (!s) {
@@ -45,29 +45,26 @@ uint16_t el15_safety_check(el15_safety_t *s,
     if (!isfinite(v) || !isfinite(i) || !isfinite(temp_c)) {
         flt |= EL15_FLT_EXT_IC;
     } else {
-        float fv = (float)v;
-        float fi = (float)i;
-        float ft = (float)temp_c;
-        float fp = fabsf(fv * fi);
-        if (fv < -0.2f) {
+        float fp = fabsf(v * i);
+        if (v < -0.2f) {
             flt |= EL15_FLT_REV;
         }
-        if (fv > (float)s->cfg.ovp_v) {
+        if (v > s->cfg.ovp_v) {
             flt |= EL15_FLT_OVP;
         }
-        if (fi > (float)s->cfg.ocp_a) {
+        if (i > s->cfg.ocp_a) {
             flt |= EL15_FLT_OCP;
         }
-        if (fp > (float)s->cfg.opp_w) {
+        if (fp > s->cfg.opp_w) {
             flt |= EL15_FLT_OPP;
         }
         // A-02: Check out-of-range NTC fault BEFORE/INDEPENDENTLY of OTP threshold
-        if (ft < -30.0f || ft > 150.0f) {
+        if (temp_c < -30.0f || temp_c > 150.0f) {
             flt |= EL15_FLT_NTC;
-        } else if (ft > (float)s->cfg.otp_c) {
+        } else if (temp_c > s->cfg.otp_c) {
             flt |= EL15_FLT_OTP;
         }
-        if (load_on && s->cfg.uvp_enabled && fv < (float)s->cfg.uvp_v) {
+        if (load_on && s->cfg.uvp_enabled && v < s->cfg.uvp_v) {
             flt |= EL15_FLT_UVP;
         }
     }

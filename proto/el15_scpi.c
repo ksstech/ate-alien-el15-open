@@ -210,21 +210,21 @@ static const scpi_par_t P_DIMLVL[]  = { { "level", scpiT_INT, 0, NULL, 0, 10, 1,
 static const scpi_par_t P_TIM_S[]   = { { "sec", scpiT_INT, 0, "S", 0, 7200, 0, NULL } };
 static const scpi_par_t P_WIN_S[]   = { { "sec", scpiT_INT, 0, "S", 5, 300, 60, NULL } };
 static const scpi_par_t P_RATE[]    = { { "sps", scpiT_INT, 0, "HZ", 40, 2000, 1200, NULL } };
-static const scpi_par_t P_CURR[]    = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 0.0, NULL } };
-static const scpi_par_t P_VOLT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", EL15_VOLT_MIN, EL15_VOLT_MAX, 60.0, NULL } };
-static const scpi_par_t P_RES[]     = { { "ohms", scpiT_REAL, scpiPF_MMD, "OHM", EL15_RES_MIN, EL15_RES_MAX, 7500.0, NULL } };
-static const scpi_par_t P_POW[]     = { { "watts", scpiT_REAL, scpiPF_MMD, "W", EL15_POW_MIN, EL15_POW_MAX, 0.0, NULL } };
-static const scpi_par_t P_OVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.5, 62.0, 62.0, NULL } };
-static const scpi_par_t P_OCP[]     = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.1, 12.5, 12.5, NULL } };
-static const scpi_par_t P_OPP[]     = { { "watts", scpiT_REAL, scpiPF_MMD, "W", 0.5, 153.0, 153.0, NULL } };
-static const scpi_par_t P_OTP[]     = { { "degC", scpiT_REAL, scpiPF_MMD, "C", 50.0, 90.0, 85.0, NULL } };
-static const scpi_par_t P_UVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.0, 60.0, 0.0, NULL } };
-static const scpi_par_t P_BCUT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.1, 60.0, 3.0, NULL } };
+static const scpi_par_t P_CURR[]    = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 0.0f, NULL } };
+static const scpi_par_t P_VOLT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", EL15_VOLT_MIN, EL15_VOLT_MAX, 60.0f, NULL } };
+static const scpi_par_t P_RES[]     = { { "ohms", scpiT_REAL, scpiPF_MMD, "OHM", EL15_RES_MIN, EL15_RES_MAX, 7500.0f, NULL } };
+static const scpi_par_t P_POW[]     = { { "watts", scpiT_REAL, scpiPF_MMD, "W", EL15_POW_MIN, EL15_POW_MAX, 0.0f, NULL } };
+static const scpi_par_t P_OVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.5f, 62.0f, 62.0f, NULL } };
+static const scpi_par_t P_OCP[]     = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.1f, 12.5f, 12.5f, NULL } };
+static const scpi_par_t P_OPP[]     = { { "watts", scpiT_REAL, scpiPF_MMD, "W", 0.5f, 153.0f, 153.0f, NULL } };
+static const scpi_par_t P_OTP[]     = { { "degC", scpiT_REAL, scpiPF_MMD, "C", 50.0f, 90.0f, 85.0f, NULL } };
+static const scpi_par_t P_UVP[]     = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.0f, 60.0f, 0.0f, NULL } };
+static const scpi_par_t P_BCUT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", 0.1f, 60.0f, 3.0f, NULL } };
 static const scpi_par_t P_SLOT[]    = { { "slot", scpiT_INT, 0, NULL, 0, 9, 0, NULL } };
-static const scpi_par_t P_PSLOT[]   = { { "slot", scpiT_INT, 0, NULL, 0, (double)(el15PROF_MAX - 1U), 0, NULL } };
-static const scpi_par_t P_PDEL[]    = { { "slot", scpiT_INT, 0, NULL, 1, (double)(el15PROF_MAX - 1U), 1, NULL } };
+static const scpi_par_t P_PSLOT[]   = { { "slot", scpiT_INT, 0, NULL, 0, (float)(el15PROF_MAX - 1U), 0, NULL } };
+static const scpi_par_t P_PDEL[]    = { { "slot", scpiT_INT, 0, NULL, 1, (float)(el15PROF_MAX - 1U), 1, NULL } };
 static const scpi_par_t P_PSAV[]    = {
-    { "slot", scpiT_INT, 0,          NULL, 0, (double)(el15PROF_MAX - 1U), 0, NULL },
+    { "slot", scpiT_INT, 0,          NULL, 0, (float)(el15PROF_MAX - 1U), 0, NULL },
     { "name", scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL },
 };
 static const scpi_par_t P_OPTSTR[]  = { { "filter", scpiT_STR, scpiPF_OPT, NULL, 0, 0, 0, NULL } };
@@ -242,7 +242,7 @@ static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1
 static const scpi_par_t P_DKEY[]    = { { "code", scpiT_INT, 0, NULL, 0, 18, 0, NULL } };
 static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 15, 0, NULL } };
 static const scpi_par_t P_DFLT[]    = { { "mask", scpiT_INT, 0, NULL, 0, 65535, 0, NULL } };
-static const scpi_par_t P_DCR_I[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.05, EL15_CURR_MAX, 0.5, NULL } };
+static const scpi_par_t P_DCR_I[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.05f, EL15_CURR_MAX, 0.5f, NULL } };
 static const scpi_par_t P_LOG_IDX[] = { { "index", scpiT_INT, scpiPF_OPT, NULL, 0, (int32_t)(el15LOG_MAX_SESSION_REC - 1U), 0, NULL } };
 
 // ###################################### handlers ###############################################
@@ -313,35 +313,46 @@ static int cmd_mode_qry(scpi_t *c, const scpi_val_t *v, int n)
     return 0;
 }
 
+static void reply_f_or_nan(scpi_t *c, float val, uint8_t dec)
+{
+    if (isfinite(val)) {
+        char acBuf[24];
+        xEl15FmtF(acBuf, sizeof(acBuf), val, dec, NULL);
+        vScpiReply(c, "%s", acBuf);
+    } else {
+        vScpiReply(c, "9.91E+37");
+    }
+}
+
 static int cmd_curr_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->curr_a = v[0].d; return 0; }
-static int cmd_curr_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->curr_a); return 0; }
+static int cmd_curr_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->curr_a, 5U); return 0; }
 static int cmd_volt_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->volt_v = v[0].d; return 0; }
-static int cmd_volt_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->volt_v); return 0; }
+static int cmd_volt_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->volt_v, 5U); return 0; }
 static int cmd_res_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->res_ohm = v[0].d; return 0; }
-static int cmd_res_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->res_ohm); return 0; }
+static int cmd_res_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->res_ohm, 4U); return 0; }
 static int cmd_pow_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->pow_w = v[0].d; return 0; }
-static int cmd_pow_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->pow_w); return 0; }
+static int cmd_pow_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->pow_w, 4U); return 0; }
 static int cmd_dcr_i1_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->dcr_i1_a = v[0].d; return 0; }
-static int cmd_dcr_i1_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->dcr_i1_a); return 0; }
+static int cmd_dcr_i1_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->dcr_i1_a, 4U); return 0; }
 static int cmd_dcr_i2_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->dcr_i2_a = v[0].d; return 0; }
-static int cmd_dcr_i2_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->dcr_i2_a); return 0; }
+static int cmd_dcr_i2_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->dcr_i2_a, 4U); return 0; }
 
 // Native firmware advantage: FULL protection levels over SCPI!
 static int cmd_ovp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ovp_v = v[0].d; return 0; }
-static int cmd_ovp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.ovp_v); return 0; }
+static int cmd_ovp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->safety.cfg.ovp_v, 3U); return 0; }
 static int cmd_ocp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ocp_a = v[0].d; return 0; }
-static int cmd_ocp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->safety.cfg.ocp_a); return 0; }
+static int cmd_ocp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->safety.cfg.ocp_a, 4U); return 0; }
 static int cmd_opp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.opp_w = v[0].d; return 0; }
-static int cmd_opp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.opp_w); return 0; }
+static int cmd_opp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->safety.cfg.opp_w, 3U); return 0; }
 static int cmd_otp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.otp_c = v[0].d; return 0; }
-static int cmd_otp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.2f", s_ctrl->safety.cfg.otp_c); return 0; }
+static int cmd_otp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->safety.cfg.otp_c, 2U); return 0; }
 static int cmd_uvp_set(scpi_t *c, const scpi_val_t *v, int n) {
     (void)c; (void)n;
     s_ctrl->safety.cfg.uvp_v = v[0].d;
-    s_ctrl->safety.cfg.uvp_enabled = (v[0].d > 0.0);
+    s_ctrl->safety.cfg.uvp_enabled = (v[0].d > 0.0f);
     return 0;
 }
-static int cmd_uvp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.uvp_v); return 0; }
+static int cmd_uvp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->safety.cfg.uvp_v, 3U); return 0; }
 
 static int cmd_ovp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OVP) ? 1 : 0); return 0; }
 static int cmd_ocp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OCP) ? 1 : 0); return 0; }
@@ -352,28 +363,19 @@ static int cmd_sense_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void
 static int cmd_sense_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_ctrl->remote_sense ? "EXT" : "INT"); return 0; }
 
 static int cmd_batt_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->batt_a = v[0].d; return 0; }
-static int cmd_batt_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->batt_a); return 0; }
+static int cmd_batt_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->batt_a, 5U); return 0; }
 static int cmd_bcut_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->batt_cutoff_v = v[0].d; return 0; }
-static int cmd_bcut_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->batt_cutoff_v); return 0; }
+static int cmd_bcut_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->batt_cutoff_v, 3U); return 0; }
 
-static void reply_f_or_nan(scpi_t *c, double val, const char *fmt)
-{
-    if (isfinite(val)) {
-        vScpiReply(c, fmt, val);
-    } else {
-        vScpiReply(c, "9.91E+37");
-    }
-}
-
-static int cmd_meas_v(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_v, "%.5f"); return 0; }
-static int cmd_meas_i(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_i, "%.5f"); return 0; }
-static int cmd_meas_p(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_p, "%.5f"); return 0; }
-static int cmd_meas_r(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_r, "%.4f"); return 0; }
-static int cmd_meas_ah(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.ah, "%.6f"); return 0; }
-static int cmd_meas_wh(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.wh, "%.6f"); return 0; }
-static int cmd_meas_et(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.elapsed_s, "%.2f"); return 0; }
-static int cmd_meas_dcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.dcr_ohm, "%.5f"); return 0; }
-static int cmd_temp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.temp_c, "%.2f"); return 0; }
+static int cmd_meas_v(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_v, 5U); return 0; }
+static int cmd_meas_i(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_i, 5U); return 0; }
+static int cmd_meas_p(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_p, 5U); return 0; }
+static int cmd_meas_r(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_r, 4U); return 0; }
+static int cmd_meas_ah(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.ah, 6U); return 0; }
+static int cmd_meas_wh(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.wh, 6U); return 0; }
+static int cmd_meas_et(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.elapsed_s, 2U); return 0; }
+static int cmd_meas_dcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.dcr_ohm, 5U); return 0; }
+static int cmd_temp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.temp_c, 2U); return 0; }
 static int cmd_fan_qry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)s_ctrl->meas.fan_speed); return 0; }
 
 static int cmd_rem(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_ctrl->panel_locked = true; return 0; }
@@ -492,18 +494,18 @@ static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
     }
     sP.eFunc         = s_ctrl->func;
     sP.eOpMode       = s_ctrl->opmode;
-    sP.u32Set_mV     = (uint32_t)(s_ctrl->volt_v * 1000.0 + 0.5);
-    sP.u32Set_mA     = (uint32_t)((s_ctrl->opmode == EL15_OPMODE_BATT ? s_ctrl->batt_a : s_ctrl->curr_a) * 1000.0 + 0.5);
-    sP.u32Set_mOhm   = (uint32_t)(s_ctrl->res_ohm * 1000.0 + 0.5);
-    sP.u32Set_mW     = (uint32_t)(s_ctrl->pow_w * 1000.0 + 0.5);
-    sP.u32Ovp_mV     = (uint32_t)(s_ctrl->safety.cfg.ovp_v * 1000.0 + 0.5);
-    sP.u32Ocp_mA     = (uint32_t)(s_ctrl->safety.cfg.ocp_a * 1000.0 + 0.5);
-    sP.u32Opp_mW     = (uint32_t)(s_ctrl->safety.cfg.opp_w * 1000.0 + 0.5);
-    sP.u16Otp_degC   = (uint16_t)(s_ctrl->safety.cfg.otp_c + 0.5);
-    sP.u32Uvp_mV     = s_ctrl->safety.cfg.uvp_enabled ? (uint32_t)(s_ctrl->safety.cfg.uvp_v * 1000.0 + 0.5) : 0U;
-    sP.u32BattCut_mV = (uint32_t)(s_ctrl->batt_cutoff_v * 1000.0 + 0.5);
-    sP.u32DcrI1_mA   = (uint32_t)(s_ctrl->dcr_i1_a * 1000.0 + 0.5);
-    sP.u32DcrI2_mA   = (uint32_t)(s_ctrl->dcr_i2_a * 1000.0 + 0.5);
+    sP.u32Set_mV     = (uint32_t)(s_ctrl->volt_v * 1000.0f + 0.5f);
+    sP.u32Set_mA     = (uint32_t)((s_ctrl->opmode == EL15_OPMODE_BATT ? s_ctrl->batt_a : s_ctrl->curr_a) * 1000.0f + 0.5f);
+    sP.u32Set_mOhm   = (uint32_t)(s_ctrl->res_ohm * 1000.0f + 0.5f);
+    sP.u32Set_mW     = (uint32_t)(s_ctrl->pow_w * 1000.0f + 0.5f);
+    sP.u32Ovp_mV     = (uint32_t)(s_ctrl->safety.cfg.ovp_v * 1000.0f + 0.5f);
+    sP.u32Ocp_mA     = (uint32_t)(s_ctrl->safety.cfg.ocp_a * 1000.0f + 0.5f);
+    sP.u32Opp_mW     = (uint32_t)(s_ctrl->safety.cfg.opp_w * 1000.0f + 0.5f);
+    sP.u16Otp_degC   = (uint16_t)(s_ctrl->safety.cfg.otp_c + 0.5f);
+    sP.u32Uvp_mV     = s_ctrl->safety.cfg.uvp_enabled ? (uint32_t)(s_ctrl->safety.cfg.uvp_v * 1000.0f + 0.5f) : 0U;
+    sP.u32BattCut_mV = (uint32_t)(s_ctrl->batt_cutoff_v * 1000.0f + 0.5f);
+    sP.u32DcrI1_mA   = (uint32_t)(s_ctrl->dcr_i1_a * 1000.0f + 0.5f);
+    sP.u32DcrI2_mA   = (uint32_t)(s_ctrl->dcr_i2_a * 1000.0f + 0.5f);
     sP.u8Sense4W     = s_ctrl->remote_sense ? 1U : 0U;
     sP.u8Valid       = 1U;
     if (xEl15ProfSave(s_sEnv.psProf, u8Slot, &sP) != 0) return -221;
@@ -691,14 +693,14 @@ static int xCmdLogSessQry(scpi_t *psC, const scpi_val_t *psV, int n)
     if (u32Idx >= u32Cnt) return -222;
     el15_sess_rec_t sRec;
     if (xEl15StorageReadSession(s_sEnv.psStorage, u32Idx, &sRec) != 0) return -200;
-    vScpiReply(psC, "%lu,%.4f,%.4f,%.6f,%.6f,%.2f,0x%02X",
-               (unsigned long)sRec.u32Time_ms,
-               (double)sRec.i32Volt_100uV / 10000.0,
-               (double)sRec.i32Curr_100uA / 10000.0,
-               (double)sRec.u32Ah_uAh / 1000000.0,
-               (double)sRec.u32Wh_uWh / 1000000.0,
-               (double)sRec.i16Temp_cC / 100.0,
-               (unsigned)sRec.u8Flags);
+    char acV[16], acI[16], acAh[16], acWh[16], acT[16];
+    xEl15FmtF(acV,  sizeof(acV),  (float)sRec.i32Volt_100uV * 1e-4f, 4U, NULL);
+    xEl15FmtF(acI,  sizeof(acI),  (float)sRec.i32Curr_100uA * 1e-4f, 4U, NULL);
+    xEl15FmtF(acAh, sizeof(acAh), (float)sRec.u32Ah_uAh * 1e-6f,     6U, NULL);
+    xEl15FmtF(acWh, sizeof(acWh), (float)sRec.u32Wh_uWh * 1e-6f,     6U, NULL);
+    xEl15FmtF(acT,  sizeof(acT),  (float)sRec.i16Temp_cC * 1e-2f,    2U, NULL);
+    vScpiReply(psC, "%lu,%s,%s,%s,%s,%s,0x%02X",
+               (unsigned long)sRec.u32Time_ms, acV, acI, acAh, acWh, acT, (unsigned)sRec.u8Flags);
     return 0;
 }
 
@@ -912,21 +914,21 @@ static int xCmdHelpTopicQry(scpi_t *psC, const scpi_val_t *psV, int n)
     uint8_t u8Ret = 0U;
     if (i32Start < (int32_t)u8Total) {
         for (uint8_t l = (uint8_t)i32Start; l < u8Total; l++) {
-            const char *pcLn = pcEl15HelpVisibleLine((uint8_t)iIdx, bDiag, l, NULL);
-            if (!pcLn) break;
-            size_t xLen = strlen(pcLn);
+            char acLn[64];
+            size_t xLen = xEl15HelpVisibleLine((uint8_t)iIdx, bDiag, l, NULL, acLn, sizeof(acLn));
+            if (xLen == 0U) break;
             if (xPos + 1U + xLen >= sizeof(acLines)) {
                 if (u8Ret == 0U) {
                     size_t xFit = sizeof(acLines) - 2U;
                     acLines[xPos++] = '|';
-                    memcpy(acLines + xPos, pcLn, xFit);
+                    memcpy(acLines + xPos, acLn, xFit);
                     xPos += xFit;
                     u8Ret++;
                 }
                 break;
             }
             acLines[xPos++] = '|';
-            memcpy(acLines + xPos, pcLn, xLen);
+            memcpy(acLines + xPos, acLn, xLen);
             xPos += xLen;
             u8Ret++;
         }
@@ -1018,106 +1020,109 @@ static int xCmdDiagFltSet(scpi_t *psC, const scpi_val_t *psV, int n)
 
 // ###################################### table ##################################################
 
+#define EL15_CMD(path, flg, pset, nset, fset, pqry, nqry, fqry, hlp) \
+    { (path), (pset), (fset), (pqry), (fqry), (hlp), (flg), (nset), (nqry) }
+
 static const scpi_cmd_t s_el15_cmds[] = {
-    { "*SAV",                                   0, P_SLOT,    1, cmd_sav,        NULL, 0, NULL,           "Save state slot 0..9" },
-    { "*RCL",                                   0, P_SLOT,    1, cmd_rcl,        NULL, 0, NULL,           "Recall state slot 0..9" },
-    { "MEMory:NSTates",                         0, NULL,      0, NULL,           NULL, 0, cmd_mem_nst,    "Number of *SAV/*RCL slots" },
+    EL15_CMD("*SAV",                                   0, P_SLOT,    1, cmd_sav,        NULL, 0, NULL,           "Save state slot 0..9"),
+    EL15_CMD("*RCL",                                   0, P_SLOT,    1, cmd_rcl,        NULL, 0, NULL,           "Recall state slot 0..9"),
+    EL15_CMD("MEMory:NSTates",                         0, NULL,      0, NULL,           NULL, 0, cmd_mem_nst,    "Number of *SAV/*RCL slots"),
 
-    { "INPut[:STATe]",                          0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Load input ON/OFF" },
-    { "OUTPut[:STATe]",                         0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Alias for INPut:STATe" },
-    { "INPut:PROTection:CLEar",                 0, NULL,      0, cmd_prot_clear, NULL, 0, NULL,           "Clear latched protection faults" },
-    { "INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, cmd_prot_tripped,"Query if any fault is latched" },
+    EL15_CMD("INPut[:STATe]",                          0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Load input ON/OFF"),
+    EL15_CMD("OUTPut[:STATe]",                         0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Alias for INPut:STATe"),
+    EL15_CMD("INPut:PROTection:CLEar",                 0, NULL,      0, cmd_prot_clear, NULL, 0, NULL,           "Clear latched protection faults"),
+    EL15_CMD("INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, cmd_prot_tripped,"Query if any fault is latched"),
 
-    { "[SOURce:]FUNCtion",                      0, P_FUNC,    1, cmd_func_set,   NULL, 0, cmd_func_qry,   "CC/CV/CR/CP mode" },
-    { "[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIXed/BATTery/DCR mode" },
+    EL15_CMD("[SOURce:]FUNCtion",                      0, P_FUNC,    1, cmd_func_set,   NULL, 0, cmd_func_qry,   "CC/CV/CR/CP mode"),
+    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIXed/BATTery/DCR mode"),
 
-    { "[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, P_CURR, 1, cmd_curr_set, NULL, 0, cmd_curr_qry, "CC setpoint (A)" },
-    { "[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, P_VOLT, 1, cmd_volt_set, NULL, 0, cmd_volt_qry, "CV setpoint (V)" },
-    { "[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]", 0, P_RES,  1, cmd_res_set,  NULL, 0, cmd_res_qry,  "CR setpoint (ohm)" },
-    { "[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]",      0, P_POW,  1, cmd_pow_set,  NULL, 0, cmd_pow_qry,  "CP setpoint (W)" },
+    EL15_CMD("[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, P_CURR, 1, cmd_curr_set, NULL, 0, cmd_curr_qry, "CC setpoint (A)"),
+    EL15_CMD("[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, P_VOLT, 1, cmd_volt_set, NULL, 0, cmd_volt_qry, "CV setpoint (V)"),
+    EL15_CMD("[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]", 0, P_RES,  1, cmd_res_set,  NULL, 0, cmd_res_qry,  "CR setpoint (ohm)"),
+    EL15_CMD("[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]",      0, P_POW,  1, cmd_pow_set,  NULL, 0, cmd_pow_qry,  "CP setpoint (W)"),
 
-    { "[SOURce:]VOLTage:PROTection[:LEVel]",    0, P_OVP,     1, cmd_ovp_set,    NULL, 0, cmd_ovp_qry,    "OVP level (V)" },
-    { "[SOURce:]CURRent:PROTection[:LEVel]",    0, P_OCP,     1, cmd_ocp_set,    NULL, 0, cmd_ocp_qry,    "OCP level (A)" },
-    { "[SOURce:]POWer:PROTection[:LEVel]",      0, P_OPP,     1, cmd_opp_set,    NULL, 0, cmd_opp_qry,    "OPP level (W)" },
-    { "SYSTem:TEMPerature:PROTection[:LEVel]",  0, P_OTP,     1, cmd_otp_set,    NULL, 0, cmd_otp_qry,    "OTP level (C)" },
-    { "[SOURce:]VOLTage:OFF",                   0, P_UVP,     1, cmd_uvp_set,    NULL, 0, cmd_uvp_qry,    "UVP cutoff (V, 0=off)" },
+    EL15_CMD("[SOURce:]VOLTage:PROTection[:LEVel]",    0, P_OVP,     1, cmd_ovp_set,    NULL, 0, cmd_ovp_qry,    "OVP level (V)"),
+    EL15_CMD("[SOURce:]CURRent:PROTection[:LEVel]",    0, P_OCP,     1, cmd_ocp_set,    NULL, 0, cmd_ocp_qry,    "OCP level (A)"),
+    EL15_CMD("[SOURce:]POWer:PROTection[:LEVel]",      0, P_OPP,     1, cmd_opp_set,    NULL, 0, cmd_opp_qry,    "OPP level (W)"),
+    EL15_CMD("SYSTem:TEMPerature:PROTection[:LEVel]",  0, P_OTP,     1, cmd_otp_set,    NULL, 0, cmd_otp_qry,    "OTP level (C)"),
+    EL15_CMD("[SOURce:]VOLTage:OFF",                   0, P_UVP,     1, cmd_uvp_set,    NULL, 0, cmd_uvp_qry,    "UVP cutoff (V, 0=off)"),
 
-    { "[SOURce:]VOLTage:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, cmd_ovp_trip,   "OVP tripped?" },
-    { "[SOURce:]CURRent:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, cmd_ocp_trip,   "OCP tripped?" },
-    { "[SOURce:]POWer:PROTection:TRIPped",      0, NULL,      0, NULL,           NULL, 0, cmd_opp_trip,   "OPP tripped?" },
-    { "SYSTem:TEMPerature:PROTection:TRIPped",  0, NULL,      0, NULL,           NULL, 0, cmd_otp_trip,   "OTP tripped?" },
+    EL15_CMD("[SOURce:]VOLTage:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, cmd_ovp_trip,   "OVP tripped?"),
+    EL15_CMD("[SOURce:]CURRent:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, cmd_ocp_trip,   "OCP tripped?"),
+    EL15_CMD("[SOURce:]POWer:PROTection:TRIPped",      0, NULL,      0, NULL,           NULL, 0, cmd_opp_trip,   "OPP tripped?"),
+    EL15_CMD("SYSTem:TEMPerature:PROTection:TRIPped",  0, NULL,      0, NULL,           NULL, 0, cmd_otp_trip,   "OTP tripped?"),
 
-    { "[SOURce:]VOLTage:SENSe[:SOURce]",        0, P_SENSE,   1, cmd_sense_set,  NULL, 0, cmd_sense_qry,  "INT (2-wire) / EXT (XT30 4-wire)" },
-    { "[SOURce:]BATTery:LEVel",                 0, P_CURR,    1, cmd_batt_set,   NULL, 0, cmd_batt_qry,   "Battery discharge current (A)" },
-    { "[SOURce:]BATTery:CUToff",                0, P_BCUT,    1, cmd_bcut_set,   NULL, 0, cmd_bcut_qry,   "Battery cutoff voltage (V)" },
-    { "[SOURce:]DCR:I1",                        0, P_DCR_I,   1, cmd_dcr_i1_set, NULL, 0, cmd_dcr_i1_qry, "DCR low pulse I1 (A)" },
-    { "[SOURce:]DCR:I2",                        0, P_DCR_I,   1, cmd_dcr_i2_set, NULL, 0, cmd_dcr_i2_qry, "DCR high pulse I2 (A)" },
+    EL15_CMD("[SOURce:]VOLTage:SENSe[:SOURce]",        0, P_SENSE,   1, cmd_sense_set,  NULL, 0, cmd_sense_qry,  "INT (2-wire) / EXT (XT30 4-wire)"),
+    EL15_CMD("[SOURce:]BATTery:LEVel",                 0, P_CURR,    1, cmd_batt_set,   NULL, 0, cmd_batt_qry,   "Battery discharge current (A)"),
+    EL15_CMD("[SOURce:]BATTery:CUToff",                0, P_BCUT,    1, cmd_bcut_set,   NULL, 0, cmd_bcut_qry,   "Battery cutoff voltage (V)"),
+    EL15_CMD("[SOURce:]DCR:I1",                        0, P_DCR_I,   1, cmd_dcr_i1_set, NULL, 0, cmd_dcr_i1_qry, "DCR low pulse I1 (A)"),
+    EL15_CMD("[SOURce:]DCR:I2",                        0, P_DCR_I,   1, cmd_dcr_i2_set, NULL, 0, cmd_dcr_i2_qry, "DCR high pulse I2 (A)"),
 
-    { "MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Measured voltage (V)" },
-    { "MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Measured current (A)" },
-    { "MEASure[:SCALar]:POWer[:DC]",            0, NULL,      0, NULL,           NULL, 0, cmd_meas_p,     "Measured power (W)" },
-    { "MEASure[:SCALar]:RESistance[:DC]",       0, NULL,      0, NULL,           NULL, 0, cmd_meas_r,     "Measured resistance (ohm)" },
-    { "MEASure:AHOur",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_ah,    "Measured capacity (Ah)" },
-    { "MEASure:WHOur",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_wh,    "Measured energy (Wh)" },
-    { "MEASure:ETIMe",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_et,    "Elapsed load time (s)" },
-    { "MEASure:DCResistance",                   0, NULL,      0, NULL,           NULL, 0, cmd_meas_dcr,   "Internal resistance (ohm)" },
+    EL15_CMD("MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Measured voltage (V)"),
+    EL15_CMD("MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Measured current (A)"),
+    EL15_CMD("MEASure[:SCALar]:POWer[:DC]",            0, NULL,      0, NULL,           NULL, 0, cmd_meas_p,     "Measured power (W)"),
+    EL15_CMD("MEASure[:SCALar]:RESistance[:DC]",       0, NULL,      0, NULL,           NULL, 0, cmd_meas_r,     "Measured resistance (ohm)"),
+    EL15_CMD("MEASure:AHOur",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_ah,    "Measured capacity (Ah)"),
+    EL15_CMD("MEASure:WHOur",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_wh,    "Measured energy (Wh)"),
+    EL15_CMD("MEASure:ETIMe",                          0, NULL,      0, NULL,           NULL, 0, cmd_meas_et,    "Elapsed load time (s)"),
+    EL15_CMD("MEASure:DCResistance",                   0, NULL,      0, NULL,           NULL, 0, cmd_meas_dcr,   "Internal resistance (ohm)"),
 
-    { "FETCh[:SCALar][:VOLTage][:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Cached voltage (V)" },
-    { "FETCh[:SCALar]:CURRent[:DC]",            0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Cached current (A)" },
-    { "FETCh[:SCALar]:POWer[:DC]",              0, NULL,      0, NULL,           NULL, 0, cmd_meas_p,     "Cached power (W)" },
-    { "FETCh[:SCALar]:RESistance[:DC]",         0, NULL,      0, NULL,           NULL, 0, cmd_meas_r,     "Cached resistance (ohm)" },
-    { "FETCh:AHOur",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_ah,    "Cached capacity (Ah)" },
-    { "FETCh:WHOur",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_wh,    "Cached energy (Wh)" },
-    { "FETCh:ETIMe",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_et,    "Cached elapsed time (s)" },
-    { "FETCh:DCResistance",                     0, NULL,      0, NULL,           NULL, 0, cmd_meas_dcr,   "Cached DCR (ohm)" },
+    EL15_CMD("FETCh[:SCALar][:VOLTage][:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Cached voltage (V)"),
+    EL15_CMD("FETCh[:SCALar]:CURRent[:DC]",            0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Cached current (A)"),
+    EL15_CMD("FETCh[:SCALar]:POWer[:DC]",              0, NULL,      0, NULL,           NULL, 0, cmd_meas_p,     "Cached power (W)"),
+    EL15_CMD("FETCh[:SCALar]:RESistance[:DC]",         0, NULL,      0, NULL,           NULL, 0, cmd_meas_r,     "Cached resistance (ohm)"),
+    EL15_CMD("FETCh:AHOur",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_ah,    "Cached capacity (Ah)"),
+    EL15_CMD("FETCh:WHOur",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_wh,    "Cached energy (Wh)"),
+    EL15_CMD("FETCh:ETIMe",                            0, NULL,      0, NULL,           NULL, 0, cmd_meas_et,    "Cached elapsed time (s)"),
+    EL15_CMD("FETCh:DCResistance",                     0, NULL,      0, NULL,           NULL, 0, cmd_meas_dcr,   "Cached DCR (ohm)"),
 
-    { "SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, cmd_temp_qry,   "Heatsink temp (C)" },
-    { "SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, cmd_fan_qry,    "Fan step 0..5" },
-    { "SYSTem:FAN:PWM",                         0, P_FANPWM,  1, xCmdFanPwmSet,  NULL, 0, xCmdFanPwmQry,  "Fan PWM override (-1/0..100%)" },
-    { "SYSTem:REMote",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock keypad" },
-    { "SYSTem:RWLock",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock keypad (alias)" },
-    { "SYSTem:LOCal",                           0, NULL,      0, cmd_loc,        NULL, 0, NULL,           "Unlock keypad" },
+    EL15_CMD("SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, cmd_temp_qry,   "Heatsink temp (C)"),
+    EL15_CMD("SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, cmd_fan_qry,    "Fan step 0..5"),
+    EL15_CMD("SYSTem:FAN:PWM",                         0, P_FANPWM,  1, xCmdFanPwmSet,  NULL, 0, xCmdFanPwmQry,  "Fan PWM override (-1/0..100%)"),
+    EL15_CMD("SYSTem:REMote",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock keypad"),
+    EL15_CMD("SYSTem:RWLock",                          0, NULL,      0, cmd_rem,        NULL, 0, NULL,           "Lock keypad (alias)"),
+    EL15_CMD("SYSTem:LOCal",                           0, NULL,      0, cmd_loc,        NULL, 0, NULL,           "Unlock keypad"),
 
-    { "SYSTem:COMMunicate:BLE:ENABle",          0, P_BOOL,    1, cmd_ble_en_set,  NULL, 0, cmd_ble_en_qry,  "BT enable" },
-    { "SYSTem:COMMunicate:BLE:NAME",            0, P_BLENAME, 1, cmd_ble_nm_set,  NULL, 0, cmd_ble_nm_qry,  "BT name (1..9 ch)" },
-    { "SYSTem:COMMunicate:BT:FAILsafe",         0, P_BOOL,    1, cmd_bt_fail_set, NULL, 0, cmd_bt_fail_qry, "Load OFF on link drop" },
-    { "SYSTem:LOCK:REQuest",                    0, NULL,      0, NULL,            NULL, 0, cmd_lock_req_qry,"Acquire control lease" },
-    { "SYSTem:LOCK:RELease",                    0, NULL,      0, cmd_lock_rel,    NULL, 0, NULL,            "Release control lease" },
-    { "SYSTem:LOCK:OWNer",                      0, NULL,      0, NULL,            NULL, 0, cmd_lock_own_qry,"Lease owner (NONE/USB/BT)" },
-    { "SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,    NULL, 0, cmd_diag_qry,    "DIAG unlock (USB)" },
-    { "SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,     NULL, 0, NULL,            "Reboot to DFU (hold Gear)" },
-    { "SYSTem:BOOT:MODE",                       0, P_BOOT,    1, xCmdBootSet,     NULL, 0, xCmdBootQry,     "Boot screen" },
-    { "SYSTem:HELP",                            0, NULL,      0, NULL,            P_HELPQ,  2, xCmdHelpTopicQry,"Paged help [topic[,line]]" },
-    { "SYSTem:HELP:TOPics",                     0, NULL,      0, NULL,            NULL,     0, xCmdHelpTopQry,  "9 help topics" },
-    { "SYSTem:HELP:SYNTax",                     0, NULL,      0, NULL,            P_OPTSTR, 1, xCmdHelpSyntQry, "Syntax [filter]" },
-    { "SYSTem:HELP:JSON",                       0, NULL,      0, NULL,            NULL, 0, xCmdHelpJsonQry,  "Command table JSON" },
-    { "PROFile:LOAD",                           0, P_PSLOT,   1, xCmdProfLoad,    NULL, 0, NULL,            "Load profile 0..7" },
-    { "PROFile:SAVe",                           0, P_PSAV,    2, xCmdProfSave,    NULL, 0, NULL,            "Save profile 0..7 [name]" },
-    { "PROFile:DELete",                         0, P_PDEL,    1, xCmdProfDel,     NULL, 0, NULL,            "Delete profile 1..7" },
-    { "PROFile:LIST",                           0, NULL,      0, NULL,            NULL, 0, xCmdProfListQry, "List profiles" },
-    { "PROFile:ACTive",                         0, NULL,      0, NULL,            NULL, 0, xCmdProfActQry,  "Active profile" },
-    { "DISPlay:BRIGhtness",                     0, P_BRIG,    1, xCmdDispBrigSet, NULL, 0, xCmdDispBrigQry, "LCD brightness 1..10" },
-    { "DISPlay:DIM:LEVel",                      0, P_DIMLVL,  1, xCmdDispDimLvlSet, NULL, 0, xCmdDispDimLvlQry,"Dim level 0..10" },
-    { "DISPlay:SAVer:TIMe",                     0, P_TIM_S,   1, xCmdDispSavTimSet, NULL, 0, xCmdDispSavTimQry,"Saver timeout (s)" },
-    { "DISPlay:STATe",                          0, NULL,      0, NULL,            NULL, 0, xCmdDispStatQry, "Display state & PWM%" },
-    { "DISPlay:PLOT:WINDow",                    0, P_WIN_S,   1, xCmdPlotWinSet,  NULL, 0, xCmdPlotWinQry,  "Plot window (s)" },
-    { "SENSe:SAMPling:RATE",                    0, P_RATE,    1, xCmdRateSet,     NULL, 0, xCmdRateQry,     "ADC rate (40..2000 SPS)" },
-    { "DATA:LOG:COUNt",                         0, NULL,      0, NULL,            NULL, 0, xCmdLogCountQry, "Session,event counts" },
-    { "DATA:LOG:EVENt",                         0, NULL,      0, NULL,            P_LOG_IDX, 1, xCmdLogEvtQry, "Read event [idx]" },
-    { "DATA:LOG:SESSion",                       0, NULL,      0, NULL,            P_LOG_IDX, 1, xCmdLogSessQry,"Read session [idx]" },
-    { "DATA:LOG:CLEar",                         0, NULL,      0, xCmdLogClear,    NULL, 0, NULL,            "Clear logs" },
-    { "SYSTem:OTA:BEGin",                       0, P_OTA_BEG, 2, xCmdOtaBeg,      NULL, 0, NULL,            "OTA begin (USB+DIAG)" },
-    { "SYSTem:OTA:DATA",                        0, P_HEXSTR,  1, xCmdOtaData,     NULL, 0, NULL,            "OTA hex chunk (USB)" },
-    { "SYSTem:OTA:POSition",                    0, NULL,      0, NULL,            NULL, 0, xCmdOtaPosQry,   "OTA offset (USB)" },
-    { "SYSTem:OTA:VERify",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaVerQry,   "OTA verify (USB)" },
-    { "SYSTem:OTA:STATus",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaStatQry,  "OTA status (USB)" },
-    { "SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,    NULL, 0, NULL,            "OTA abort (USB)" },
-    { "SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,   NULL, 0, NULL,            "OTA commit (USB+DIAG)" },
-    { "DIAGnostic:HW",                          0, NULL,      0, NULL,            NULL, 0, xCmdDiagHwQry,   "HW telemetry (USB)" },
-    { "DIAGnostic:CALibration",                 0, NULL,      0, NULL,            NULL, 0, xCmdDiagCalQry,  "OEM cal flags (USB)" },
-    { "DIAGnostic:KEY",                         0, P_DKEY,    1, xCmdDiagKeySet,  NULL, 0, NULL,            "Inject key (USB+DIAG)" },
-    { "DIAGnostic:SCReen",                      0, P_DSCR,    1, xCmdDiagScrSet,  NULL, 0, NULL,            "Jump screen (USB+DIAG)" },
-    { "DIAGnostic:FAULt",                       0, P_DFLT,    1, xCmdDiagFltSet,  NULL, 0, NULL,            "Inject fault (USB+DIAG)" },
+    EL15_CMD("SYSTem:COMMunicate:BLE:ENABle",          0, P_BOOL,    1, cmd_ble_en_set,  NULL, 0, cmd_ble_en_qry,  "BT enable"),
+    EL15_CMD("SYSTem:COMMunicate:BLE:NAME",            0, P_BLENAME, 1, cmd_ble_nm_set,  NULL, 0, cmd_ble_nm_qry,  "BT name (1..9 ch)"),
+    EL15_CMD("SYSTem:COMMunicate:BT:FAILsafe",         0, P_BOOL,    1, cmd_bt_fail_set, NULL, 0, cmd_bt_fail_qry, "Load OFF on link drop"),
+    EL15_CMD("SYSTem:LOCK:REQuest",                    0, NULL,      0, NULL,            NULL, 0, cmd_lock_req_qry,"Acquire control lease"),
+    EL15_CMD("SYSTem:LOCK:RELease",                    0, NULL,      0, cmd_lock_rel,    NULL, 0, NULL,            "Release control lease"),
+    EL15_CMD("SYSTem:LOCK:OWNer",                      0, NULL,      0, NULL,            NULL, 0, cmd_lock_own_qry,"Lease owner (NONE/USB/BT)"),
+    EL15_CMD("SYSTem:DIAGnostic",                      0, P_BOOL,    1, cmd_diag_set,    NULL, 0, cmd_diag_qry,    "DIAG unlock (USB)"),
+    EL15_CMD("SYSTem:DFU",                             0, NULL,      0, cmd_dfu_set,     NULL, 0, NULL,            "Reboot to DFU (hold Gear)"),
+    EL15_CMD("SYSTem:BOOT:MODE",                       0, P_BOOT,    1, xCmdBootSet,     NULL, 0, xCmdBootQry,     "Boot screen"),
+    EL15_CMD("SYSTem:HELP",                            0, NULL,      0, NULL,            P_HELPQ,  2, xCmdHelpTopicQry,"Paged help [topic[,line]]"),
+    EL15_CMD("SYSTem:HELP:TOPics",                     0, NULL,      0, NULL,            NULL,     0, xCmdHelpTopQry,  "9 help topics"),
+    EL15_CMD("SYSTem:HELP:SYNTax",                     0, NULL,      0, NULL,            P_OPTSTR, 1, xCmdHelpSyntQry, "Syntax [filter]"),
+    EL15_CMD("SYSTem:HELP:JSON",                       0, NULL,      0, NULL,            NULL, 0, xCmdHelpJsonQry,  "Command table JSON"),
+    EL15_CMD("PROFile:LOAD",                           0, P_PSLOT,   1, xCmdProfLoad,    NULL, 0, NULL,            "Load profile 0..7"),
+    EL15_CMD("PROFile:SAVe",                           0, P_PSAV,    2, xCmdProfSave,    NULL, 0, NULL,            "Save profile 0..7 [name]"),
+    EL15_CMD("PROFile:DELete",                         0, P_PDEL,    1, xCmdProfDel,     NULL, 0, NULL,            "Delete profile 1..7"),
+    EL15_CMD("PROFile:LIST",                           0, NULL,      0, NULL,            NULL, 0, xCmdProfListQry, "List profiles"),
+    EL15_CMD("PROFile:ACTive",                         0, NULL,      0, NULL,            NULL, 0, xCmdProfActQry,  "Active profile"),
+    EL15_CMD("DISPlay:BRIGhtness",                     0, P_BRIG,    1, xCmdDispBrigSet, NULL, 0, xCmdDispBrigQry, "LCD brightness 1..10"),
+    EL15_CMD("DISPlay:DIM:LEVel",                      0, P_DIMLVL,  1, xCmdDispDimLvlSet, NULL, 0, xCmdDispDimLvlQry,"Dim level 0..10"),
+    EL15_CMD("DISPlay:SAVer:TIMe",                     0, P_TIM_S,   1, xCmdDispSavTimSet, NULL, 0, xCmdDispSavTimQry,"Saver timeout (s)"),
+    EL15_CMD("DISPlay:STATe",                          0, NULL,      0, NULL,            NULL, 0, xCmdDispStatQry, "Display state & PWM%"),
+    EL15_CMD("DISPlay:PLOT:WINDow",                    0, P_WIN_S,   1, xCmdPlotWinSet,  NULL, 0, xCmdPlotWinQry,  "Plot window (s)"),
+    EL15_CMD("SENSe:SAMPling:RATE",                    0, P_RATE,    1, xCmdRateSet,     NULL, 0, xCmdRateQry,     "ADC rate (40..2000 SPS)"),
+    EL15_CMD("DATA:LOG:COUNt",                         0, NULL,      0, NULL,            NULL, 0, xCmdLogCountQry, "Session,event counts"),
+    EL15_CMD("DATA:LOG:EVENt",                         0, NULL,      0, NULL,            P_LOG_IDX, 1, xCmdLogEvtQry, "Read event [idx]"),
+    EL15_CMD("DATA:LOG:SESSion",                       0, NULL,      0, NULL,            P_LOG_IDX, 1, xCmdLogSessQry,"Read session [idx]"),
+    EL15_CMD("DATA:LOG:CLEar",                         0, NULL,      0, xCmdLogClear,    NULL, 0, NULL,            "Clear logs"),
+    EL15_CMD("SYSTem:OTA:BEGin",                       0, P_OTA_BEG, 2, xCmdOtaBeg,      NULL, 0, NULL,            "OTA begin (USB+DIAG)"),
+    EL15_CMD("SYSTem:OTA:DATA",                        0, P_HEXSTR,  1, xCmdOtaData,     NULL, 0, NULL,            "OTA hex chunk (USB)"),
+    EL15_CMD("SYSTem:OTA:POSition",                    0, NULL,      0, NULL,            NULL, 0, xCmdOtaPosQry,   "OTA offset (USB)"),
+    EL15_CMD("SYSTem:OTA:VERify",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaVerQry,   "OTA verify (USB)"),
+    EL15_CMD("SYSTem:OTA:STATus",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaStatQry,  "OTA status (USB)"),
+    EL15_CMD("SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,    NULL, 0, NULL,            "OTA abort (USB)"),
+    EL15_CMD("SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,   NULL, 0, NULL,            "OTA commit (USB+DIAG)"),
+    EL15_CMD("DIAGnostic:HW",                          0, NULL,      0, NULL,            NULL, 0, xCmdDiagHwQry,   "HW telemetry (USB)"),
+    EL15_CMD("DIAGnostic:CALibration",                 0, NULL,      0, NULL,            NULL, 0, xCmdDiagCalQry,  "OEM cal flags (USB)"),
+    EL15_CMD("DIAGnostic:KEY",                         0, P_DKEY,    1, xCmdDiagKeySet,  NULL, 0, NULL,            "Inject key (USB+DIAG)"),
+    EL15_CMD("DIAGnostic:SCReen",                      0, P_DSCR,    1, xCmdDiagScrSet,  NULL, 0, NULL,            "Jump screen (USB+DIAG)"),
+    EL15_CMD("DIAGnostic:FAULt",                       0, P_DFLT,    1, xCmdDiagFltSet,  NULL, 0, NULL,            "Inject fault (USB+DIAG)"),
 };
 
 static size_t xEl15CmdCount(void)

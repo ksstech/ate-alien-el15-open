@@ -5,6 +5,7 @@
 #include "el15_ctrl.h"
 #include "el15_disp_pwr.h"
 #include "el15_gfx_strip.h"
+#include "el15_help.h"
 #include "el15_hist.h"
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
@@ -614,10 +615,10 @@ static void test_littlefs_storage_and_scpi_ota(void)
     assert(xEl15ProfSelect(&sP1, 1U, &g_ctrl) == 0);
     assert(xEl15StorageSaveProfiles(&sSt, &sP1) == 0);
 
-    // 1b. Atomic persistent settings (/cfg/settings.bin) across unmount/remount
+    // 1b. Atomic persistent settings (/cfg/settings.bin, ELS3) across unmount/remount
     el15_settings_t sCfgOut, sCfgIn;
     memset(&sCfgOut, 0, sizeof(sCfgOut));
-    sCfgOut.dOvp_V = 48.5; sCfgOut.dOcp_A = 6.25; sCfgOut.dBattCut_V = 3.15;
+    sCfgOut.fOvp_V = 48.5f; sCfgOut.fOcp_A = 6.25f; sCfgOut.fBattCut_V = 3.15f;
     sCfgOut.u8ActiveLvl = 9U; sCfgOut.u8BuzzerLvl = 2U; sCfgOut.u8BootMode = 1U;
     assert(xEl15StorageSaveSettings(&sSt, &sCfgOut) == 0);
 
@@ -633,7 +634,7 @@ static void test_littlefs_storage_and_scpi_ota(void)
     assert(xEl15StorageLoadProfiles(&sSt, &sP2) == 0);
     assert(sP2.u8LastUsedIdx == 1U && sP2.u8HasLastUsed == 1U);
     assert(xEl15StorageLoadSettings(&sSt, &sCfgIn) == 0);
-    assert(fabs(sCfgIn.dOvp_V - 48.5) < 1e-6 && fabs(sCfgIn.dBattCut_V - 3.15) < 1e-6 &&
+    assert(fabsf(sCfgIn.fOvp_V - 48.5f) < 1e-4f && fabsf(sCfgIn.fBattCut_V - 3.15f) < 1e-4f &&
            sCfgIn.u8ActiveLvl == 9U && sCfgIn.u8BuzzerLvl == 2U && sCfgIn.u8BootMode == 1U);
 
     el15_sess_rec_t sRdRec;
@@ -1256,6 +1257,336 @@ static void test_audit_regressions(void)
     printf("[PASS] test_audit_regressions\n");
 }
 
+static uint32_t u32TestFnv1a(uint32_t u32H, const void *pvData, size_t xLen)
+{
+    const uint8_t *pu8 = (const uint8_t *)pvData;
+    for (size_t i = 0U; i < xLen; i++) {
+        u32H ^= (uint32_t)pu8[i];
+        u32H *= 16777619UL;
+    }
+    return u32H;
+}
+
+static double dRefCalEval(const el15_cal_curve_t *psC, double dRaw)
+{
+    double dX0 = (double)psC->fX[0], dX1 = (double)psC->fX[1], dX2 = (double)psC->fX[2];
+    double dY0 = (double)psC->fY[0], dY1 = (double)psC->fY[1], dY2 = (double)psC->fY[2];
+    double dM0 = (dY1 - dY0) / (dX1 - dX0);
+    double dB0 = dY0 - dM0 * dX0;
+    double dM1 = (dY2 - dY1) / (dX2 - dX1);
+    double dB1 = dY1 - dM1 * dX1;
+    double dVal = (dRaw < dX1) ? (dM0 * dRaw + dB0) : (dM1 * dRaw + dB1);
+    return (dVal < 0.0) ? 0.0 : dVal;
+}
+
+static uint32_t u32RefCcDac(const el15_cal_t *psCal, double dCurr_A, bool *pbBank2)
+{
+    const el15_dac_cal_t *psD = &psCal->sDac;
+    bool bB2 = (dCurr_A >= (double)el15DAC_BANK2_THRESH_A);
+    if (pbBank2) *pbBank2 = bB2;
+    if (dCurr_A <= 0.0005) return el15DAC_HARD_OFF;
+    double dLow   = bB2 ? (double)psD->fCc2Low_A : (double)psD->fCc1Low_A;
+    double dSlope = bB2 ? (double)psD->fCc2Slope : (double)psD->fCc1Slope;
+    double dIdeal = 330.0 + (dCurr_A - dLow) * dSlope;
+    int32_t iC = (int32_t)lround(dIdeal);
+    double dRem = dIdeal - (double)iC;
+    int32_t iF = (int32_t)lround(2000.0 + dRem * (double)psD->fFineGain);
+    if (iC < 0) iC = 0; else if (iC > 4095) iC = 4095;
+    if (iF < 0) iF = 0; else if (iF > 4095) iF = 4095;
+    return ((uint32_t)iC & 0xFFFUL) | (((uint32_t)iF & 0xFFFUL) << 16);
+}
+
+static uint32_t u32RefCvDac(const el15_cal_t *psCal, double dVolt_V, bool bSense4W)
+{
+    const el15_dac_cal_t *psD = &psCal->sDac;
+    if (dVolt_V < 0.05) return el15DAC_HARD_OFF;
+    double dLow   = bSense4W ? (double)psD->fCv4wLow_V : (double)psD->fCv2wLow_V;
+    double dSlope = bSense4W ? (double)psD->fCv4wSlope : (double)psD->fCv2wSlope;
+    double dIdeal = 330.0 + (dVolt_V - dLow) * dSlope;
+    int32_t iC = (int32_t)lround(dIdeal);
+    double dRem = dIdeal - (double)iC;
+    int32_t iF = (int32_t)lround(2000.0 + dRem * (double)psD->fFineGain);
+    if (iC < 0) iC = 0; else if (iC > 4095) iC = 4095;
+    if (iF < 0) iF = 0; else if (iF > 4095) iF = 4095;
+    return ((uint32_t)iC & 0xFFFUL) | (((uint32_t)iF & 0xFFFUL) << 16);
+}
+
+static void test_group_a_accuracy_and_migration(void)
+{
+    // 1. ADC Calibration sweep (0.05..60.00 V 2W/4W, 0.01..12.00 A Bank1/Bank2) vs double ground truth
+    el15_cal_t sCal;
+    vEl15CalInitDefaults(&sCal);
+    double dMaxV2Err = 0.0, dMaxV4Err = 0.0, dMaxI1Err = 0.0, dMaxI2Err = 0.0;
+    for (int i = 0; i <= 1000; i++) {
+        double dFrac = (double)i / 1000.0;
+        double dRawV2 = (double)sCal.sV2Wire.fX[0] + dFrac * ((double)sCal.sV2Wire.fX[2] - (double)sCal.sV2Wire.fX[0]);
+        double dRawV4 = (double)sCal.sV4Wire.fX[0] + dFrac * ((double)sCal.sV4Wire.fX[2] - (double)sCal.sV4Wire.fX[0]);
+        double dRawI1 = (double)sCal.sIBank1.fX[0] + dFrac * ((double)sCal.sIBank1.fX[2] - (double)sCal.sIBank1.fX[0]);
+        double dRawI2 = (double)sCal.sIBank2.fX[0] + dFrac * ((double)sCal.sIBank2.fX[2] - (double)sCal.sIBank2.fX[0]);
+        double eV2 = fabs((double)fEl15CalEval(&sCal.sV2Wire, (float)dRawV2) - dRefCalEval(&sCal.sV2Wire, dRawV2));
+        double eV4 = fabs((double)fEl15CalEval(&sCal.sV4Wire, (float)dRawV4) - dRefCalEval(&sCal.sV4Wire, dRawV4));
+        double eI1 = fabs((double)fEl15CalEval(&sCal.sIBank1, (float)dRawI1) - dRefCalEval(&sCal.sIBank1, dRawI1));
+        double eI2 = fabs((double)fEl15CalEval(&sCal.sIBank2, (float)dRawI2) - dRefCalEval(&sCal.sIBank2, dRawI2));
+        if (eV2 > dMaxV2Err) dMaxV2Err = eV2;
+        if (eV4 > dMaxV4Err) dMaxV4Err = eV4;
+        if (eI1 > dMaxI1Err) dMaxI1Err = eI1;
+        if (eI2 > dMaxI2Err) dMaxI2Err = eI2;
+    }
+    assert(dMaxV2Err <= 1e-4 && dMaxV4Err <= 1e-4);
+    assert(dMaxI1Err <= 1e-5 && dMaxI2Err <= 1e-5);
+
+    // 2. DAC Coarse/Vernier sweep (single-bank & dual-bank CC, 2W & 4W CV, trim, re-center)
+    int iMaxCcLsb = 0, iMaxCvLsb = 0;
+    for (int i = 1; i <= 1200; i++) {
+        double dI = (double)i * 0.01;
+        bool bB2F = false, bB2D = false;
+        uint32_t uF = u32El15CalCcDac(&sCal, (float)dI, &bB2F);
+        uint32_t uD = u32RefCcDac(&sCal, dI, &bB2D);
+        assert(bB2F == bB2D);
+        double dEqF = (double)(uF & 0xFFFUL) + ((double)(uF >> 16) - 2000.0) / (double)sCal.sDac.fFineGain;
+        double dEqD = (double)(uD & 0xFFFUL) + ((double)(uD >> 16) - 2000.0) / (double)sCal.sDac.fFineGain;
+        int iFineLsb = (int)llround(fabs(dEqF - dEqD) * fabs((double)sCal.sDac.fFineGain));
+        if (iFineLsb > iMaxCcLsb) iMaxCcLsb = iFineLsb;
+    }
+    for (int i = 1; i <= 600; i++) {
+        double dV = (double)i * 0.1;
+        for (int s4 = 0; s4 <= 1; s4++) {
+            uint32_t uF = u32El15CalCvDac(&sCal, (float)dV, s4 != 0);
+            uint32_t uD = u32RefCvDac(&sCal, dV, s4 != 0);
+            double dEqF = (double)(uF & 0xFFFUL) + ((double)(uF >> 16) - 2000.0) / (double)sCal.sDac.fFineGain;
+            double dEqD = (double)(uD & 0xFFFUL) + ((double)(uD >> 16) - 2000.0) / (double)sCal.sDac.fFineGain;
+            int iFineLsb = (int)llround(fabs(dEqF - dEqD) * fabs((double)sCal.sDac.fFineGain));
+            if (iFineLsb > iMaxCvLsb) iMaxCvLsb = iFineLsb;
+        }
+    }
+    assert(iMaxCcLsb <= 1 && iMaxCvLsb <= 1);
+    uint16_t u16NextF = 0U;
+    assert(bEl15CalTrimFine(2000U, 0.005f, sCal.sDac.fCc2Slope, sCal.sDac.fFineGain, &u16NextF));
+    uint32_t u32Rec = u32El15CalRecenterDac((1000UL | (3950UL << 16)), 0.01f, sCal.sDac.fCc2Slope, sCal.sDac.fFineGain);
+    assert((u32Rec >> 16) >= 1950UL && (u32Rec >> 16) <= 2050UL);
+
+    // 3. Long-duration 100-hour Ah / Wh integration at 200 Hz (72,000,000 ticks, dt = 0.005 s)
+    // Case A: 50 mA / 3.7 V; Case B: 10.0 A / 48.0 V (synthetic 480 W endurance check)
+    const uint32_t u32Ticks100h = 72000000UL;
+    const struct { float fV; float fI; long double ldAh; long double ldWh; } akCases[2] = {
+        {  3.7f,  0.05f,    5.0L,    18.5L },
+        { 48.0f, 10.00f, 1000.0L, 48000.0L },
+    };
+    double dMaxAhPpm = 0.0, dMaxWhPpm = 0.0;
+    for (int c = 0; c < 2; c++) {
+        el15_ctrl_t sC;
+        el15_ctrl_init(&sC, mock_gate_off);
+        sC.safety.cfg.ovp_v = 62.0f;
+        sC.safety.cfg.ocp_a = 12.5f;
+        sC.safety.cfg.opp_w = 500.0f; // Synthetic 480 W headroom for Case B
+        sC.load_on = true;
+        uint64_t u64PrevQ = 0ULL, u64PrevE = 0ULL;
+        for (uint32_t t = 0U; t < u32Ticks100h; t++) {
+            if (t == u32Ticks100h - 1U) {
+                u64PrevQ = sC.meas.charge_pAs;
+                u64PrevE = sC.meas.energy_100pWs;
+            }
+            el15_ctrl_update_meas(&sC, akCases[c].fV, akCases[c].fI, 30.0f, 0.005f, 0U);
+        }
+        assert(sC.load_on && !el15_safety_is_tripped(&sC.safety));
+        assert(sC.meas.charge_pAs > u64PrevQ && sC.meas.energy_100pWs > u64PrevE); // Zero accumulator stall!
+        double dAhPpm = (double)(fabsl((long double)sC.meas.ah - akCases[c].ldAh) / akCases[c].ldAh * 1.0e6L);
+        double dWhPpm = (double)(fabsl((long double)sC.meas.wh - akCases[c].ldWh) / akCases[c].ldWh * 1.0e6L);
+        if (dAhPpm > dMaxAhPpm) dMaxAhPpm = dAhPpm;
+        if (dWhPpm > dMaxWhPpm) dMaxWhPpm = dWhPpm;
+        assert(dAhPpm < 10.0 && dWhPpm < 10.0);
+        assert(sC.meas.elapsed_us == 360000000000ULL);
+    }
+
+    // 4. SCPI Setpoint & Unit Scaling Round-Trip (ranges, SI prefixes, MIN/MAX/DEF)
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    double dMaxScpiIErr = 0.0, dMaxScpiVErr = 0.0, dMaxScpiRErr = 0.0, dMaxScpiPErr = 0.0;
+    const double adI[] = { 0.0001, 0.0125, 0.2500, 1.2345, 5.5555, 12.0000 };
+    const double adV[] = { 0.100, 1.250, 3.700, 12.345, 48.000, 60.000 };
+    const double adR[] = { 0.1, 1.25, 10.5, 470.25, 2500.0, 7500.0 };
+    const double adP[] = { 0.001, 0.500, 12.345, 75.125, 150.000 };
+    char acCmd[64];
+    for (size_t i = 0U; i < sizeof(adI) / sizeof(adI[0]); i++) {
+        snprintf(acCmd, sizeof(acCmd), "CURR %.4f", adI[i]);
+        exec_scpi(acCmd);
+        double dGot = strtod(exec_scpi("CURR?"), NULL);
+        double dErr = fabs(dGot - adI[i]);
+        if (dErr > dMaxScpiIErr) dMaxScpiIErr = dErr;
+        assert(dErr <= 1e-4);
+    }
+    for (size_t i = 0U; i < sizeof(adV) / sizeof(adV[0]); i++) {
+        snprintf(acCmd, sizeof(acCmd), "VOLT %.3f", adV[i]);
+        exec_scpi(acCmd);
+        double dGot = strtod(exec_scpi("VOLT?"), NULL);
+        double dErr = fabs(dGot - adV[i]);
+        if (dErr > dMaxScpiVErr) dMaxScpiVErr = dErr;
+        assert(dErr <= 1e-3);
+    }
+    for (size_t i = 0U; i < sizeof(adR) / sizeof(adR[0]); i++) {
+        snprintf(acCmd, sizeof(acCmd), "RES %.2f", adR[i]);
+        exec_scpi(acCmd);
+        double dGot = strtod(exec_scpi("RES?"), NULL);
+        double dErr = fabs(dGot - adR[i]);
+        if (dErr > dMaxScpiRErr) dMaxScpiRErr = dErr;
+        assert(dErr <= 1e-2);
+    }
+    for (size_t i = 0U; i < sizeof(adP) / sizeof(adP[0]); i++) {
+        snprintf(acCmd, sizeof(acCmd), "POW %.3f", adP[i]);
+        exec_scpi(acCmd);
+        double dGot = strtod(exec_scpi("POW?"), NULL);
+        double dErr = fabs(dGot - adP[i]);
+        if (dErr > dMaxScpiPErr) dMaxScpiPErr = dErr;
+        assert(dErr <= 1e-3);
+    }
+    // SI prefixes + MIN/MAX/DEF
+    exec_scpi("VOLT 500mV");   assert(fabs(strtod(exec_scpi("VOLT?"), NULL) - 0.5) <= 1e-3);
+    exec_scpi("CURR 250mA");   assert(fabs(strtod(exec_scpi("CURR?"), NULL) - 0.25) <= 1e-4);
+    exec_scpi("CURR 50000uA"); assert(fabs(strtod(exec_scpi("CURR?"), NULL) - 0.05) <= 1e-4);
+    exec_scpi("RES 2.5kOhm");  assert(fabs(strtod(exec_scpi("RES?"), NULL) - 2500.0) <= 1e-2);
+    exec_scpi("CURR MIN");     assert(fabs(strtod(exec_scpi("CURR?"), NULL) - 0.0) <= 1e-4);
+    exec_scpi("CURR MAX");     assert(fabs(strtod(exec_scpi("CURR?"), NULL) - 12.0) <= 1e-4);
+    exec_scpi("CURR DEF");     assert(fabs(strtod(exec_scpi("CURR?"), NULL) - 0.0) <= 1e-4);
+    exec_scpi("VOLT MIN");     assert(fabs(strtod(exec_scpi("VOLT?"), NULL) - 0.1) <= 1e-3);
+    exec_scpi("VOLT MAX");     assert(fabs(strtod(exec_scpi("VOLT?"), NULL) - 60.0) <= 1e-3);
+    exec_scpi("VOLT DEF");     assert(fabs(strtod(exec_scpi("VOLT?"), NULL) - 60.0) <= 1e-3);
+    exec_scpi("RES MIN");      assert(fabs(strtod(exec_scpi("RES?"), NULL) - 0.1) <= 1e-2);
+    exec_scpi("RES MAX");      assert(fabs(strtod(exec_scpi("RES?"), NULL) - 7500.0) <= 1e-2);
+    exec_scpi("RES DEF");      assert(fabs(strtod(exec_scpi("RES?"), NULL) - 7500.0) <= 1e-2);
+    exec_scpi("POW MAX");      assert(fabs(strtod(exec_scpi("POW?"), NULL) - 150.0) <= 1e-3);
+
+    // 5. Help Text Fidelity (100% exact FNV-1a match across all 9 SCPI topics DIAG OFF/ON + 54 focus cards)
+    uint32_t u32ScpiHash = 2166136261UL;
+    uint32_t u32ScpiLinesOff = 0U, u32ScpiLinesOn = 0U;
+    for (int d = 0; d < 2; d++) {
+        bool bDiag = (d != 0);
+        for (uint8_t t = 0U; t < u8El15HelpTopicCount(); t++) {
+            const el15_help_topic_t *psT = psEl15HelpTopic(t);
+            uint8_t u8N = u8El15HelpVisibleCount(t, bDiag);
+            if (bDiag) u32ScpiLinesOn += u8N; else u32ScpiLinesOff += u8N;
+            for (uint8_t i = 0U; i < u8N; i++) {
+                uint8_t u8Sty = 0U;
+                char acLine[160], acFmt[192];
+                size_t xN = xEl15HelpVisibleLine(t, bDiag, i, &u8Sty, acLine, sizeof(acLine));
+                assert(xN > 0U && xN < sizeof(acLine) && acLine[xN] == '\0');
+                int iLen = snprintf(acFmt, sizeof(acFmt), "%s:%u:%s\n", psT->pcId, (unsigned)u8Sty, acLine);
+                assert(iLen > 0 && (size_t)iLen < sizeof(acFmt));
+                u32ScpiHash = u32TestFnv1a(u32ScpiHash, acFmt, (size_t)iLen);
+            }
+        }
+    }
+    assert(u32ScpiHash == 0xBD7FC6C1UL);
+    assert(u32ScpiLinesOn > u32ScpiLinesOff); // DIAG commands hidden when DIAG OFF
+
+    uint32_t u32FocusHash = 2166136261UL;
+    assert(u8El15HelpFocusCardCount() == 54U);
+    for (uint8_t c = 0U; c < u8El15HelpFocusCardCount(); c++) {
+        char acCard[256];
+        const char *pcBody = NULL;
+        size_t xN = xEl15HelpFocusCard(c, acCard, sizeof(acCard), &pcBody);
+        assert(xN > 0U && xN < sizeof(acCard) && pcBody != NULL && pcBody > acCard);
+        size_t xTitleLen = (size_t)(pcBody - acCard - 1);
+        size_t xBodyLen  = strlen(pcBody);
+        u32FocusHash = u32TestFnv1a(u32FocusHash, acCard, xTitleLen);
+        uint8_t u8Tab = (uint8_t)'\t';
+        u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Tab, 1U);
+        u32FocusHash = u32TestFnv1a(u32FocusHash, pcBody, xBodyLen);
+        uint8_t u8Nl = (uint8_t)'\n';
+        u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
+    }
+    assert(u32FocusHash == 0x0686663CUL);
+    // Tiny-buffer truncation guard under ASan/UBSan
+    char acTiny[5];
+    const char *pcTinyBody = NULL;
+    assert(xEl15HelpVisibleLine(0U, true, 0U, NULL, acTiny, sizeof(acTiny)) == 4U && acTiny[4] == '\0');
+    assert(xEl15HelpFocusCard(0U, acTiny, sizeof(acTiny), &pcTinyBody) == 4U && acTiny[4] == '\0');
+
+    // 6. Legacy ELS2 (double) -> ELS3 (float) Settings Migration on strict NOR Flash simulator
+    typedef struct {
+        uint32_t u32Magic;
+        uint32_t u32Reserved;
+        double   dOvp_V, dOcp_A, dOpp_W, dOtp_degC, dUvp_V;
+        double   dCurr_A, dVolt_V, dRes_Ohm, dPow_W, dBatt_A, dBattCut_V, dDcrI1_A, dDcrI2_A;
+        uint32_t u32DimDelay_ms, u32SleepDelay_ms;
+        char     acBleName[12];
+        uint8_t  u8UvpEnabled, u8ActiveLvl, u8DimLvl, u8BtEnabled;
+        uint8_t  u8RemoteSense, u8BuzzerLvl, u8BootMode, u8BtFailsafeOff;
+        uint32_t u32Crc32;
+    } legacy_els2_t;
+    assert(sizeof(legacy_els2_t) == 144U);
+
+    static mock_nor_t sMigNor;
+    memset(sMigNor.au8Mem, 0xFF, sizeof(sMigNor.au8Mem));
+    el15_blkdev_t sMigDev = { xNorRd, xNorWr, xNorEr, &sMigNor, 2048U, 64U };
+    el15_storage_t sMigSt;
+    assert(xEl15StorageMount(&sMigSt, &sMigDev, true) == 0);
+
+    legacy_els2_t sV2;
+    memset(&sV2, 0, sizeof(sV2));
+    sV2.u32Magic = el15SETTINGS_MAGIC_V2;
+    sV2.dOvp_V = 42.5; sV2.dOcp_A = 8.75; sV2.dOpp_W = 125.0; sV2.dOtp_degC = 72.5; sV2.dUvp_V = 2.85;
+    sV2.dCurr_A = 1.2345; sV2.dVolt_V = 12.345; sV2.dRes_Ohm = 47.25; sV2.dPow_W = 35.5;
+    sV2.dBatt_A = 0.75; sV2.dBattCut_V = 3.05; sV2.dDcrI1_A = 0.5; sV2.dDcrI2_A = 2.5;
+    sV2.u32DimDelay_ms = 45000U; sV2.u32SleepDelay_ms = 300000U;
+    strcpy(sV2.acBleName, "EL15-BENCH");
+    sV2.u8UvpEnabled = 1U; sV2.u8ActiveLvl = 8U; sV2.u8DimLvl = 2U; sV2.u8BtEnabled = 1U;
+    sV2.u8RemoteSense = 1U; sV2.u8BuzzerLvl = 1U; sV2.u8BootMode = 2U; sV2.u8BtFailsafeOff = 0U;
+    sV2.u32Crc32 = el15_crc32(&sV2, offsetof(legacy_els2_t, u32Crc32));
+
+    lfs_file_t sFile;
+    struct lfs_file_config sFc;
+    memset(&sFc, 0, sizeof(sFc));
+    sFc.buffer = sMigSt.au8FileBuf;
+    assert(lfs_file_opencfg(&sMigSt.sLfs, &sFile, "/cfg/settings.bin",
+                            LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sFc) == LFS_ERR_OK);
+    assert(lfs_file_write(&sMigSt.sLfs, &sFile, &sV2, sizeof(sV2)) == (lfs_ssize_t)sizeof(sV2));
+    assert(lfs_file_close(&sMigSt.sLfs, &sFile) == LFS_ERR_OK);
+
+    vEl15StorageUnmount(&sMigSt);
+    assert(xEl15StorageMount(&sMigSt, &sMigDev, false) == 0);
+    el15_settings_t sLoaded;
+    assert(xEl15StorageLoadSettings(&sMigSt, &sLoaded) == 0);
+    assert(sLoaded.u32Magic == el15SETTINGS_MAGIC);
+    assert(fabsf(sLoaded.fOvp_V - 42.5f) < 1e-4f && fabsf(sLoaded.fOcp_A - 8.75f) < 1e-4f);
+    assert(fabsf(sLoaded.fOpp_W - 125.0f) < 1e-4f && fabsf(sLoaded.fOtp_degC - 72.5f) < 1e-4f);
+    assert(fabsf(sLoaded.fUvp_V - 2.85f) < 1e-4f && fabsf(sLoaded.fCurr_A - 1.2345f) < 1e-4f);
+    assert(fabsf(sLoaded.fVolt_V - 12.345f) < 1e-4f && fabsf(sLoaded.fRes_Ohm - 47.25f) < 1e-4f);
+    assert(fabsf(sLoaded.fPow_W - 35.5f) < 1e-4f && fabsf(sLoaded.fBatt_A - 0.75f) < 1e-4f);
+    assert(fabsf(sLoaded.fBattCut_V - 3.05f) < 1e-4f && fabsf(sLoaded.fDcrI1_A - 0.5f) < 1e-4f);
+    assert(fabsf(sLoaded.fDcrI2_A - 2.5f) < 1e-4f);
+    assert(sLoaded.u32DimDelay_ms == 45000U && sLoaded.u32SleepDelay_ms == 300000U);
+    assert(strcmp(sLoaded.acBleName, "EL15-BENCH") == 0);
+    assert(sLoaded.u8UvpEnabled == 1U && sLoaded.u8ActiveLvl == 8U && sLoaded.u8DimLvl == 2U &&
+           sLoaded.u8BtEnabled == 1U && sLoaded.u8RemoteSense == 1U && sLoaded.u8BuzzerLvl == 1U &&
+           sLoaded.u8BootMode == 2U && sLoaded.u8BtFailsafeOff == 0U);
+
+    // Re-save as ELS3 and verify clean reload
+    assert(xEl15StorageSaveSettings(&sMigSt, &sLoaded) == 0);
+    vEl15StorageUnmount(&sMigSt);
+    assert(xEl15StorageMount(&sMigSt, &sMigDev, false) == 0);
+    el15_settings_t sV3Reload;
+    assert(xEl15StorageLoadSettings(&sMigSt, &sV3Reload) == 0);
+    assert(sV3Reload.u32Magic == el15SETTINGS_MAGIC && fabsf(sV3Reload.fCurr_A - 1.2345f) < 1e-4f);
+
+    // Corrupted ELS2 CRC32 must be rejected (-4)
+    sV2.u32Crc32 ^= 0x00000001UL;
+    assert(lfs_file_opencfg(&sMigSt.sLfs, &sFile, "/cfg/settings.bin",
+                            LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sFc) == LFS_ERR_OK);
+    assert(lfs_file_write(&sMigSt.sLfs, &sFile, &sV2, sizeof(sV2)) == (lfs_ssize_t)sizeof(sV2));
+    assert(lfs_file_close(&sMigSt.sLfs, &sFile) == LFS_ERR_OK);
+    assert(xEl15StorageLoadSettings(&sMigSt, &sV3Reload) == -4);
+    vEl15StorageUnmount(&sMigSt);
+
+    printf("[PASS] test_group_a_accuracy_and_migration "
+           "(ADC maxV=%.6fV maxI=%.7fA | DAC maxLsb=%d/%d | 100h Ah=%.3fppm Wh=%.3fppm | "
+           "SCPI max=%.6fA/%.5fV/%.4fOhm/%.5fW | Help FNV=0x%08X/0x%08X)\n",
+           (dMaxV2Err > dMaxV4Err ? dMaxV2Err : dMaxV4Err),
+           (dMaxI1Err > dMaxI2Err ? dMaxI1Err : dMaxI2Err),
+           iMaxCcLsb, iMaxCvLsb, dMaxAhPpm, dMaxWhPpm,
+           dMaxScpiIErr, dMaxScpiVErr, dMaxScpiRErr, dMaxScpiPErr,
+           (unsigned)u32ScpiHash, (unsigned)u32FocusHash);
+}
+
 int main(void)
 {
     test_safety_all_faults();
@@ -1273,6 +1604,7 @@ int main(void)
     test_plot_pause_zoom_pan_and_popup();
     test_oem_factory_cal();
     test_audit_regressions();
+    test_group_a_accuracy_and_migration();
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

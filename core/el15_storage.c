@@ -149,6 +149,53 @@ int xEl15StorageLoadProfiles(el15_storage_t *psSt, el15_prof_store_t *psProf)
     return 0;
 }
 
+// Legacy ELS2 on-flash layout using raw uint64_t IEEE-754 double bits (avoids libgcc __aeabi_d2f)
+typedef struct {
+    uint32_t u32Magic;
+    uint32_t u32Reserved;
+    uint64_t au64Dbl[13];
+    uint32_t u32DimDelay_ms;
+    uint32_t u32SleepDelay_ms;
+    char     acBleName[12];
+    uint8_t  u8UvpEnabled;
+    uint8_t  u8ActiveLvl;
+    uint8_t  u8DimLvl;
+    uint8_t  u8BtEnabled;
+    uint8_t  u8RemoteSense;
+    uint8_t  u8BuzzerLvl;
+    uint8_t  u8BootMode;
+    uint8_t  u8BtFailsafeOff;
+    uint32_t u32Crc32;
+} el15_settings_v2_t;
+
+static float fIeee754DoubleBitsToFloat(uint64_t u64Bits)
+{
+    uint32_t u32Sign = (uint32_t)(u64Bits >> 63) << 31;
+    int32_t  i32Exp  = (int32_t)((u64Bits >> 52) & 0x7FFULL);
+    uint64_t u64Frac = u64Bits & 0x000FFFFFFFFFFFFFULL;
+    uint32_t u32Out;
+    if (i32Exp == 0x7FF) {
+        u32Out = u32Sign | 0x7F800000UL | (u64Frac ? 0x00400000UL : 0UL);
+    } else if (i32Exp == 0) {
+        u32Out = u32Sign;
+    } else {
+        int32_t i32E32 = i32Exp - 1023 + 127;
+        if (i32E32 <= 0) {
+            u32Out = u32Sign;
+        } else if (i32E32 >= 255) {
+            u32Out = u32Sign | 0x7F800000UL;
+        } else {
+            uint32_t u32Mant = (uint32_t)((u64Frac + (1ULL << 28)) >> 29);
+            if (u32Mant >= (1UL << 23)) { u32Mant = 0UL; i32E32++; }
+            u32Out = (i32E32 >= 255) ? (u32Sign | 0x7F800000UL)
+                                     : (u32Sign | ((uint32_t)i32E32 << 23) | u32Mant);
+        }
+    }
+    float fVal = 0.0f;
+    memcpy(&fVal, &u32Out, sizeof(fVal));
+    return fVal;
+}
+
 int xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg)
 {
     if (!psSt || !psSt->bMounted || !psCfg) {
@@ -158,19 +205,19 @@ int xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg)
     memset(&sOut, 0, sizeof(sOut));
     sOut.u32Magic         = el15SETTINGS_MAGIC;
     sOut.u32Reserved      = 0U;
-    sOut.dOvp_V           = psCfg->dOvp_V;
-    sOut.dOcp_A           = psCfg->dOcp_A;
-    sOut.dOpp_W           = psCfg->dOpp_W;
-    sOut.dOtp_degC        = psCfg->dOtp_degC;
-    sOut.dUvp_V           = psCfg->dUvp_V;
-    sOut.dCurr_A          = psCfg->dCurr_A;
-    sOut.dVolt_V          = psCfg->dVolt_V;
-    sOut.dRes_Ohm         = psCfg->dRes_Ohm;
-    sOut.dPow_W           = psCfg->dPow_W;
-    sOut.dBatt_A          = psCfg->dBatt_A;
-    sOut.dBattCut_V       = psCfg->dBattCut_V;
-    sOut.dDcrI1_A         = psCfg->dDcrI1_A;
-    sOut.dDcrI2_A         = psCfg->dDcrI2_A;
+    sOut.fOvp_V           = psCfg->fOvp_V;
+    sOut.fOcp_A           = psCfg->fOcp_A;
+    sOut.fOpp_W           = psCfg->fOpp_W;
+    sOut.fOtp_degC        = psCfg->fOtp_degC;
+    sOut.fUvp_V           = psCfg->fUvp_V;
+    sOut.fCurr_A          = psCfg->fCurr_A;
+    sOut.fVolt_V          = psCfg->fVolt_V;
+    sOut.fRes_Ohm         = psCfg->fRes_Ohm;
+    sOut.fPow_W           = psCfg->fPow_W;
+    sOut.fBatt_A          = psCfg->fBatt_A;
+    sOut.fBattCut_V       = psCfg->fBattCut_V;
+    sOut.fDcrI1_A         = psCfg->fDcrI1_A;
+    sOut.fDcrI2_A         = psCfg->fDcrI2_A;
     sOut.u32DimDelay_ms   = psCfg->u32DimDelay_ms;
     sOut.u32SleepDelay_ms = psCfg->u32SleepDelay_ms;
     strncpy(sOut.acBleName, psCfg->acBleName, sizeof(sOut.acBleName) - 1U);
@@ -205,7 +252,12 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     if (!psSt || !psSt->bMounted || !psCfg) {
         return -1;
     }
-    el15_settings_t sTmp;
+    union {
+        el15_settings_t    sV3;
+        el15_settings_v2_t sV2;
+    } uBuf;
+    memset(&uBuf, 0, sizeof(uBuf));
+
     lfs_file_t sFile;
     struct lfs_file_config sFc;
     memset(&sFc, 0, sizeof(sFc));
@@ -213,16 +265,53 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/settings.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) {
         return -2;
     }
-    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, &sTmp, sizeof(sTmp));
+    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, &uBuf, sizeof(uBuf));
     (void)lfs_file_close(&psSt->sLfs, &sFile);
-    if (xR != (lfs_ssize_t)sizeof(sTmp) || sTmp.u32Magic != el15SETTINGS_MAGIC) {
-        return -3;
+
+    if (xR == (lfs_ssize_t)sizeof(el15_settings_t) && uBuf.sV3.u32Magic == el15SETTINGS_MAGIC) {
+        if (el15_crc32(&uBuf.sV3, offsetof(el15_settings_t, u32Crc32)) != uBuf.sV3.u32Crc32) {
+            return -4;
+        }
+        *psCfg = uBuf.sV3;
+        return 0;
     }
-    if (el15_crc32(&sTmp, offsetof(el15_settings_t, u32Crc32)) != sTmp.u32Crc32) {
-        return -4;
+    // A2: Seamless zero-double migration from legacy ELS2 (double) settings on upgraded units
+    if (xR == (lfs_ssize_t)sizeof(el15_settings_v2_t) && uBuf.sV2.u32Magic == el15SETTINGS_MAGIC_V2) {
+        if (el15_crc32(&uBuf.sV2, offsetof(el15_settings_v2_t, u32Crc32)) != uBuf.sV2.u32Crc32) {
+            return -4;
+        }
+        el15_settings_t sMig;
+        memset(&sMig, 0, sizeof(sMig));
+        sMig.u32Magic         = el15SETTINGS_MAGIC;
+        sMig.fOvp_V           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[0]);
+        sMig.fOcp_A           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[1]);
+        sMig.fOpp_W           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[2]);
+        sMig.fOtp_degC        = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[3]);
+        sMig.fUvp_V           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[4]);
+        sMig.fCurr_A          = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[5]);
+        sMig.fVolt_V          = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[6]);
+        sMig.fRes_Ohm         = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[7]);
+        sMig.fPow_W           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[8]);
+        sMig.fBatt_A          = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[9]);
+        sMig.fBattCut_V       = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[10]);
+        sMig.fDcrI1_A         = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[11]);
+        sMig.fDcrI2_A         = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[12]);
+        sMig.u32DimDelay_ms   = uBuf.sV2.u32DimDelay_ms;
+        sMig.u32SleepDelay_ms = uBuf.sV2.u32SleepDelay_ms;
+        strncpy(sMig.acBleName, uBuf.sV2.acBleName, sizeof(sMig.acBleName) - 1U);
+        sMig.u8UvpEnabled     = uBuf.sV2.u8UvpEnabled;
+        sMig.u8ActiveLvl      = uBuf.sV2.u8ActiveLvl;
+        sMig.u8DimLvl         = uBuf.sV2.u8DimLvl;
+        sMig.u8BtEnabled      = uBuf.sV2.u8BtEnabled;
+        sMig.u8RemoteSense    = uBuf.sV2.u8RemoteSense;
+        sMig.u8BuzzerLvl      = uBuf.sV2.u8BuzzerLvl;
+        sMig.u8BootMode       = uBuf.sV2.u8BootMode;
+        sMig.u8BtFailsafeOff  = uBuf.sV2.u8BtFailsafeOff;
+        sMig.u32Crc32         = el15_crc32(&sMig, offsetof(el15_settings_t, u32Crc32));
+        *psCfg = sMig;
+        return 0;
     }
-    *psCfg = sTmp;
-    return 0;
+    return -3;
 }
 
 int xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec)

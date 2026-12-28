@@ -17,25 +17,26 @@ extern "C" {
 #define el15LOG_LOOKAHEAD_SZ    64U
 #define el15LOG_MAX_SESSION_REC 2048U // 48 KiB circular session log ceiling (guarantees OTA headroom)
 #define el15LOG_MAX_EVENT_REC   512U  // 4 KiB circular freestanding error/fault ring
-#define el15SETTINGS_MAGIC      0x454C5332UL // "ELS2"
+#define el15SETTINGS_MAGIC_V2   0x454C5332UL // Legacy "ELS2" (double fields, auto-migrated on read)
+#define el15SETTINGS_MAGIC      0x454C5333UL // Current "ELS3" (float fields)
 
-// CRC32-protected persistent instrument settings (/cfg/settings.bin)
+// CRC32-protected persistent instrument settings (/cfg/settings.bin, ELS3 float layout)
 typedef struct {
     uint32_t u32Magic;
     uint32_t u32Reserved;
-    double   dOvp_V;
-    double   dOcp_A;
-    double   dOpp_W;
-    double   dOtp_degC;
-    double   dUvp_V;
-    double   dCurr_A;
-    double   dVolt_V;
-    double   dRes_Ohm;
-    double   dPow_W;
-    double   dBatt_A;
-    double   dBattCut_V;
-    double   dDcrI1_A;
-    double   dDcrI2_A;
+    float    fOvp_V;
+    float    fOcp_A;
+    float    fOpp_W;
+    float    fOtp_degC;
+    float    fUvp_V;
+    float    fCurr_A;
+    float    fVolt_V;
+    float    fRes_Ohm;
+    float    fPow_W;
+    float    fBatt_A;
+    float    fBattCut_V;
+    float    fDcrI1_A;
+    float    fDcrI2_A;
     uint32_t u32DimDelay_ms;
     uint32_t u32SleepDelay_ms;
     char     acBleName[12];

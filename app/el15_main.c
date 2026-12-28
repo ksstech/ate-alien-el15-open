@@ -22,6 +22,7 @@
 #include "el15_ui.h"
 #include "el15_usbd_cdc.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -92,8 +93,8 @@ static bool              g_bBeepActive     = false;
 static bool              g_bFaultPrev      = false;
 static uint8_t           g_u8DcrPhase      = 0U; // 0=idle, 1=I1 pulse, 2=I2 pulse
 static uint32_t          g_u32DcrPhase_ms  = 0U;
-static double            g_dDcrV1Sum = 0.0, g_dDcrI1Sum = 0.0;
-static double            g_dDcrV2Sum = 0.0, g_dDcrI2Sum = 0.0;
+static float             g_fDcrV1Sum = 0.0f, g_fDcrI1Sum = 0.0f;
+static float             g_fDcrV2Sum = 0.0f, g_fDcrI2Sum = 0.0f;
 static uint16_t          g_u16DcrN1  = 0U,  g_u16DcrN2  = 0U;
 
 static void vBeepStart(uint32_t u32Dur_ms, uint32_t u32Now_ms)
@@ -132,7 +133,7 @@ static void vHwGateOff(void)
 
 static void vShowToast(const char *pcMsg, bool bOk, uint32_t u32Now_ms);
 
-static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
+static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms, float fV, float fI)
 {
     if (!g_sCtrl.load_on || el15_safety_is_tripped(&g_sCtrl.safety) ||
         bEl15CtrlHasLimitConflict(&g_sCtrl, NULL)) {
@@ -145,53 +146,55 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
     bool bCv = (g_sCtrl.opmode == EL15_OPMODE_FIXED && g_sCtrl.func == EL15_FUNC_VOLT);
     float fTarget = 0.0f;
     if (bCv) {
-        fTarget = (float)g_sCtrl.volt_v;
+        fTarget = g_sCtrl.volt_v;
     } else if (g_sCtrl.opmode == EL15_OPMODE_BATT) {
-        fTarget = (float)g_sCtrl.batt_a;
+        fTarget = g_sCtrl.batt_a;
     } else if (g_sCtrl.opmode == EL15_OPMODE_DCR) {
         // 2-step DCR pulse sequencer: 250 ms @ I1 + 250 ms @ I2 -> auto-OFF + mOhm result
         if (g_u8DcrPhase == 0U) {
-            double dI1 = g_sCtrl.dcr_i1_a;
-            double dI2 = g_sCtrl.dcr_i2_a;
-            if (dV < 0.20 || dI1 < 0.05 || dI2 <= dI1 + 0.04 ||
-                dI2 > g_sCtrl.safety.cfg.ocp_a || dI2 > EL15_CURR_MAX) {
+            float fI1 = g_sCtrl.dcr_i1_a;
+            float fI2 = g_sCtrl.dcr_i2_a;
+            if (fV < 0.20f || fI1 < 0.05f || fI2 <= fI1 + 0.04f ||
+                fI2 > g_sCtrl.safety.cfg.ocp_a || fI2 > EL15_CURR_MAX) {
                 vHwGateOff();
                 vShowToast("DCR: Check DUT & I1<I2", false, u32Now_ms);
                 return;
             }
             g_u8DcrPhase     = 1U;
             g_u32DcrPhase_ms = u32Now_ms;
-            g_dDcrV1Sum = g_dDcrI1Sum = 0.0; g_u16DcrN1 = 0U;
-            g_dDcrV2Sum = g_dDcrI2Sum = 0.0; g_u16DcrN2 = 0U;
+            g_fDcrV1Sum = g_fDcrI1Sum = 0.0f; g_u16DcrN1 = 0U;
+            g_fDcrV2Sum = g_fDcrI2Sum = 0.0f; g_u16DcrN2 = 0U;
         }
         uint32_t u32Dt = u32Now_ms - g_u32DcrPhase_ms;
         if (g_u8DcrPhase == 1U) {
-            fTarget = (float)g_sCtrl.dcr_i1_a;
+            fTarget = g_sCtrl.dcr_i1_a;
             if (u32Dt >= 200U && u32Dt < 260U) {
-                g_dDcrV1Sum += dV; g_dDcrI1Sum += dI; g_u16DcrN1++;
+                g_fDcrV1Sum += fV; g_fDcrI1Sum += fI; g_u16DcrN1++;
             } else if (u32Dt >= 260U) {
                 g_u8DcrPhase     = 2U;
                 g_u32DcrPhase_ms = u32Now_ms;
-                fTarget = (float)g_sCtrl.dcr_i2_a;
+                fTarget = g_sCtrl.dcr_i2_a;
             }
         } else {
-            fTarget = (float)g_sCtrl.dcr_i2_a;
+            fTarget = g_sCtrl.dcr_i2_a;
             if (u32Dt >= 200U && u32Dt < 260U) {
-                g_dDcrV2Sum += dV; g_dDcrI2Sum += dI; g_u16DcrN2++;
+                g_fDcrV2Sum += fV; g_fDcrI2Sum += fI; g_u16DcrN2++;
             } else if (u32Dt >= 260U) {
                 vHwGateOff();
                 if (g_u16DcrN1 > 0U && g_u16DcrN2 > 0U) {
-                    double dV1 = g_dDcrV1Sum / (double)g_u16DcrN1;
-                    double dI1 = g_dDcrI1Sum / (double)g_u16DcrN1;
-                    double dV2 = g_dDcrV2Sum / (double)g_u16DcrN2;
-                    double dI2 = g_dDcrI2Sum / (double)g_u16DcrN2;
-                    double dDi = dI2 - dI1;
-                    if (dDi > 0.02) {
-                        double dR = (dV1 - dV2) / dDi;
-                        if (dR < 0.0) dR = 0.0;
-                        g_sCtrl.meas.dcr_ohm = dR;
-                        if (dR < 1.0) snprintf(g_acDynToast, sizeof(g_acDynToast), "DCR: %.1f mΩ", dR * 1000.0);
-                        else          snprintf(g_acDynToast, sizeof(g_acDynToast), "DCR: %.3f Ω", dR);
+                    float fV1 = g_fDcrV1Sum / (float)g_u16DcrN1;
+                    float fI1 = g_fDcrI1Sum / (float)g_u16DcrN1;
+                    float fV2 = g_fDcrV2Sum / (float)g_u16DcrN2;
+                    float fI2 = g_fDcrI2Sum / (float)g_u16DcrN2;
+                    float fDi = fI2 - fI1;
+                    if (fDi > 0.02f) {
+                        float fR = (fV1 - fV2) / fDi;
+                        if (fR < 0.0f) fR = 0.0f;
+                        g_sCtrl.meas.dcr_ohm = fR;
+                        char acNum[20];
+                        if (fR < 1.0f) xEl15FmtF(acNum, sizeof(acNum), fR * 1000.0f, 1U, " mΩ");
+                        else           xEl15FmtF(acNum, sizeof(acNum), fR, 3U, " Ω");
+                        snprintf(g_acDynToast, sizeof(g_acDynToast), "DCR: %s", acNum);
                         vShowToast(g_acDynToast, true, u32Now_ms);
                         vBeepStart(120U, u32Now_ms);
                     } else {
@@ -202,20 +205,20 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
             }
         }
     } else if (g_sCtrl.func == EL15_FUNC_CURR) {
-        fTarget = (float)g_sCtrl.curr_a;
+        fTarget = g_sCtrl.curr_a;
     } else if (g_sCtrl.func == EL15_FUNC_RES) {
-        fTarget = (dV > 0.05 && g_sCtrl.res_ohm >= 0.1) ? (float)(dV / g_sCtrl.res_ohm) : 0.0f;
+        fTarget = (fV > 0.05f && g_sCtrl.res_ohm >= 0.1f) ? (fV / g_sCtrl.res_ohm) : 0.0f;
     } else {
-        fTarget = (dV > 0.1 && g_sCtrl.pow_w > 0.0) ? (float)(g_sCtrl.pow_w / dV) : 0.0f;
+        fTarget = (fV > 0.1f && g_sCtrl.pow_w > 0.0f) ? (g_sCtrl.pow_w / fV) : 0.0f;
     }
 
     if (!bCv) {
-        double dMaxI = (g_sCtrl.safety.cfg.ocp_a < EL15_CURR_MAX) ? g_sCtrl.safety.cfg.ocp_a : EL15_CURR_MAX;
-        if (dV > 0.1 && (g_sCtrl.safety.cfg.opp_w / dV) < dMaxI) {
-            dMaxI = g_sCtrl.safety.cfg.opp_w / dV;
+        float fMaxI = (g_sCtrl.safety.cfg.ocp_a < EL15_CURR_MAX) ? g_sCtrl.safety.cfg.ocp_a : EL15_CURR_MAX;
+        if (fV > 0.1f && (g_sCtrl.safety.cfg.opp_w / fV) < fMaxI) {
+            fMaxI = g_sCtrl.safety.cfg.opp_w / fV;
         }
         if (fTarget < 0.0f) fTarget = 0.0f;
-        if ((double)fTarget > dMaxI) fTarget = (float)dMaxI;
+        if (fTarget > fMaxI) fTarget = fMaxI;
     }
 
     float fDiff = fTarget - g_fRegTarget;
@@ -251,9 +254,9 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
         // Closed-loop vernier DAC2 trim (v2_seg2:0x0802A94C CC, 0x0802AB54 CV)
         // Guard against wind-up on open terminals (CC: V >= 0.05 V; CV: I >= 5 mA)
         g_u32RegTrim_ms = u32Now_ms;
-        bool bCanTrim = bCv ? (dI >= 0.005) : (dV >= 0.05);
+        bool bCanTrim = bCv ? (fI >= 0.005f) : (fV >= 0.05f);
         if (bCanTrim) {
-            float fErr   = bCv ? (fTarget - (float)dV) : (fTarget - (float)dI);
+            float fErr   = bCv ? (fTarget - fV) : (fTarget - fI);
             float fAbsE  = (fErr < 0.0f) ? -fErr : fErr;
             float fHi    = bCv ? 0.004f  : 0.003f;
             float fLo    = bCv ? 0.0005f : 0.0003f;
@@ -290,8 +293,8 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
     }
 
     // PB3 TMR2_CH2 100 Hz load-power proportional PWM (v2_seg1:0x08004186)
-    double dP = dV * dI;
-    int32_t i32Aux = (int32_t)(15.0 + (dP / 150.0) * 100.0);
+    float fP = fV * fI;
+    int32_t i32Aux = (int32_t)(15.0f + (fP / 150.0f) * 100.0f);
     if (i32Aux < 0) i32Aux = 0;
     if (i32Aux > 100) i32Aux = 100;
     vEl15BspAuxPowerPwm_pct((uint8_t)i32Aux);
@@ -414,20 +417,20 @@ static bool bPersistSettings(void)
     if (!g_sStorage.bMounted) return false;
     el15_settings_t sCfg;
     memset(&sCfg, 0, sizeof(sCfg));
-    sCfg.dOvp_V           = g_sCtrl.safety.cfg.ovp_v;
-    sCfg.dOcp_A           = g_sCtrl.safety.cfg.ocp_a;
-    sCfg.dOpp_W           = g_sCtrl.safety.cfg.opp_w;
-    sCfg.dOtp_degC        = g_sCtrl.safety.cfg.otp_c;
-    sCfg.dUvp_V           = g_sCtrl.safety.cfg.uvp_v;
+    sCfg.fOvp_V           = g_sCtrl.safety.cfg.ovp_v;
+    sCfg.fOcp_A           = g_sCtrl.safety.cfg.ocp_a;
+    sCfg.fOpp_W           = g_sCtrl.safety.cfg.opp_w;
+    sCfg.fOtp_degC        = g_sCtrl.safety.cfg.otp_c;
+    sCfg.fUvp_V           = g_sCtrl.safety.cfg.uvp_v;
     sCfg.u8UvpEnabled     = g_sCtrl.safety.cfg.uvp_enabled ? 1U : 0U;
-    sCfg.dCurr_A          = g_sCtrl.curr_a;
-    sCfg.dVolt_V          = g_sCtrl.volt_v;
-    sCfg.dRes_Ohm         = g_sCtrl.res_ohm;
-    sCfg.dPow_W           = g_sCtrl.pow_w;
-    sCfg.dBatt_A          = g_sCtrl.batt_a;
-    sCfg.dBattCut_V       = g_sCtrl.batt_cutoff_v;
-    sCfg.dDcrI1_A         = g_sCtrl.dcr_i1_a;
-    sCfg.dDcrI2_A         = g_sCtrl.dcr_i2_a;
+    sCfg.fCurr_A          = g_sCtrl.curr_a;
+    sCfg.fVolt_V          = g_sCtrl.volt_v;
+    sCfg.fRes_Ohm         = g_sCtrl.res_ohm;
+    sCfg.fPow_W           = g_sCtrl.pow_w;
+    sCfg.fBatt_A          = g_sCtrl.batt_a;
+    sCfg.fBattCut_V       = g_sCtrl.batt_cutoff_v;
+    sCfg.fDcrI1_A         = g_sCtrl.dcr_i1_a;
+    sCfg.fDcrI2_A         = g_sCtrl.dcr_i2_a;
     sCfg.u8ActiveLvl      = g_sDisp.u8ActiveLvl;
     sCfg.u8DimLvl         = g_sDisp.u8DimLvl;
     sCfg.u32DimDelay_ms   = g_sDisp.u32DimDelay_ms;
@@ -466,10 +469,9 @@ static void vApplyBootScreen(void)
     g_sUi.eScreen = g_eActiveOpScreen;
 }
 
-static void vLoadClampD(double *pdDst, double dVal, float fLo, float fHi)
+static void vLoadClampF(float *pfDst, float fVal, float fLo, float fHi)
 {
-    float fv = (float)dVal;
-    if (fv >= fLo && fv <= fHi) *pdDst = dVal;
+    if (isfinite(fVal) && fVal >= fLo && fVal <= fHi) *pfDst = fVal;
 }
 
 static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
@@ -478,20 +480,20 @@ static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
     if (xEl15StorageLoadSettings(&g_sStorage, &sCfg) != 0) {
         return;
     }
-    vLoadClampD(&g_sCtrl.safety.cfg.ovp_v, sCfg.dOvp_V,     0.5f, 62.0f);
-    vLoadClampD(&g_sCtrl.safety.cfg.ocp_a, sCfg.dOcp_A,     0.1f, 12.5f);
-    vLoadClampD(&g_sCtrl.safety.cfg.opp_w, sCfg.dOpp_W,     0.5f, 153.0f);
-    vLoadClampD(&g_sCtrl.safety.cfg.otp_c, sCfg.dOtp_degC,  50.0f, 90.0f);
-    vLoadClampD(&g_sCtrl.safety.cfg.uvp_v, sCfg.dUvp_V,     0.0f, 60.0f);
+    vLoadClampF(&g_sCtrl.safety.cfg.ovp_v, sCfg.fOvp_V,     0.5f, 62.0f);
+    vLoadClampF(&g_sCtrl.safety.cfg.ocp_a, sCfg.fOcp_A,     0.1f, 12.5f);
+    vLoadClampF(&g_sCtrl.safety.cfg.opp_w, sCfg.fOpp_W,     0.5f, 153.0f);
+    vLoadClampF(&g_sCtrl.safety.cfg.otp_c, sCfg.fOtp_degC,  50.0f, 90.0f);
+    vLoadClampF(&g_sCtrl.safety.cfg.uvp_v, sCfg.fUvp_V,     0.0f, 60.0f);
     g_sCtrl.safety.cfg.uvp_enabled = (sCfg.u8UvpEnabled != 0U);
-    vLoadClampD(&g_sCtrl.curr_a,        sCfg.dCurr_A,       0.0f, (float)EL15_CURR_MAX);
-    vLoadClampD(&g_sCtrl.volt_v,        sCfg.dVolt_V,       (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX);
-    vLoadClampD(&g_sCtrl.res_ohm,       sCfg.dRes_Ohm,      (float)EL15_RES_MIN, (float)EL15_RES_MAX);
-    vLoadClampD(&g_sCtrl.pow_w,         sCfg.dPow_W,        0.0f, (float)EL15_POW_MAX);
-    vLoadClampD(&g_sCtrl.batt_a,        sCfg.dBatt_A,       0.05f, (float)EL15_CURR_MAX);
-    vLoadClampD(&g_sCtrl.batt_cutoff_v, sCfg.dBattCut_V,    0.1f, 60.0f);
-    vLoadClampD(&g_sCtrl.dcr_i1_a,      sCfg.dDcrI1_A,      0.05f, (float)EL15_CURR_MAX);
-    vLoadClampD(&g_sCtrl.dcr_i2_a,      sCfg.dDcrI2_A,      0.05f, (float)EL15_CURR_MAX);
+    vLoadClampF(&g_sCtrl.curr_a,        sCfg.fCurr_A,       0.0f, EL15_CURR_MAX);
+    vLoadClampF(&g_sCtrl.volt_v,        sCfg.fVolt_V,       EL15_VOLT_MIN, EL15_VOLT_MAX);
+    vLoadClampF(&g_sCtrl.res_ohm,       sCfg.fRes_Ohm,      EL15_RES_MIN, EL15_RES_MAX);
+    vLoadClampF(&g_sCtrl.pow_w,         sCfg.fPow_W,        0.0f, EL15_POW_MAX);
+    vLoadClampF(&g_sCtrl.batt_a,        sCfg.fBatt_A,       0.05f, EL15_CURR_MAX);
+    vLoadClampF(&g_sCtrl.batt_cutoff_v, sCfg.fBattCut_V,    0.1f, 60.0f);
+    vLoadClampF(&g_sCtrl.dcr_i1_a,      sCfg.fDcrI1_A,      0.05f, EL15_CURR_MAX);
+    vLoadClampF(&g_sCtrl.dcr_i2_a,      sCfg.fDcrI2_A,      0.05f, EL15_CURR_MAX);
     if (sCfg.u8ActiveLvl >= 1U && sCfg.u8ActiveLvl <= 10U)          g_sDisp.u8ActiveLvl = sCfg.u8ActiveLvl;
     if (sCfg.u8DimLvl <= 10U)                                       g_sDisp.u8DimLvl = sCfg.u8DimLvl;
     g_sDisp.u32DimDelay_ms   = sCfg.u32DimDelay_ms;
@@ -637,14 +639,14 @@ static __attribute__((noinline)) void vPersistToast(const char *pcSaved, const c
 static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
 {
     el15_num_edit_t *e = &g_sUi.sEdit;
-    double dScale = 1.0;
-    for (uint8_t i = 0U; i < e->u8FracDigs; i++) dScale *= 10.0;
-    double dVal = (double)e->i32Val / dScale;
+    float fScale = 1.0f;
+    for (uint8_t i = 0U; i < e->u8FracDigs; i++) fScale *= 10.0f;
+    float fVal = (float)e->i32Val / fScale;
 
     if (e->u8TargetId >= EDIT_PROF_CC) {
         uint8_t u8Slot = g_sUi.u8SubAction % el15PROF_MAX;
         el15_profile_t sP = g_sProf.asProf[u8Slot];
-        uint32_t u32M = (uint32_t)(dVal * 1000.0 + 0.5);
+        uint32_t u32M = (uint32_t)(fVal * 1000.0f + 0.5f);
         if (e->u8TargetId == EDIT_PROF_CC)       sP.u32Set_mA     = u32M;
         else if (e->u8TargetId == EDIT_PROF_CV)  sP.u32Set_mV     = u32M;
         else if (e->u8TargetId == EDIT_PROF_CR)  sP.u32Set_mOhm   = u32M;
@@ -653,7 +655,7 @@ static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
         else if (e->u8TargetId == EDIT_PROF_OVP) sP.u32Ovp_mV     = u32M;
         else if (e->u8TargetId == EDIT_PROF_OCP) sP.u32Ocp_mA     = u32M;
         else if (e->u8TargetId == EDIT_PROF_OPP) sP.u32Opp_mW     = u32M;
-        else if (e->u8TargetId == EDIT_PROF_OTP) sP.u16Otp_degC   = (uint16_t)(dVal + 0.5);
+        else if (e->u8TargetId == EDIT_PROF_OTP) sP.u16Otp_degC   = (uint16_t)(fVal + 0.5f);
         e->bActive = false;
         (void)xEl15ProfSave(&g_sProf, u8Slot, &sP);
         bool bOk = bPersistProfiles();
@@ -662,19 +664,19 @@ static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
     }
 
     switch (e->u8TargetId) {
-    case EDIT_OVP:       g_sCtrl.safety.cfg.ovp_v = dVal; break;
-    case EDIT_OCP:       g_sCtrl.safety.cfg.ocp_a = dVal; break;
-    case EDIT_OPP:       g_sCtrl.safety.cfg.opp_w = dVal; break;
-    case EDIT_OTP:       g_sCtrl.safety.cfg.otp_c = dVal; break;
-    case EDIT_UVP:       g_sCtrl.safety.cfg.uvp_v = dVal; g_sCtrl.safety.cfg.uvp_enabled = (dVal > 0.0); break;
-    case EDIT_SET_CC:    g_sCtrl.curr_a = dVal; break;
-    case EDIT_SET_CV:    g_sCtrl.volt_v = dVal; break;
-    case EDIT_SET_CR:    g_sCtrl.res_ohm = dVal; break;
-    case EDIT_SET_CP:    g_sCtrl.pow_w = dVal; break;
-    case EDIT_BATT_I:    g_sCtrl.batt_a = dVal; break;
-    case EDIT_BATT_CUT:  g_sCtrl.batt_cutoff_v = dVal; break;
-    case EDIT_DCR_I1:    g_sCtrl.dcr_i1_a = dVal; break;
-    case EDIT_DCR_I2:    g_sCtrl.dcr_i2_a = dVal; break;
+    case EDIT_OVP:       g_sCtrl.safety.cfg.ovp_v = fVal; break;
+    case EDIT_OCP:       g_sCtrl.safety.cfg.ocp_a = fVal; break;
+    case EDIT_OPP:       g_sCtrl.safety.cfg.opp_w = fVal; break;
+    case EDIT_OTP:       g_sCtrl.safety.cfg.otp_c = fVal; break;
+    case EDIT_UVP:       g_sCtrl.safety.cfg.uvp_v = fVal; g_sCtrl.safety.cfg.uvp_enabled = (fVal > 0.0f); break;
+    case EDIT_SET_CC:    g_sCtrl.curr_a = fVal; break;
+    case EDIT_SET_CV:    g_sCtrl.volt_v = fVal; break;
+    case EDIT_SET_CR:    g_sCtrl.res_ohm = fVal; break;
+    case EDIT_SET_CP:    g_sCtrl.pow_w = fVal; break;
+    case EDIT_BATT_I:    g_sCtrl.batt_a = fVal; break;
+    case EDIT_BATT_CUT:  g_sCtrl.batt_cutoff_v = fVal; break;
+    case EDIT_DCR_I1:    g_sCtrl.dcr_i1_a = fVal; break;
+    case EDIT_DCR_I2:    g_sCtrl.dcr_i2_a = fVal; break;
     case EDIT_DISP_BRIG: g_sDisp.u8ActiveLvl = (uint8_t)e->i32Val; break;
     case EDIT_DISP_DIM:  g_sDisp.u8DimLvl    = (uint8_t)e->i32Val; break;
     }
@@ -739,18 +741,18 @@ static __attribute__((noinline)) void vSaveCurrentToProfileSlot(uint8_t u8Slot, 
     }
     sP.eFunc         = g_sCtrl.func;
     sP.eOpMode       = g_sCtrl.opmode;
-    sP.u32Set_mV     = (uint32_t)(g_sCtrl.volt_v * 1000.0 + 0.5);
-    sP.u32Set_mA     = (uint32_t)((g_sCtrl.opmode == EL15_OPMODE_BATT ? g_sCtrl.batt_a : g_sCtrl.curr_a) * 1000.0 + 0.5);
-    sP.u32Set_mOhm   = (uint32_t)(g_sCtrl.res_ohm * 1000.0 + 0.5);
-    sP.u32Set_mW     = (uint32_t)(g_sCtrl.pow_w * 1000.0 + 0.5);
-    sP.u32Ovp_mV     = (uint32_t)(g_sCtrl.safety.cfg.ovp_v * 1000.0 + 0.5);
-    sP.u32Ocp_mA     = (uint32_t)(g_sCtrl.safety.cfg.ocp_a * 1000.0 + 0.5);
-    sP.u32Opp_mW     = (uint32_t)(g_sCtrl.safety.cfg.opp_w * 1000.0 + 0.5);
-    sP.u16Otp_degC   = (uint16_t)(g_sCtrl.safety.cfg.otp_c + 0.5);
-    sP.u32Uvp_mV     = g_sCtrl.safety.cfg.uvp_enabled ? (uint32_t)(g_sCtrl.safety.cfg.uvp_v * 1000.0 + 0.5) : 0U;
-    sP.u32BattCut_mV = (uint32_t)(g_sCtrl.batt_cutoff_v * 1000.0 + 0.5);
-    sP.u32DcrI1_mA   = (uint32_t)(g_sCtrl.dcr_i1_a * 1000.0 + 0.5);
-    sP.u32DcrI2_mA   = (uint32_t)(g_sCtrl.dcr_i2_a * 1000.0 + 0.5);
+    sP.u32Set_mV     = (uint32_t)(g_sCtrl.volt_v * 1000.0f + 0.5f);
+    sP.u32Set_mA     = (uint32_t)((g_sCtrl.opmode == EL15_OPMODE_BATT ? g_sCtrl.batt_a : g_sCtrl.curr_a) * 1000.0f + 0.5f);
+    sP.u32Set_mOhm   = (uint32_t)(g_sCtrl.res_ohm * 1000.0f + 0.5f);
+    sP.u32Set_mW     = (uint32_t)(g_sCtrl.pow_w * 1000.0f + 0.5f);
+    sP.u32Ovp_mV     = (uint32_t)(g_sCtrl.safety.cfg.ovp_v * 1000.0f + 0.5f);
+    sP.u32Ocp_mA     = (uint32_t)(g_sCtrl.safety.cfg.ocp_a * 1000.0f + 0.5f);
+    sP.u32Opp_mW     = (uint32_t)(g_sCtrl.safety.cfg.opp_w * 1000.0f + 0.5f);
+    sP.u16Otp_degC   = (uint16_t)(g_sCtrl.safety.cfg.otp_c + 0.5f);
+    sP.u32Uvp_mV     = g_sCtrl.safety.cfg.uvp_enabled ? (uint32_t)(g_sCtrl.safety.cfg.uvp_v * 1000.0f + 0.5f) : 0U;
+    sP.u32BattCut_mV = (uint32_t)(g_sCtrl.batt_cutoff_v * 1000.0f + 0.5f);
+    sP.u32DcrI1_mA   = (uint32_t)(g_sCtrl.dcr_i1_a * 1000.0f + 0.5f);
+    sP.u32DcrI2_mA   = (uint32_t)(g_sCtrl.dcr_i2_a * 1000.0f + 0.5f);
     sP.u8Sense4W     = g_sCtrl.remote_sense ? 1U : 0U;
     sP.u8Valid       = 1U;
     if (xEl15ProfSave(&g_sProf, u8Slot, &sP) == 0) {
@@ -1046,9 +1048,7 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
             } else if (u8F == 1U) {
                 vOpenNumEdit(EDIT_BATT_CUT, (float)g_sCtrl.batt_cutoff_v, (float)g_sCtrl.safety.cfg.ovp_v);
             } else if (u8F == 2U) {
-                g_sCtrl.meas.ah = 0.0;
-                g_sCtrl.meas.wh = 0.0;
-                g_sCtrl.meas.elapsed_s = 0.0;
+                vEl15CtrlResetCounters(&g_sCtrl);
                 vShowToast("Ah/Wh counters reset", true, u32Now_ms);
             } else {
                 vNavPush(el15SCR_PLOT, 0U);
@@ -1636,36 +1636,34 @@ int main(void)
             float fTemp_c = fNtcTempFromAdc2(g_sHwDiag.u16Adc2Raw, &bNtcFault);
 
             // Live factory-calibrated voltmeter & dual-bank ammeter (v2_seg1:0x08009C2C)
-            double dV = 0.0;
-            double dI = 0.0;
+            float fV = 0.0f;
+            float fI = 0.0f;
             if (g_sAdc.eType != el15ADC_NONE) {
                 const el15_cal_curve_t *psVCurve = g_sCtrl.remote_sense ? &g_sCal.sV4Wire : &g_sCal.sV2Wire;
                 int32_t i32V  = (g_sHwDiag.i32AdcCh0 > 0) ? g_sHwDiag.i32AdcCh0 : 0;
                 int32_t i32I1 = (g_sHwDiag.i32AdcCh1 > 0) ? g_sHwDiag.i32AdcCh1 : 0;
                 int32_t i32I2 = (g_sHwDiag.i32AdcCh2 > 0) ? g_sHwDiag.i32AdcCh2 : 0;
-                float fV = fEl15CalEval(psVCurve, (float)i32V);
-                float fI = fEl15CalEval(&g_sCal.sIBank1, (float)i32I1);
+                fV = fEl15CalEval(psVCurve, (float)i32V);
+                fI = fEl15CalEval(&g_sCal.sIBank1, (float)i32I1);
                 if (bEl15BspGetBank2()) {
                     float fI2 = fEl15CalEval(&g_sCal.sIBank2, (float)i32I2);
                     if (fI2 > 0.0f) fI += fI2;
                 }
                 if (fV < 0.0f) fV = 0.0f;
                 if (fI < 0.0f || (!g_sCtrl.load_on && fI < 0.002f)) fI = 0.0f;
-                dV = (double)fV;
-                dI = (double)fI;
             }
             // PB9 reverse-polarity guard + NTC open/short + external ADC DRDY stall guard
             bool bPolOk = bEl15BspPolarityOkPin();
             g_sHwDiag.u8PolPb9 = bPolOk ? 1U : 0U;
             uint16_t u16HwFlt = EL15_FLT_NONE;
-            if (dV > 1.0 && !bPolOk) u16HwFlt |= EL15_FLT_REV;
-            if (bNtcFault)           u16HwFlt |= EL15_FLT_NTC;
+            if (fV > 1.0f && !bPolOk) u16HwFlt |= EL15_FLT_REV;
+            if (bNtcFault)            u16HwFlt |= EL15_FLT_NTC;
             if (g_sAdc.eType == el15ADC_NONE || (uint32_t)(u32Now_ms - u32LastDrdy_ms) > 250U) {
                 u16HwFlt |= EL15_FLT_EXT_IC;
             }
-            (void)el15_ctrl_update_meas(&g_sCtrl, dV, dI, (double)fTemp_c, 0.005, u16HwFlt);
-            vActiveLoadRegulateTick(u32Now_ms, dV, dI);
-            vEl15HistPush(&g_sHist, (int32_t)(dV * 10000.0 + 0.5), (int32_t)(dI * 10000.0 + 0.5));
+            (void)el15_ctrl_update_meas(&g_sCtrl, fV, fI, fTemp_c, 0.005f, u16HwFlt);
+            vActiveLoadRegulateTick(u32Now_ms, fV, fI);
+            vEl15HistPush(&g_sHist, (int32_t)(fV * 10000.0f + 0.5f), (int32_t)(fI * 10000.0f + 0.5f));
 
             if (g_sCtrl.batt_cutoff_event) {
                 g_sCtrl.batt_cutoff_event = false;
@@ -1711,7 +1709,7 @@ int main(void)
                                    ? (uint8_t)psEnv->i8FanPwmOverride
                                    : (uint8_t)(g_sCtrl.meas.fan_speed * 20U);
             // D-01: Un-overridable thermal safety floor overrides manual SYST:FAN:PWM
-            if (g_sCtrl.meas.temp_c >= g_sCtrl.safety.cfg.otp_c - 10.0 ||
+            if (g_sCtrl.meas.temp_c >= g_sCtrl.safety.cfg.otp_c - 10.0f ||
                 (g_sCtrl.safety.active_faults & (EL15_FLT_NTC | EL15_FLT_OTP)) != 0U) {
                 u8FanPct = 100U;
             }

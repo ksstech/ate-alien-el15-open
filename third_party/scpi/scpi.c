@@ -346,37 +346,37 @@ static int xSplitPar(char * p, char ** apT, bool * abQ, int nMax, int * pn) {
 }
 
 // SI prefix + base unit, e.g. "MV", "UA", "KHZ", "MS" (milli) or "MHZ"/"MOHM" (mega, SCPI-99 7.7.3). -131 if unknown.
-static int xSuffix(const char * pcSfx, const char * pcUnit, double * pMul) {
+static int xSuffix(const char * pcSfx, const char * pcUnit, float * pMul) {
 	size_t ls = strlen(pcSfx), lu = pcUnit ? strlen(pcUnit) : 0;
 	if (pcUnit == NULL || ls < lu || strcasecmp(pcSfx + ls - lu, pcUnit) != 0) return -131;
 	size_t lp = ls - lu;
-	if (lp == 0) { *pMul = 1.0; return 0; }
+	if (lp == 0) { *pMul = 1.0f; return 0; }
 	if (lp == 2 && strncasecmp(pcSfx, "MA", 2) == 0 && (strcasecmp(pcUnit, "HZ") == 0 || strcasecmp(pcUnit, "OHM") == 0)) {
-		*pMul = 1e6; return 0;							// "MAHZ" mega-hertz (SCPI spelling), rare
+		*pMul = 1e6f; return 0;							// "MAHZ" mega-hertz (SCPI spelling), rare
 	}
 	if (lp != 1) return -131;
 	switch (toupper((unsigned char) pcSfx[0])) {
-	case 'N': *pMul = 1e-9; return 0;
-	case 'U': *pMul = 1e-6; return 0;
-	case 'M': *pMul = (strcasecmp(pcUnit, "HZ") == 0 || strcasecmp(pcUnit, "OHM") == 0) ? 1e6 : 1e-3; return 0;
-	case 'K': *pMul = 1e3; return 0;
-	case 'G': *pMul = 1e9; return 0;
+	case 'N': *pMul = 1e-9f; return 0;
+	case 'U': *pMul = 1e-6f; return 0;
+	case 'M': *pMul = (strcasecmp(pcUnit, "HZ") == 0 || strcasecmp(pcUnit, "OHM") == 0) ? 1e6f : 1e-3f; return 0;
+	case 'K': *pMul = 1e3f; return 0;
+	case 'G': *pMul = 1e9f; return 0;
 	default:  return -131;
 	}
 }
 
-static int xNumber(const scpi_par_t * d, const char * t, double * pv) {
+static int xNumber(const scpi_par_t * d, const char * t, float * pv) {
 	if (d->Flags & scpiPF_MMD) {
 		if (bMatchMn("MINimum", t)) { *pv = d->Min; return 0; }
 		if (bMatchMn("MAXimum", t)) { *pv = d->Max; return 0; }
 		if (bMatchMn("DEFault", t)) { *pv = d->Def; return 0; }
 	}
 	char * End = NULL;
-	double v = strtod(t, &End);
+	float v = strtof(t, &End);
 	if (End == t || !isfinite(v)) return -104;
 	while (*End == ' ' || *End == '\t') ++End;
 	if (*End) {
-		double Mul;
+		float Mul;
 		int e = xSuffix(End, d->pcUnit, &Mul);
 		if (e) return e;
 		v *= Mul;
@@ -424,13 +424,13 @@ static int xChanList(const char * t, uint32_t * pMask) {
 }
 
 static int xValue(const scpi_par_t * d, const char * t, bool bQuoted, scpi_val_t * v) {
-	double r;
+	float r;
 	int e;
 	switch (d->Type) {
 	case scpiT_INT:
 		if (bQuoted) return -104;
 		if ((e = xNumber(d, t, &r))) return e;
-		v->i = (int32_t) lround(r);
+		v->i = (int32_t) lroundf(r);
 		return 0;
 	case scpiT_REAL:
 		if (bQuoted) return -104;
@@ -442,9 +442,9 @@ static int xValue(const scpi_par_t * d, const char * t, bool bQuoted, scpi_val_t
 		if (strcasecmp(t, "ON") == 0) { v->i = 1; return 0; }
 		if (strcasecmp(t, "OFF") == 0) { v->i = 0; return 0; }
 		{	char * End = NULL;
-			double n = strtod(t, &End);
+			float n = strtof(t, &End);
 			if (End == t || *End || !isfinite(n)) return -104;
-			v->i = (n <= -0.5 || n >= 0.5) ? 1 : 0; }
+			v->i = (n <= -0.5f || n >= 0.5f) ? 1 : 0; }
 		return 0;
 	case scpiT_KW:
 		if (bQuoted) return -104;
@@ -467,7 +467,7 @@ static void vDefault(const scpi_par_t * d, scpi_val_t * v) {
 	case scpiT_REAL:	v->d = d->Def; break;
 	case scpiT_STR:		v->s = NULL; break;
 	case scpiT_CLIST:	v->mask = 0; break;
-	default:			v->i = (int32_t) lround(d->Def); break;
+	default:			v->i = (int32_t) lroundf(d->Def); break;
 	}
 }
 
@@ -612,13 +612,40 @@ static void vJ(jbuf_t * j, const char * pcFmt, ...) {
 	if (r > 0) j->k = (j->k + r < j->Len - 1) ? j->k + r : j->Len - 1;
 }
 
+// Zero-double compact float formatter for JSON schema (equivalent to %g for SCPI ranges)
+static void vFmtScpiFloat(char * pcBuf, size_t xCap, float fV) {
+	if (!isfinite(fV)) { snprintf(pcBuf, xCap, "0"); return; }
+	bool bNeg = (fV < 0.0f);
+	if (bNeg) fV = -fV;
+	uint32_t uI = (uint32_t) fV;
+	uint32_t uF = (uint32_t) ((fV - (float) uI) * 10000.0f + 0.5f);
+	if (uF >= 10000U) { uI++; uF -= 10000U; }
+	if (uF == 0U) {
+		snprintf(pcBuf, xCap, "%s%lu", bNeg ? "-" : "", (unsigned long) uI);
+		return;
+	}
+	char acF[5];
+	acF[0] = (char) ('0' + (uF / 1000U) % 10U);
+	acF[1] = (char) ('0' + (uF / 100U) % 10U);
+	acF[2] = (char) ('0' + (uF / 10U) % 10U);
+	acF[3] = (char) ('0' + (uF % 10U));
+	acF[4] = '\0';
+	int k = 3;
+	while (k > 0 && acF[k] == '0') acF[k--] = '\0';
+	snprintf(pcBuf, xCap, "%s%lu.%s", bNeg ? "-" : "", (unsigned long) uI, acF);
+}
+
 static void vJsonPar(jbuf_t * j, const scpi_par_t * d, int n) {
 	vJ(j, "[");
 	for (int i = 0; i < n; ++i) {
+		char acMin[20], acMax[20], acDef[20];
+		vFmtScpiFloat(acMin, sizeof(acMin), d[i].Min);
+		vFmtScpiFloat(acMax, sizeof(acMax), d[i].Max);
+		vFmtScpiFloat(acDef, sizeof(acDef), d[i].Def);
 		vJFlush(j);
-		vJ(j, "%s{\"name\":\"%s\",\"type\":\"%s\",\"opt\":%d,\"mmd\":%d,\"unit\":\"%s\",\"min\":%g,\"max\":%g,\"def\":%g",
+		vJ(j, "%s{\"name\":\"%s\",\"type\":\"%s\",\"opt\":%d,\"mmd\":%d,\"unit\":\"%s\",\"min\":%s,\"max\":%s,\"def\":%s",
 			i ? "," : "", d[i].pcName ? d[i].pcName : "", d[i].Type < 7 ? apcType[d[i].Type] : "?", (d[i].Flags & scpiPF_OPT) != 0,
-			(d[i].Flags & scpiPF_MMD) != 0, d[i].pcUnit ? d[i].pcUnit : "", d[i].Min, d[i].Max, d[i].Def);
+			(d[i].Flags & scpiPF_MMD) != 0, d[i].pcUnit ? d[i].pcUnit : "", acMin, acMax, acDef);
 		if (d[i].ppcKw) {
 			vJ(j, ",\"kw\":[");
 			for (int w = 0; d[i].ppcKw[w]; ++w) vJ(j, "%s\"%s\"", w ? "," : "", d[i].ppcKw[w]);

@@ -133,7 +133,8 @@ int isalnum(int c) { return isalpha(c) || isdigit(c); }
 int isupper(int c) { return c >= 'A' && c <= 'Z'; }
 int islower(int c) { return c >= 'a' && c <= 'z'; }
 
-double strtod(const char *s, char **endptr)
+// A2: Hardware single-precision float parser (eliminates soft-FP64 libgcc helpers)
+float strtof(const char *s, char **endptr)
 {
     const char *p = s;
     while (isspace((unsigned char)*p)) p++;
@@ -141,18 +142,18 @@ double strtod(const char *s, char **endptr)
     if (*p == '-') { neg = 1; p++; }
     else if (*p == '+') { p++; }
 
-    double val = 0.0;
+    float val = 0.0f;
     bool has_dig = false;
     while (isdigit((unsigned char)*p)) {
-        val = val * 10.0 + (double)(*p - '0');
+        val = val * 10.0f + (float)(*p - '0');
         p++; has_dig = true;
     }
     if (*p == '.') {
         p++;
-        double scale = 0.1;
+        float scale = 0.1f;
         while (isdigit((unsigned char)*p)) {
-            val += (double)(*p - '0') * scale;
-            scale *= 0.1;
+            val += (float)(*p - '0') * scale;
+            scale *= 0.1f;
             p++; has_dig = true;
         }
     }
@@ -169,11 +170,11 @@ double strtod(const char *s, char **endptr)
                 ep++;
             }
             p = ep;
-            if (exp > 308) {
-                val = eneg ? 0.0 : __builtin_huge_val();
+            if (exp > 38) {
+                val = eneg ? 0.0f : __builtin_huge_valf();
             } else {
-                double f = 1.0;
-                for (int i = 0; i < exp; i++) f *= 10.0;
+                float f = 1.0f;
+                for (int i = 0; i < exp; i++) f *= 10.0f;
                 val = eneg ? (val / f) : (val * f);
             }
         }
@@ -263,35 +264,6 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
             while (*s && (prec < 0 || n < prec)) { vPutChar(buf, cap, &pos, *s++); n++; }
         } else if (*f == 'c') {
             vPutChar(buf, cap, &pos, (char)va_arg(ap, int));
-        } else if (*f == 'f' || *f == 'g') {
-            double v = va_arg(ap, double);
-            if (__builtin_isnan(v) || !__builtin_isfinite(v)) {
-                const char *s = __builtin_isnan(v) ? "nan" : "inf";
-                while (*s) vPutChar(buf, cap, &pos, *s++);
-                continue;
-            }
-            if (prec < 0) prec = 3;
-            if (prec > 6) prec = 6;
-            if (v < 0.0) { vPutChar(buf, cap, &pos, '-'); v = -v; }
-            // A-21 + B-02: Safe bound before uint32_t integer conversion
-            if (v >= 4294967294.0) {
-                const char *s = "9.91E+37";
-                while (*s) vPutChar(buf, cap, &pos, *s++);
-                continue;
-            }
-            uint32_t scale = 1U;
-            for (int i = 0; i < prec; i++) scale *= 10U;
-            uint32_t ipart = (uint32_t)v;
-            float fpart = (float)(v - (double)ipart) * (float)scale + 0.5f;
-            uint32_t frac = (uint32_t)fpart;
-            if (frac >= scale) { ipart++; frac -= scale; }
-            vPutUint32(buf, cap, &pos, ipart, 10U, false, 0, ' ');
-            if (prec > 0) {
-                vPutChar(buf, cap, &pos, '.');
-                for (uint32_t d = scale / 10U; d > 0U; d /= 10U) {
-                    vPutChar(buf, cap, &pos, (char)('0' + (frac / d) % 10U));
-                }
-            }
         } else if (*f == '%') {
             vPutChar(buf, cap, &pos, '%');
         }

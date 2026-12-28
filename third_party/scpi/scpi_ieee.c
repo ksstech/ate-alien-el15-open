@@ -109,27 +109,27 @@ static const scpi_par_t pByte[] = { { "value", scpiT_INT, 0, NULL, 0, 255, 0, NU
 static const scpi_par_t pWord[] = { { "value", scpiT_INT, 0, NULL, 0, 65535, 0, NULL } };	// bit 15 is dropped (never used)
 
 static const scpi_cmd_t asIeee[] = {
-	{ "*IDN", scpiCF_LOCAL_OK, NULL, 0, NULL, NULL, 0, fnIdn, "identity: maker,model,serial,firmware" },
-	{ "*RST", 0, NULL, 0, fnRst, NULL, 0, NULL, "reset the device to its reset state" },
-	{ "*CLS", 0, NULL, 0, fnCls, NULL, 0, NULL, "clear the error queue and the event registers of this channel" },
-	{ "*OPC", 0, NULL, 0, fnOpc, NULL, 0, fnOpcQ, "operation complete: ESR bit 0 / 1 when idle" },
-	{ "*WAI", 0, NULL, 0, fnWai, NULL, 0, NULL, "wait until idle" },
-	{ "*ESR", 0, NULL, 0, NULL, NULL, 0, fnEsrQ, "standard event status register, read and clear" },
-	{ "*ESE", 0, pByte, 1, fnEse, NULL, 0, fnEseQ, "standard event status enable 0..255" },
-	{ "*SRE", 0, pByte, 1, fnSre, NULL, 0, fnSreQ, "service request enable 0..255 (bit 6 ignored)" },
-	{ "*STB", 0, NULL, 0, NULL, NULL, 0, fnStbQ, "status byte" },
-	{ "*TST", 0, NULL, 0, NULL, NULL, 0, fnTstQ, "self-test: 0 = pass" },
-	{ "SYSTem:ERRor[:NEXT]", scpiCF_LOCAL_OK, NULL, 0, NULL, NULL, 0, fnErrQ, "next error: code and text" },	// no '"' in help (xScpiDumpJson)
-	{ "SYSTem:ERRor:COUNt", scpiCF_LOCAL_OK, NULL, 0, NULL, NULL, 0, fnErrCntQ, "errors in the queue" },
-	{ "SYSTem:VERSion", 0, NULL, 0, NULL, NULL, 0, fnVersQ, "SCPI version" },
-	{ "SYSTem:HELP:HEADers", 0, NULL, 0, NULL, NULL, 0, fnHelpQ, "all headers, one line" },
-	{ "STATus:OPERation[:EVENt]", 0, NULL, 0, NULL, NULL, 0, fnOperQ, "operation event register, read and clear" },
-	{ "STATus:OPERation:CONDition", 0, NULL, 0, NULL, NULL, 0, fnOperCondQ, "operation condition register" },
-	{ "STATus:OPERation:ENABle", 0, pWord, 1, fnOperEna, NULL, 0, fnOperEnaQ, "operation enable register" },
-	{ "STATus:QUEStionable[:EVENt]", 0, NULL, 0, NULL, NULL, 0, fnQuesQ, "questionable event register, read and clear" },
-	{ "STATus:QUEStionable:CONDition", 0, NULL, 0, NULL, NULL, 0, fnQuesCondQ, "questionable condition register" },
-	{ "STATus:QUEStionable:ENABle", 0, pWord, 1, fnQuesEna, NULL, 0, fnQuesEnaQ, "questionable enable register" },
-	{ "STATus:PRESet", 0, NULL, 0, fnPres, NULL, 0, NULL, "OPER and QUES enable registers to 0" },
+	{ "*IDN", NULL, NULL, NULL, fnIdn, "identity: maker,model,serial,firmware", scpiCF_LOCAL_OK, 0, 0 },
+	{ "*RST", NULL, fnRst, NULL, NULL, "reset the device to its reset state", 0, 0, 0 },
+	{ "*CLS", NULL, fnCls, NULL, NULL, "clear the error queue and the event registers of this channel", 0, 0, 0 },
+	{ "*OPC", NULL, fnOpc, NULL, fnOpcQ, "operation complete: ESR bit 0 / 1 when idle", 0, 0, 0 },
+	{ "*WAI", NULL, fnWai, NULL, NULL, "wait until idle", 0, 0, 0 },
+	{ "*ESR", NULL, NULL, NULL, fnEsrQ, "standard event status register, read and clear", 0, 0, 0 },
+	{ "*ESE", pByte, fnEse, NULL, fnEseQ, "standard event status enable 0..255", 0, 1, 0 },
+	{ "*SRE", pByte, fnSre, NULL, fnSreQ, "service request enable 0..255 (bit 6 ignored)", 0, 1, 0 },
+	{ "*STB", NULL, NULL, NULL, fnStbQ, "status byte", 0, 0, 0 },
+	{ "*TST", NULL, NULL, NULL, fnTstQ, "self-test: 0 = pass", 0, 0, 0 },
+	{ "SYSTem:ERRor[:NEXT]", NULL, NULL, NULL, fnErrQ, "next error: code and text", scpiCF_LOCAL_OK, 0, 0 },	// no '"' in help (xScpiDumpJson)
+	{ "SYSTem:ERRor:COUNt", NULL, NULL, NULL, fnErrCntQ, "errors in the queue", scpiCF_LOCAL_OK, 0, 0 },
+	{ "SYSTem:VERSion", NULL, NULL, NULL, fnVersQ, "SCPI version", 0, 0, 0 },
+	{ "SYSTem:HELP:HEADers", NULL, NULL, NULL, fnHelpQ, "all headers, one line", 0, 0, 0 },
+	{ "STATus:OPERation[:EVENt]", NULL, NULL, NULL, fnOperQ, "operation event register, read and clear", 0, 0, 0 },
+	{ "STATus:OPERation:CONDition", NULL, NULL, NULL, fnOperCondQ, "operation condition register", 0, 0, 0 },
+	{ "STATus:OPERation:ENABle", pWord, fnOperEna, NULL, fnOperEnaQ, "operation enable register", 0, 1, 0 },
+	{ "STATus:QUEStionable[:EVENt]", NULL, NULL, NULL, fnQuesQ, "questionable event register, read and clear", 0, 0, 0 },
+	{ "STATus:QUEStionable:CONDition", NULL, NULL, NULL, fnQuesCondQ, "questionable condition register", 0, 0, 0 },
+	{ "STATus:QUEStionable:ENABle", pWord, fnQuesEna, NULL, fnQuesEnaQ, "questionable enable register", 0, 1, 0 },
+	{ "STATus:PRESet", NULL, fnPres, NULL, NULL, "OPER and QUES enable registers to 0", 0, 0, 0 },
 };
 
 const scpi_table_t sScpiIeee = { "IEEE", asIeee, NUM_OF(asIeee) };

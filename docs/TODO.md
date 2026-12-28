@@ -88,8 +88,8 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 
 ## 7. Deferred Audit Backlog (Tracked from Round 1 Audit)
 
-- [ ] **`B-06` (P4 Efficiency):** Evaluate further Flash consolidation between `ui/el15_ui.c` context help cards and `core/el15_help.c` if additional ZW headroom is needed for future features.
-- [ ] **`B-08` (P4 Efficiency):** Evaluate moving bulky help strings/tables into NZW Flash (`0x08020000+`) via a dedicated linker section if ZW slot approaches capacity.
+- [x] **`B-06` (P4 Efficiency):** Implemented deterministic 120-rule lossless BPE compression (`tools/gen_help_bpe.py`, `core/el15_help_data.h`, `core/el15_help.{h,c}`, `ui/el15_ui.c`) across all 9 SCPI help topics and all 54 focus/global help cards (`-4,208 B` ZW Flash, `0 B` heap, `0 B` extra SRAM, 100% bit-exact match); combined with `-flto=auto`, hardware FP32 + 64-bit integer `Ah`/`Wh` integrators (`0 B` soft-FP64), and compact SCPI descriptors, total ZW Flash dropped `-13,632 B` to `110,688 B` (`16,288 B` = `15.9 KiB` free, `ATK_PROTO=1`).
+- [ ] **`B-08` (P4 Efficiency):** Evaluate moving bulky help strings/tables into NZW Flash (`0x08020000+`) via a dedicated linker section if ZW slot approaches capacity (`15.9 KiB` currently free after Group A).
 - [ ] **`C-07` (P3 Functionality):** Add transient/dynamic load pulse mode (`TRANsient:MODE CONT|PULS|TOGG`, `I_A`, `I_B`, `FREQ`, `DUTY`) via `TMR` + composite DAC switching.
 - [ ] **`C-08` (P3 Functionality):** Add programmable sequence/list mode (`LIST:*`) and timed test cycle auto-stop (`SOURce:TIMer`) with display wake on cycle end.
 - [ ] **`C-09` (P3 Functionality):** Add SCPI waveform/history trace export (`TRACe:DATA?`) streaming Tier 1 / Tier 2 ring samples as definite-length block or CSV.

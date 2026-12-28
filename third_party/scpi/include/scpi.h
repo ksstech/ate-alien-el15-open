@@ -77,23 +77,25 @@ typedef struct scpi_par_t {
 	uint8_t Type;										// scpi_type_e
 	uint8_t Flags;										// scpiPF_*
 	const char * pcUnit;								// base unit ("V", "A", "W", "S", "HZ", "OHM"), NULL = no suffix
-	double Min, Max, Def;								// range (Min < Max: outside = -222); MIN/MAX/DEF map here
+	float Min, Max, Def;								// range (Min < Max: outside = -222); MIN/MAX/DEF map here
 	const char * const * ppcKw;							// scpiT_KW: the keywords, NULL-terminated
 } scpi_par_t;
 
-typedef union { int32_t i; double d; uint32_t mask; const char * s; } scpi_val_t;
+typedef union { int32_t i; float d; uint32_t mask; const char * s; } scpi_val_t;
 
 typedef struct scpi scpi_t;
 typedef int (*scpi_fn_t)(scpi_t * psCtx, const scpi_val_t * pV, int nV);	// 0, or a SCPI error code (core queues it)
 
 typedef struct scpi_cmd_t {
 	const char * pcPath;								// "OUTPut[:STATe]"; UPPER = short form, lower = long rest, [..] optional
-	uint8_t Flags;										// scpiCF_*
-	const scpi_par_t * psSet;	uint8_t nSet;			// parameters of the set form
+	const scpi_par_t * psSet;							// parameters of the set form
 	scpi_fn_t pfSet;									// NULL = no set form
-	const scpi_par_t * psQry;	uint8_t nQry;			// parameters of the query form
+	const scpi_par_t * psQry;							// parameters of the query form
 	scpi_fn_t pfQry;									// NULL = no query form
 	const char * pcHelp;								// one line for the generated reference
+	uint8_t Flags;										// scpiCF_*
+	uint8_t nSet;										// count of set parameters
+	uint8_t nQry;										// count of query parameters
 } scpi_cmd_t;
 
 typedef struct scpi_table_t {

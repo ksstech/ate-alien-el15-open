@@ -16,14 +16,14 @@ extern "C" {
 #define EL15_SAV_SLOTS 10U
 
 // Operating ranges (User Manual V1.3)
-#define EL15_CURR_MIN  0.0
-#define EL15_CURR_MAX  12.0
-#define EL15_VOLT_MIN  0.1
-#define EL15_VOLT_MAX  60.0
-#define EL15_RES_MIN   0.1
-#define EL15_RES_MAX   7500.0
-#define EL15_POW_MIN   0.0
-#define EL15_POW_MAX   150.0
+#define EL15_CURR_MIN  0.0f
+#define EL15_CURR_MAX  12.0f
+#define EL15_VOLT_MIN  0.1f
+#define EL15_VOLT_MAX  60.0f
+#define EL15_RES_MIN   0.1f
+#define EL15_RES_MAX   7500.0f
+#define EL15_POW_MIN   0.0f
+#define EL15_POW_MAX   150.0f
 
 typedef enum {
     EL15_FUNC_CURR = 0, // CC
@@ -42,26 +42,29 @@ typedef struct {
     bool          valid;
     el15_func_e   func;
     el15_opmode_e opmode;
-    double        curr_a;
-    double        volt_v;
-    double        res_ohm;
-    double        pow_w;
-    double        batt_a;
-    double        batt_cutoff_v;
+    float         curr_a;
+    float         volt_v;
+    float         res_ohm;
+    float         pow_w;
+    float         batt_a;
+    float         batt_cutoff_v;
     uint32_t      crc32;
 } el15_state_slot_t;
 
 typedef struct {
-    double   meas_v;
-    double   meas_i;
-    double   meas_p;
-    double   meas_r;
-    double   temp_c;
-    double   ah;
-    double   wh;
-    double   elapsed_s;
-    double   dcr_ohm;
-    uint8_t  fan_speed; // 0..5
+    float    meas_v;
+    float    meas_i;
+    float    meas_p;
+    float    meas_r;
+    float    temp_c;
+    float    ah;
+    float    wh;
+    float    elapsed_s;
+    float    dcr_ohm;
+    uint64_t charge_pAs;    // A2: 1e-12 A*s integer integrator (zero stall over 100h+ @ 200Hz)
+    uint64_t energy_100pWs; // A2: 1e-10 W*s integer integrator (zero stall over 100h+ @ 200Hz)
+    uint64_t elapsed_us;    // A2: Microsecond integer timer
+    uint8_t  fan_speed;     // 0..5
 } el15_meas_t;
 
 typedef struct {
@@ -80,14 +83,14 @@ typedef struct {
     bool              batt_cutoff_event; // A-23: Set when BATT auto-stops at cutoff V
     uint16_t          leak_ms;         // C-03: Consecutive ms of off-state leakage > 50 mA
     char              ble_name[12];
-    double            curr_a;
-    double            volt_v;
-    double            res_ohm;
-    double            pow_w;
-    double            batt_a;
-    double            batt_cutoff_v;
-    double            dcr_i1_a;
-    double            dcr_i2_a;
+    float             curr_a;
+    float             volt_v;
+    float             res_ohm;
+    float             pow_w;
+    float             batt_a;
+    float             batt_cutoff_v;
+    float             dcr_i1_a;
+    float             dcr_i2_a;
     uint8_t           buzzer_level; // 0..4
     uint8_t           boot_mode;    // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
     uint8_t           hw_rev10;     // Hardware revision x10 (20 = HW 2.0, 10 = HW 1.0)
@@ -98,6 +101,9 @@ typedef struct {
 
 void     el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void));
 void     el15_ctrl_reset(el15_ctrl_t *c);
+void     vEl15CtrlResetCounters(el15_ctrl_t *c);
+// Zero-double hardware-FP32 fixed-point formatter (avoids C11 varargs float->double promotion)
+size_t   xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const char *pcSuffix);
 // Returns true if active operating setpoint exceeds its OVP/OCP/OPP guardrail (P1 safety)
 bool     bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg);
 int      el15_ctrl_set_load(el15_ctrl_t *c, bool on);
@@ -109,9 +115,9 @@ int      el15_ctrl_save(el15_ctrl_t *c, uint8_t slot);
 int      el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot);
 uint32_t el15_crc32(const void *data, size_t len);
 
-// Update measurements + run safety check + integrate Ah/Wh
-uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, double v, double i,
-                               double temp_c, double dt_s,
+// Update measurements + run safety check + integrate Ah/Wh in 64-bit integer fixed-point
+uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, float v, float i,
+                               float temp_c, float dt_s,
                                uint16_t hw_fault_flags);
 
 // IEEE 488.2 / SCPI-99 status helpers

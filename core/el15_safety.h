@@ -26,21 +26,21 @@ enum {
 };
 
 // Hardware-rated absolute ceilings (User Manual V1.3)
-#define EL15_HW_VOLT_MIN    0.1
-#define EL15_HW_VOLT_MAX    62.0
-#define EL15_HW_CURR_MIN    0.0
-#define EL15_HW_CURR_MAX    12.5
-#define EL15_HW_POW_MAX     153.0
-#define EL15_HW_TEMP_MIN    50.0
-#define EL15_HW_TEMP_MAX    90.0
+#define EL15_HW_VOLT_MIN    0.1f
+#define EL15_HW_VOLT_MAX    62.0f
+#define EL15_HW_CURR_MIN    0.0f
+#define EL15_HW_CURR_MAX    12.5f
+#define EL15_HW_POW_MAX     153.0f
+#define EL15_HW_TEMP_MIN    50.0f
+#define EL15_HW_TEMP_MAX    90.0f
 
 typedef struct {
-    double ovp_v;       // 0.5 .. 62.0 V
-    double ocp_a;       // 0.1 .. 12.5 A
-    double opp_w;       // 0.5 .. 153.0 W
-    double otp_c;       // 50.0 .. 90.0 C
-    double uvp_v;       // 0.0 .. 60.0 V (0 = disabled while load on)
-    bool   uvp_enabled;
+    float ovp_v;       // 0.5 .. 62.0 V
+    float ocp_a;       // 0.1 .. 12.5 A
+    float opp_w;       // 0.5 .. 153.0 W
+    float otp_c;       // 50.0 .. 90.0 C
+    float uvp_v;       // 0.0 .. 60.0 V (0 = disabled while load on)
+    bool  uvp_enabled;
 } el15_safety_cfg_t;
 
 typedef struct {
@@ -57,7 +57,7 @@ typedef struct {
 void     el15_safety_init(el15_safety_t *s, void (*gate_off_cb)(void));
 void     el15_safety_set_defaults(el15_safety_cfg_t *cfg);
 uint16_t el15_safety_check(el15_safety_t *s,
-                           double v, double i, double temp_c,
+                           float v, float i, float temp_c,
                            bool load_on, uint16_t hw_fault_flags);
 bool     el15_safety_is_tripped(const el15_safety_t *s);
 uint16_t el15_safety_faults(const el15_safety_t *s);

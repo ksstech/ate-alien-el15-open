@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// el15_help.h — 9-category XIP SCPI command & syntax reference (matches ate-atorch-t3-open)
+// el15_help.h — 9-category BPE-compressed SCPI & Focus Help reference (0 B SRAM, 0 B heap)
 #ifndef EL15_HELP_H
 #define EL15_HELP_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -22,7 +23,7 @@ typedef struct {
     const char *pcId;
     const char *pcTitle;
     const char *pcSub;
-    const char *pcPacked; // NUL-terminated packed lines (byte 0 = style/sec tag)
+    uint16_t    u16BlobOff;
     uint8_t     u8LineCount;
 } el15_help_topic_t;
 
@@ -30,8 +31,14 @@ uint8_t                  u8El15HelpTopicCount(void);
 const el15_help_topic_t *psEl15HelpTopic(uint8_t u8Idx);
 int                      iEl15HelpFindTopic(const char *pcIdOrTitle);
 uint8_t                  u8El15HelpVisibleCount(uint8_t u8TopicIdx, bool bDiagUnlocked);
-const char              *pcEl15HelpVisibleLine(uint8_t u8TopicIdx, bool bDiagUnlocked,
-                                               uint8_t u8VisIdx, uint8_t *pu8Style);
+
+// Zero-SRAM BPE line decoder into caller's stack buffer (returns decoded length, 0 if invalid)
+size_t xEl15HelpVisibleLine(uint8_t u8TopicIdx, bool bDiagUnlocked, uint8_t u8VisIdx,
+                            uint8_t *pu8Style, char *pcOut, size_t xOutCap);
+
+// Zero-SRAM BPE focus/global help card decoder ("Title\tBody" into pcBuf; sets *ppcBody past '\t')
+uint8_t u8El15HelpFocusCardCount(void);
+size_t  xEl15HelpFocusCard(uint8_t u8CardIdx, char *pcBuf, size_t xBufCap, const char **ppcBody);
 
 #ifdef __cplusplus
 }

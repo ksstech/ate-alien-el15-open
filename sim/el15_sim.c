@@ -46,22 +46,22 @@ static int sim_write(const void *p, int n, void *ud)
     return (int)send(g_client_fd, p, (size_t)n, 0);
 }
 
-static void sim_step_physics(double src_v, double dt_s)
+static void sim_step_physics(float src_v, float dt_s)
 {
-    double v = src_v;
-    double i = 0.0;
+    float v = src_v;
+    float i = 0.0f;
     if (g_ctrl.load_on) {
         switch (g_ctrl.func) {
         case EL15_FUNC_CURR: i = g_ctrl.curr_a; break;
-        case EL15_FUNC_VOLT: i = (v > g_ctrl.volt_v) ? (v - g_ctrl.volt_v) * 2.0 : 0.0; break;
-        case EL15_FUNC_RES:  i = (g_ctrl.res_ohm > 0.01) ? v / g_ctrl.res_ohm : 0.0; break;
-        case EL15_FUNC_POW:  i = (v > 0.05) ? g_ctrl.pow_w / v : 0.0; break;
+        case EL15_FUNC_VOLT: i = (v > g_ctrl.volt_v) ? (v - g_ctrl.volt_v) * 2.0f : 0.0f; break;
+        case EL15_FUNC_RES:  i = (g_ctrl.res_ohm > 0.01f) ? v / g_ctrl.res_ohm : 0.0f; break;
+        case EL15_FUNC_POW:  i = (v > 0.05f) ? g_ctrl.pow_w / v : 0.0f; break;
         }
-        if (i > 12.5) i = 12.5;
+        if (i > 12.5f) i = 12.5f;
     }
-    double temp = 28.0 + (v * i) * 0.35;
+    float temp = 28.0f + (v * i) * 0.35f;
     el15_ctrl_update_meas(&g_ctrl, v, i, temp, dt_s, 0);
-    vEl15HistPush(&g_hist, (int32_t)(v * 10000.0), (int32_t)(i * 10000.0));
+    vEl15HistPush(&g_hist, (int32_t)(v * 10000.0f), (int32_t)(i * 10000.0f));
 }
 
 int main(int argc, char **argv)

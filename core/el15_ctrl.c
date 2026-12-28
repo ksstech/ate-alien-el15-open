@@ -25,6 +25,71 @@ static uint32_t slot_crc(const el15_state_slot_t *s)
     return el15_crc32(s, offsetof(el15_state_slot_t, crc32));
 }
 
+// Pure hardware FP32 conversion from uint64_t without libgcc __aeabi_ul2f / __udivmoddi4
+static inline float fU64ToFloat(uint64_t u64Val)
+{
+    uint32_t u32Hi = (uint32_t)(u64Val >> 32);
+    uint32_t u32Lo = (uint32_t)u64Val;
+    return (float)u32Hi * 4294967296.0f + (float)u32Lo;
+}
+
+size_t xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const char *pcSuffix)
+{
+    if (!pcBuf || xCap == 0U) return 0U;
+    size_t xPos = 0U;
+    if (!isfinite(fVal)) {
+        const char *pcTag = isnan(fVal) ? "nan" : "inf";
+        while (*pcTag && xPos + 1U < xCap) pcBuf[xPos++] = *pcTag++;
+        pcBuf[xPos] = '\0';
+        return xPos;
+    }
+    if (u8Dec > 6U) u8Dec = 6U;
+    if (fVal < 0.0f) {
+        if (xPos + 1U < xCap) pcBuf[xPos++] = '-';
+        fVal = -fVal;
+    }
+    if (fVal >= 4294967294.0f) {
+        const char *pcMax = "9.91E+37";
+        while (*pcMax && xPos + 1U < xCap) pcBuf[xPos++] = *pcMax++;
+        pcBuf[xPos] = '\0';
+        return xPos;
+    }
+    static const uint32_t k_au32Pow10[7] = { 1U, 10U, 100U, 1000U, 10000U, 100000U, 1000000U };
+    uint32_t u32Scale = k_au32Pow10[u8Dec];
+    uint32_t u32Int   = (uint32_t)fVal;
+    uint32_t u32Frac  = (uint32_t)((fVal - (float)u32Int) * (float)u32Scale + 0.5f);
+    if (u32Frac >= u32Scale) {
+        u32Int++;
+        u32Frac -= u32Scale;
+    }
+    char acDig[12];
+    int iN = 0;
+    do { acDig[iN++] = (char)('0' + (u32Int % 10U)); u32Int /= 10U; } while (u32Int && iN < 12);
+    while (iN-- > 0 && xPos + 1U < xCap) pcBuf[xPos++] = acDig[iN];
+    if (u8Dec > 0U && xPos + 1U < xCap) {
+        pcBuf[xPos++] = '.';
+        for (uint32_t u32D = u32Scale / 10U; u32D > 0U && xPos + 1U < xCap; u32D /= 10U) {
+            pcBuf[xPos++] = (char)('0' + (u32Frac / u32D) % 10U);
+        }
+    }
+    if (pcSuffix) {
+        while (*pcSuffix && xPos + 1U < xCap) pcBuf[xPos++] = *pcSuffix++;
+    }
+    pcBuf[xPos] = '\0';
+    return xPos;
+}
+
+void vEl15CtrlResetCounters(el15_ctrl_t *c)
+{
+    if (!c) return;
+    c->meas.charge_pAs    = 0ULL;
+    c->meas.energy_100pWs = 0ULL;
+    c->meas.elapsed_us    = 0ULL;
+    c->meas.ah            = 0.0f;
+    c->meas.wh            = 0.0f;
+    c->meas.elapsed_s     = 0.0f;
+}
+
 void el15_ctrl_reset(el15_ctrl_t *c)
 {
     if (!c) {
@@ -36,22 +101,20 @@ void el15_ctrl_reset(el15_ctrl_t *c)
     c->leak_ms             = 0U;
     c->func                = EL15_FUNC_CURR;
     c->opmode              = EL15_OPMODE_FIXED;
-    c->curr_a              = 0.0;
-    c->volt_v              = 60.0; // least-load end
-    c->res_ohm             = 7500.0;
-    c->pow_w               = 0.0;
-    c->batt_a              = 1.0;
-    c->batt_cutoff_v       = 3.0;
-    c->dcr_i1_a            = 0.5;
-    c->dcr_i2_a            = 2.0;
+    c->curr_a              = 0.0f;
+    c->volt_v              = 60.0f; // least-load end
+    c->res_ohm             = 7500.0f;
+    c->pow_w               = 0.0f;
+    c->batt_a              = 1.0f;
+    c->batt_cutoff_v       = 3.0f;
+    c->dcr_i1_a            = 0.5f;
+    c->dcr_i2_a            = 2.0f;
     c->buzzer_level        = 1U;
     c->boot_mode           = 0U;
     c->panel_locked        = false;
     c->remote_sense        = false;
     c->diag_unlocked       = false; // Always re-lock on *RST
-    c->meas.ah             = 0.0;
-    c->meas.wh             = 0.0;
-    c->meas.elapsed_s      = 0.0;
+    vEl15CtrlResetCounters(c);
     c->meas.dcr_ohm        = NAN;
     el15_safety_set_defaults(&c->safety.cfg);
     if (c->safety.gate_off_cb) {
@@ -71,7 +134,7 @@ void el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void))
     strncpy(c->ble_name, "EL15", sizeof(c->ble_name) - 1);
     c->hw_rev10 = 20U;
     strncpy(c->serial, "SN000000", sizeof(c->serial) - 1);
-    c->meas.temp_c = 25.0;
+    c->meas.temp_c = 25.0f;
     el15_ctrl_reset(c);
 }
 
@@ -81,29 +144,29 @@ bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
         return false;
     }
     if (c->opmode == EL15_OPMODE_FIXED) {
-        if (c->func == EL15_FUNC_VOLT && c->volt_v > c->safety.cfg.ovp_v + 1e-6) {
+        if (c->func == EL15_FUNC_VOLT && c->volt_v > c->safety.cfg.ovp_v + 1e-5f) {
             if (ppcMsg) *ppcMsg = "SET > OVP!";
             return true;
         }
-        if (c->func == EL15_FUNC_CURR && c->curr_a > c->safety.cfg.ocp_a + 1e-6) {
+        if (c->func == EL15_FUNC_CURR && c->curr_a > c->safety.cfg.ocp_a + 1e-5f) {
             if (ppcMsg) *ppcMsg = "SET > OCP!";
             return true;
         }
-        if (c->func == EL15_FUNC_POW && c->pow_w > c->safety.cfg.opp_w + 1e-6) {
+        if (c->func == EL15_FUNC_POW && c->pow_w > c->safety.cfg.opp_w + 1e-5f) {
             if (ppcMsg) *ppcMsg = "SET > OPP!";
             return true;
         }
     } else if (c->opmode == EL15_OPMODE_BATT) {
-        if (c->batt_a > c->safety.cfg.ocp_a + 1e-6) {
+        if (c->batt_a > c->safety.cfg.ocp_a + 1e-5f) {
             if (ppcMsg) *ppcMsg = "DISCH > OCP!";
             return true;
         }
-        if (c->batt_cutoff_v > c->safety.cfg.ovp_v + 1e-6) {
+        if (c->batt_cutoff_v > c->safety.cfg.ovp_v + 1e-5f) {
             if (ppcMsg) *ppcMsg = "CUT > OVP!";
             return true;
         }
     } else if (c->opmode == EL15_OPMODE_DCR) {
-        if (c->dcr_i1_a > c->safety.cfg.ocp_a + 1e-6 || c->dcr_i2_a > c->safety.cfg.ocp_a + 1e-6) {
+        if (c->dcr_i1_a > c->safety.cfg.ocp_a + 1e-5f || c->dcr_i2_a > c->safety.cfg.ocp_a + 1e-5f) {
             if (ppcMsg) *ppcMsg = "PULSE > OCP!";
             return true;
         }
@@ -177,11 +240,9 @@ int el15_ctrl_save(el15_ctrl_t *c, uint8_t slot)
     return 0;
 }
 
-static bool bInRngF(double v, float lo, float hi)
+static bool bInRngF(float v, float lo, float hi)
 {
-    if (!isfinite(v)) return false;
-    float fv = (float)v;
-    return fv >= lo && fv <= hi;
+    return isfinite(v) && v >= lo && v <= hi;
 }
 
 int el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot)
@@ -195,12 +256,12 @@ int el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot)
     }
     // A-05: Validate recalled enums and numeric bounds before applying
     if (s->func > EL15_FUNC_POW || s->opmode > EL15_OPMODE_DCR ||
-        !bInRngF(s->curr_a, (float)EL15_CURR_MIN, (float)EL15_CURR_MAX) ||
-        !bInRngF(s->volt_v, (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX) ||
-        !bInRngF(s->res_ohm, (float)EL15_RES_MIN, (float)EL15_RES_MAX) ||
-        !bInRngF(s->pow_w, (float)EL15_POW_MIN, (float)EL15_POW_MAX) ||
-        !bInRngF(s->batt_a, (float)EL15_CURR_MIN, (float)EL15_CURR_MAX) ||
-        !bInRngF(s->batt_cutoff_v, (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX)) {
+        !bInRngF(s->curr_a, EL15_CURR_MIN, EL15_CURR_MAX) ||
+        !bInRngF(s->volt_v, EL15_VOLT_MIN, EL15_VOLT_MAX) ||
+        !bInRngF(s->res_ohm, EL15_RES_MIN, EL15_RES_MAX) ||
+        !bInRngF(s->pow_w, EL15_POW_MIN, EL15_POW_MAX) ||
+        !bInRngF(s->batt_a, EL15_CURR_MIN, EL15_CURR_MAX) ||
+        !bInRngF(s->batt_cutoff_v, EL15_VOLT_MIN, EL15_VOLT_MAX)) {
         return -1;
     }
     // P1 (A-05): Force load OFF before recalling stored mode/setpoints
@@ -216,21 +277,18 @@ int el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot)
     return 0;
 }
 
-uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, double v, double i,
-                               double temp_c, double dt_s,
+uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, float v, float i,
+                               float temp_c, float dt_s,
                                uint16_t hw_fault_flags)
 {
     if (!c) {
         return 0;
     }
-    float fv = (float)v;
-    float fi = (float)i;
-    float ft = (float)temp_c;
 
     // C-03: Off-state leakage fault (> 50 mA sustained >= 100 ms while load is OFF)
     uint16_t eff_hw_flt = hw_fault_flags;
-    if (!c->load_on && isfinite(i) && fabsf(fi) > 0.05f) {
-        uint32_t dt_ms = (dt_s > 0.0) ? (uint32_t)(dt_s * 1000.0 + 0.5) : 5U;
+    if (!c->load_on && isfinite(i) && fabsf(i) > 0.05f) {
+        uint32_t dt_ms = (dt_s > 0.0f) ? (uint32_t)(dt_s * 1000.0f + 0.5f) : 5U;
         if (dt_ms == 0U) dt_ms = 1U;
         if ((uint32_t)c->leak_ms + dt_ms >= 100U) {
             c->leak_ms = 100U;
@@ -250,29 +308,35 @@ uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, double v, double i,
 
     c->meas.meas_v = v;
     c->meas.meas_i = i;
-    c->meas.meas_p = (double)(fv * fi);
-    c->meas.meas_r = (fabsf(fi) >= 1e-4f) ? (double)(fv / fi) : NAN;
+    c->meas.meas_p = v * i;
+    c->meas.meas_r = (fabsf(i) >= 1e-4f) ? (v / i) : NAN;
     c->meas.temp_c = temp_c;
 
     // A-02 + A-23: Force 100% fan on NTC/OTP fault; otherwise 2.0 C hysteresis steps (0..5)
     if ((c->safety.active_faults & (EL15_FLT_NTC | EL15_FLT_OTP)) != 0U ||
-        !isfinite(temp_c) || ft >= (float)(c->safety.cfg.otp_c - 10.0)) {
+        !isfinite(temp_c) || temp_c >= (c->safety.cfg.otp_c - 10.0f)) {
         c->meas.fan_speed = 5U;
     } else {
         static const float k_afUp[5]   = { 35.0f, 45.0f, 55.0f, 65.0f, 75.0f };
         static const float k_afDown[5] = { 33.0f, 43.0f, 53.0f, 63.0f, 73.0f };
         uint8_t sp = c->meas.fan_speed;
         if (sp > 5U) sp = 5U;
-        while (sp < 5U && ft >= k_afUp[sp]) sp++;
-        while (sp > 0U && ft < k_afDown[sp - 1U]) sp--;
+        while (sp < 5U && temp_c >= k_afUp[sp]) sp++;
+        while (sp > 0U && temp_c < k_afDown[sp - 1U]) sp--;
         c->meas.fan_speed = sp;
     }
 
-    if (c->load_on && dt_s > 0.0 && isfinite(v) && isfinite(i)) {
-        double p = fabs(v * i);
-        c->meas.elapsed_s += dt_s;
-        c->meas.ah += fabs(i) * (dt_s / 3600.0);
-        c->meas.wh += p * (dt_s / 3600.0);
+    if (c->load_on && dt_s > 0.0f && isfinite(v) && isfinite(i)) {
+        // A2: 64-bit integer fixed-point Ah/Wh/time integration (zero FP32 stall over 100h+ @ 200Hz)
+        uint32_t u32Dt_us   = (uint32_t)(dt_s * 1000000.0f + 0.5f);
+        uint32_t u32I_uA    = (uint32_t)(fabsf(i) * 1000000.0f + 0.5f);
+        uint32_t u32P_100uW = (uint32_t)(fabsf(v * i) * 10000.0f + 0.5f);
+        c->meas.elapsed_us    += (uint64_t)u32Dt_us;
+        c->meas.charge_pAs    += (uint64_t)u32I_uA * (uint64_t)u32Dt_us;
+        c->meas.energy_100pWs += (uint64_t)u32P_100uW * (uint64_t)u32Dt_us;
+        c->meas.elapsed_s      = fU64ToFloat(c->meas.elapsed_us) * 1e-6f;
+        c->meas.ah             = fU64ToFloat(c->meas.charge_pAs) * (1.0f / 3.6e15f);
+        c->meas.wh             = fU64ToFloat(c->meas.energy_100pWs) * (1.0f / 3.6e13f);
         if (c->opmode == EL15_OPMODE_BATT && v <= c->batt_cutoff_v) {
             c->load_on             = false;
             c->load_started_remote = false;

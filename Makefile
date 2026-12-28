@@ -75,17 +75,29 @@ arm-dumper: | build
 	$(ARM_OBJCOPY) -O binary build/el15_dumper.elf build/el15_dumper.bin
 	python3 tools/atk_tool.py pack build/el15_dumper.bin -o build/el15_dumper.atk
 
+ARM_NOLTO_SRCS := \
+	bsp/at32f403a/startup_at32f403a.c \
+	bsp/at32f403a/el15_flash_nzw.c \
+	bsp/at32f403a/el15_libc_min.c
+
+ARM_LTO_SRCS := \
+	bsp/at32f403a/el15_bsp_clk.c \
+	bsp/at32f403a/el15_bsp_io.c \
+	bsp/at32f403a/el15_usbd_cdc.c \
+	bsp/at32f403a/el15_lcd_xmc.c \
+	app/el15_main.c $(CORE_SRCS)
+
 # Complete bare-metal EL15 firmware (zero heap, fits in 124 KiB ZW Flash -> .atk)
+# Guardrail A1: startup, RAMFUNC flash, and libc_min are compiled non-LTO so compiler-synthesized
+# memcpy/memset calls, Default_Handler naked asm, .isr_vector/.el15_hdr, and .ramfunc stay exact.
 arm-fw: | build
-	$(ARM_CC) $(ARM_FLAGS) $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
-		bsp/at32f403a/startup_at32f403a.c \
-		bsp/at32f403a/el15_bsp_clk.c \
-		bsp/at32f403a/el15_bsp_io.c \
-		bsp/at32f403a/el15_flash_nzw.c \
-		bsp/at32f403a/el15_usbd_cdc.c \
-		bsp/at32f403a/el15_lcd_xmc.c \
-		bsp/at32f403a/el15_libc_min.c \
-		app/el15_main.c $(CORE_SRCS) \
+	mkdir -p build/arm_obj_atk$(ATK_PROTO)
+	for f in $(ARM_NOLTO_SRCS); do \
+		$(ARM_CC) $(ARM_FLAGS) -c $$f -o build/arm_obj_atk$(ATK_PROTO)/$$(basename $$f .c).o || exit 1; \
+	done
+	$(ARM_CC) $(ARM_FLAGS) -flto=auto -fno-jump-tables $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
+		build/arm_obj_atk$(ATK_PROTO)/*.o \
+		$(ARM_LTO_SRCS) \
 		-o build/el15_open.elf -lgcc
 	$(ARM_SIZE) build/el15_open.elf
 	$(ARM_OBJCOPY) -O binary build/el15_open.elf build/el15_open.bin

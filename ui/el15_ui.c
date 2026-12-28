@@ -150,7 +150,7 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
         uint16_t col = bLit ? ((i < 2) ? COL_GOOD : COL_WARN) : COL_FAN_OFF;
         vEl15StripRect(psSt, (int16_t)(244 + i * 4), (int16_t)(18 - bh), 3, bh, col);
     }
-    snprintf(acTmp, sizeof(acTmp), "%.1f°C", psCtrl->meas.temp_c);
+    xEl15FmtF(acTmp, sizeof(acTmp), psCtrl->meas.temp_c, 1U, "°C");
     vEl15StripTextRightAa(psSt, 316, 3, acTmp, COL_TEXT, el15FONT_MD);
 }
 
@@ -222,7 +222,7 @@ static __attribute__((noinline)) void vRenderMain(el15_strip_t *psSt, const el15
     vEl15StripRoundRect(psSt, 4, 23, 312, 58, COL_CARD);
     vEl15StripRect(psSt, 4, 27, 3, 50, COL_VOLT);
     vEl15StripTextAa(psSt, 13, 26, "VOLTMETER", COL_MUTED, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.3f V", psCtrl->meas.meas_v);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_v, 3U, " V");
     vEl15StripTextRightAa(psSt, 308, 45, acBuf, COL_VOLT, el15FONT_XL);
 
     // Focus 0: Persisted NVS Profile quick-launcher (y=84..114, 31 px)
@@ -248,13 +248,13 @@ static __attribute__((noinline)) void vRenderMain(el15_strip_t *psSt, const el15
     // Focus 1: Clean unit-only OxP limits (y=118..147, 30 px)
     vDrawFocusCard(psSt, 4, 118, 312, 30, (u8F == 1U), false);
     vEl15StripTextAa(psSt, 13, 125, "OxP", COL_MUTED, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.0fV", psCtrl->safety.cfg.ovp_v);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.ovp_v, 0U, "V");
     vEl15StripTextAa(psSt, 56, 125, acBuf, COL_VOLT, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.1fA", psCtrl->safety.cfg.ocp_a);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.ocp_a, 1U, "A");
     vEl15StripTextAa(psSt, 116, 125, acBuf, COL_CYAN, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.0fW", psCtrl->safety.cfg.opp_w);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.opp_w, 0U, "W");
     vEl15StripTextAa(psSt, 192, 125, acBuf, COL_POW, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.0f°C", psCtrl->safety.cfg.otp_c);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.otp_c, 0U, "°C");
     vEl15StripTextRightAa(psSt, 308, 125, acBuf, COL_WARN, el15FONT_MD);
 
     vDrawFooter(psSt, (u8F == 0U)
@@ -274,20 +274,15 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
     const int16_t ay[3]       = { 23, 66, 109 };
     const char *const albl[3] = { "V", "I", "P" };
     const uint16_t acol[3]    = { COL_VOLT, COL_CYAN, COL_POW };
-    const double aval[3]      = { psCtrl->meas.meas_v, psCtrl->meas.meas_i, psCtrl->meas.meas_p };
+    const float aval[3]       = { psCtrl->meas.meas_v, psCtrl->meas.meas_i, psCtrl->meas.meas_p };
     const char *const au[3]   = { "V", "A", "W" };
 
     for (int i = 0; i < 3; i++) {
         vEl15StripRoundRect(psSt, 4, ay[i], 164, 39, COL_CARD);
         vEl15StripRect(psSt, 4, (int16_t)(ay[i] + 4), 3, 31, acol[i]);
         vEl15StripTextAa(psSt, 10, (int16_t)(ay[i] + 3), albl[i], COL_MUTED, el15FONT_MD);
-        if (i == 1 && aval[i] < 10.0) {
-            snprintf(acBuf, sizeof(acBuf), "%.4f%s", aval[i], au[i]);
-        } else if (i == 2 && aval[i] >= 100.0) {
-            snprintf(acBuf, sizeof(acBuf), "%.2f%s", aval[i], au[i]);
-        } else {
-            snprintf(acBuf, sizeof(acBuf), "%.3f%s", aval[i], au[i]);
-        }
+        uint8_t u8Dec = (i == 1 && aval[i] < 10.0f) ? 4U : ((i == 2 && aval[i] >= 100.0f) ? 2U : 3U);
+        xEl15FmtF(acBuf, sizeof(acBuf), aval[i], u8Dec, au[i]);
         vEl15StripTextRightAa(psSt, 163, (int16_t)(ay[i] + 5), acBuf, acol[i], el15FONT_XL);
     }
 
@@ -304,15 +299,14 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
     }
 
     if (psCtrl->func == EL15_FUNC_CURR) {
-        snprintf(acBuf, sizeof(acBuf), "%.3fA", psCtrl->curr_a);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->curr_a, 3U, "A");
     } else if (psCtrl->func == EL15_FUNC_VOLT) {
-        snprintf(acBuf, sizeof(acBuf), "%.2fV", psCtrl->volt_v);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->volt_v, 2U, "V");
     } else if (psCtrl->func == EL15_FUNC_RES) {
-        if (psCtrl->res_ohm >= 100.0)     snprintf(acBuf, sizeof(acBuf), "%.0fΩ", psCtrl->res_ohm);
-        else if (psCtrl->res_ohm >= 10.0) snprintf(acBuf, sizeof(acBuf), "%.1fΩ", psCtrl->res_ohm);
-        else                              snprintf(acBuf, sizeof(acBuf), "%.2fΩ", psCtrl->res_ohm);
+        uint8_t u8Rd = (psCtrl->res_ohm >= 100.0f) ? 0U : ((psCtrl->res_ohm >= 10.0f) ? 1U : 2U);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->res_ohm, u8Rd, "Ω");
     } else {
-        snprintf(acBuf, sizeof(acBuf), "%.2fW", psCtrl->pow_w);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->pow_w, 2U, "W");
     }
     if (bConf) {
         vEl15StripTextRightAa(psSt, 310, 42, acBuf, COL_VOLT, el15FONT_MD);
@@ -328,10 +322,10 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
     vEl15StripTextAa(psSt, 178, 68, "PLOT▶", (u8F == 1U) ? COL_SEL : COL_CYAN, el15FONT_MD);
     vEl15StripTextRightAa(psSt, 311, 68, acBuf, COL_TEXT, el15FONT_MD);
 
-    snprintf(acBuf, sizeof(acBuf), "%.2fAh", psCtrl->meas.ah);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.ah, 2U, "Ah");
     vEl15StripTextAa(psSt, 178, 86, acBuf, COL_GOOD, el15FONT_MD);
     if (isfinite(psCtrl->meas.meas_r)) {
-        snprintf(acBuf, sizeof(acBuf), "%.1fΩ", psCtrl->meas.meas_r);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_r, 1U, "Ω");
     } else {
         snprintf(acBuf, sizeof(acBuf), "--- Ω");
     }
@@ -339,13 +333,13 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
 
     // Row 3 Right (144x39): Unit-only OxP limits in Md10x16
     vDrawFocusCard(psSt, 172, 109, 144, 39, (u8F == 2U), false);
-    snprintf(acBuf, sizeof(acBuf), "%.0fV", psCtrl->safety.cfg.ovp_v);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.ovp_v, 0U, "V");
     vEl15StripTextAa(psSt, 178, 111, acBuf, COL_VOLT, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.1fA", psCtrl->safety.cfg.ocp_a);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.ocp_a, 1U, "A");
     vEl15StripTextRightAa(psSt, 311, 111, acBuf, COL_CYAN, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.0fW", psCtrl->safety.cfg.opp_w);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.opp_w, 0U, "W");
     vEl15StripTextAa(psSt, 178, 129, acBuf, COL_POW, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.0f°C", psCtrl->safety.cfg.otp_c);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->safety.cfg.otp_c, 0U, "°C");
     vEl15StripTextRightAa(psSt, 311, 129, acBuf, COL_WARN, el15FONT_MD);
 
     char acFoot[64];
@@ -364,37 +358,37 @@ static __attribute__((noinline)) void vRenderBatt(el15_strip_t *psSt, const el15
     vEl15StripRoundRect(psSt, 4, 23, 154, 47, COL_CARD);
     vEl15StripRect(psSt, 4, 27, 3, 39, COL_VOLT);
     vEl15StripTextAa(psSt, 12, 25, "VOLT", COL_MUTED, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.3fV", psCtrl->meas.meas_v);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_v, 3U, "V");
     vEl15StripTextRightAa(psSt, 152, 42, acBuf, COL_VOLT, el15FONT_LG);
 
     vEl15StripRoundRect(psSt, 162, 23, 154, 47, COL_CARD);
     vEl15StripRect(psSt, 162, 27, 3, 39, COL_CYAN);
     vEl15StripTextAa(psSt, 170, 25, "CURR", COL_MUTED, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), (psCtrl->meas.meas_i < 10.0) ? "%.4fA" : "%.3fA", psCtrl->meas.meas_i);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_i, (psCtrl->meas.meas_i < 10.0f) ? 4U : 3U, "A");
     vEl15StripTextRightAa(psSt, 310, 42, acBuf, COL_CYAN, el15FONT_LG);
 
     vEl15StripRoundRect(psSt, 4, 73, 312, 23, COL_BAR);
-    snprintf(acBuf, sizeof(acBuf), "%.3fAh", psCtrl->meas.ah);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.ah, 3U, "Ah");
     vEl15StripTextAa(psSt, 10, 77, acBuf, COL_GOOD, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.2fWh", psCtrl->meas.wh);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.wh, 2U, "Wh");
     vEl15StripTextCenterAa(psSt, 160, 77, acBuf, COL_POW, el15FONT_MD);
     uint32_t u32Sec = (uint32_t)psCtrl->meas.elapsed_s;
     snprintf(acBuf, sizeof(acBuf), "%02u:%02u:%02u",
              (unsigned)(u32Sec / 3600U), (unsigned)((u32Sec / 60U) % 60U), (unsigned)(u32Sec % 60U));
     vEl15StripTextRightAa(psSt, 310, 77, acBuf, COL_TEXT, el15FONT_MD);
 
-    bool bOcpConf = (psCtrl->batt_a > psCtrl->safety.cfg.ocp_a + 1e-6);
+    bool bOcpConf = (psCtrl->batt_a > psCtrl->safety.cfg.ocp_a + 1e-5f);
     vDrawFocusCard(psSt, 4, 99, 75, 49, (u8F == 0U), true);
     vEl15StripTextCenterAa(psSt, 41, 104, bOcpConf ? ">OCP!" : "DISCH",
                            bOcpConf ? COL_CRIT : ((u8F == 0U) ? COL_SEL : COL_MUTED), el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.2fA", psCtrl->batt_a);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->batt_a, 2U, "A");
     vEl15StripTextCenterAa(psSt, 41, 125, acBuf, bOcpConf ? COL_CRIT : COL_CYAN, el15FONT_MD);
 
-    bool bOvpConf = (psCtrl->batt_cutoff_v > psCtrl->safety.cfg.ovp_v + 1e-6);
+    bool bOvpConf = (psCtrl->batt_cutoff_v > psCtrl->safety.cfg.ovp_v + 1e-5f);
     vDrawFocusCard(psSt, 83, 99, 75, 49, (u8F == 1U), true);
     vEl15StripTextCenterAa(psSt, 120, 104, bOvpConf ? ">OVP!" : "CUTOFF",
                            bOvpConf ? COL_CRIT : ((u8F == 1U) ? COL_SEL : COL_MUTED), el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.2fV", psCtrl->batt_cutoff_v);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->batt_cutoff_v, 2U, "V");
     vEl15StripTextCenterAa(psSt, 120, 125, acBuf, bOvpConf ? COL_CRIT : COL_VOLT, el15FONT_MD);
 
     vDrawFocusCard(psSt, 162, 99, 75, 49, (u8F == 2U), true);
@@ -421,28 +415,30 @@ static __attribute__((noinline)) void vRenderDcr(el15_strip_t *psSt, const el15_
     vEl15StripRoundRect(psSt, 4, 23, 312, 62, COL_CARD);
     vEl15StripRect(psSt, 4, 27, 3, 54, COL_CYAN);
     vEl15StripTextAa(psSt, 13, 26, "INTERNAL RESIST.", COL_MUTED, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "Voc %.3fV", psCtrl->meas.meas_v);
+    char acV[16];
+    xEl15FmtF(acV, sizeof(acV), psCtrl->meas.meas_v, 3U, "V");
+    snprintf(acBuf, sizeof(acBuf), "Voc %s", acV);
     vEl15StripTextRightAa(psSt, 309, 26, acBuf, COL_VOLT, el15FONT_MD);
     vEl15StripTextAa(psSt, 13, 64, "260ms 2-Pulse", COL_DIM, el15FONT_MD);
     if (isfinite(psCtrl->meas.dcr_ohm)) {
-        snprintf(acBuf, sizeof(acBuf), "%.1f mΩ", psCtrl->meas.dcr_ohm * 1000.0);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.dcr_ohm * 1000.0f, 1U, " mΩ");
     } else {
         snprintf(acBuf, sizeof(acBuf), "--- mΩ");
     }
     vEl15StripTextRightAa(psSt, 308, 49, acBuf, COL_TEXT, el15FONT_XL);
 
-    bool bI1Conf = (psCtrl->dcr_i1_a > psCtrl->safety.cfg.ocp_a + 1e-6);
+    bool bI1Conf = (psCtrl->dcr_i1_a > psCtrl->safety.cfg.ocp_a + 1e-5f);
     vDrawFocusCard(psSt, 4, 89, 100, 59, (u8F == 0U), true);
     vEl15StripTextCenterAa(psSt, 54, 96, bI1Conf ? "I1 >OCP!" : "I1 LOW",
                            bI1Conf ? COL_CRIT : ((u8F == 0U) ? COL_SEL : COL_MUTED), el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.2f A", psCtrl->dcr_i1_a);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->dcr_i1_a, 2U, " A");
     vEl15StripTextCenterAa(psSt, 54, 121, acBuf, bI1Conf ? COL_CRIT : COL_CYAN, el15FONT_MD);
 
-    bool bI2Conf = (psCtrl->dcr_i2_a > psCtrl->safety.cfg.ocp_a + 1e-6);
+    bool bI2Conf = (psCtrl->dcr_i2_a > psCtrl->safety.cfg.ocp_a + 1e-5f);
     vDrawFocusCard(psSt, 110, 89, 100, 59, (u8F == 1U), true);
     vEl15StripTextCenterAa(psSt, 160, 96, bI2Conf ? "I2 >OCP!" : "I2 HIGH",
                            bI2Conf ? COL_CRIT : ((u8F == 1U) ? COL_SEL : COL_MUTED), el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.2f A", psCtrl->dcr_i2_a);
+    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->dcr_i2_a, 2U, " A");
     vEl15StripTextCenterAa(psSt, 160, 121, acBuf, bI2Conf ? COL_CRIT : COL_GOOD, el15FONT_MD);
 
     vDrawFocusCard(psSt, 216, 89, 100, 59, (u8F == 2U), true);
@@ -723,18 +719,19 @@ static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15
         vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
         vEl15StripRect(psSt, (int16_t)(px + 2), (int16_t)(py + 2), (int16_t)(pw - 4), 17, COL_BLUE_BG);
         const char *pcLim = psPlot->bAtStartLimit ? " ST" : (psPlot->bAtEndLimit ? " EN" : "");
-        snprintf(acBuf, sizeof(acBuf), "-%.1fs%s %s", (double)psPlot->u32CursorAge_ms / 1000.0,
-                 pcLim, bAnyT2 ? "T2" : "T1");
+        uint32_t u32Deci = (psPlot->u32CursorAge_ms + 50U) / 100U;
+        snprintf(acBuf, sizeof(acBuf), "-%lu.%lus%s %s", (unsigned long)(u32Deci / 10U),
+                 (unsigned long)(u32Deci % 10U), pcLim, bAnyT2 ? "T2" : "T1");
         vEl15StripTextAa(psSt, (int16_t)(px + 6), (int16_t)(py + 3), acBuf, COL_TEXT, el15FONT_MD);
         if (psCur->bValid) {
             float fV = (float)psCur->i32VAvg_100uV * 1e-4f;
             float fI = (float)psCur->i32IAvg_100uA * 1e-4f;
             float fP = fV * fI;
-            snprintf(acBuf, sizeof(acBuf), "%.3f V", (double)fV);
+            xEl15FmtF(acBuf, sizeof(acBuf), fV, 3U, " V");
             vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 20), acBuf, COL_VOLT, el15FONT_MD);
-            snprintf(acBuf, sizeof(acBuf), (fI < 10.0f) ? "%.4f A" : "%.3f A", (double)fI);
+            xEl15FmtF(acBuf, sizeof(acBuf), fI, (fI < 10.0f) ? 4U : 3U, " A");
             vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 36), acBuf, COL_CYAN, el15FONT_MD);
-            snprintf(acBuf, sizeof(acBuf), (fP >= 100.0f) ? "%.1f W" : "%.2f W", (double)fP);
+            xEl15FmtF(acBuf, sizeof(acBuf), fP, (fP >= 100.0f) ? 1U : 2U, " W");
             vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 52), acBuf, COL_POW, el15FONT_MD);
         }
         vDrawPill(psSt, 34, 132, 48, 16, COL_WARN, COL_DARK, "HOLD");
@@ -742,11 +739,11 @@ static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15
         vEl15StripTextAa(psSt, 88, 132, acBuf, COL_TEXT, el15FONT_MD);
         vDrawFooter(psSt, "▲▼\tZoom\t◀▶\tPan\t↩\tLive");
     } else {
-        snprintf(acBuf, sizeof(acBuf), "%.2f V", psCtrl->meas.meas_v);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_v, 2U, " V");
         vEl15StripTextAa(psSt, 34, 132, acBuf, COL_VOLT, el15FONT_MD);
-        snprintf(acBuf, sizeof(acBuf), "%.2f A", psCtrl->meas.meas_i);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_i, 2U, " A");
         vEl15StripTextAa(psSt, 102, 132, acBuf, COL_CYAN, el15FONT_MD);
-        snprintf(acBuf, sizeof(acBuf), "%.1f W", psCtrl->meas.meas_p);
+        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->meas.meas_p, 1U, " W");
         vEl15StripTextAa(psSt, 170, 132, acBuf, COL_POW, el15FONT_MD);
         snprintf(acBuf, sizeof(acBuf), "%us LIVE", (unsigned)(u32Win_ms / 1000U));
         vDrawPill(psSt, 240, 132, 74, 16, COL_PILL_BG, COL_TEXT, acBuf);
@@ -770,13 +767,13 @@ static __attribute__((noinline)) void vRenderProtect(el15_strip_t *psSt, const e
         vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
 
         uint16_t u16Vc = COL_TEXT;
-        if (i == 0U)      { snprintf(acVal, sizeof(acVal), "%.1f V", psCtrl->safety.cfg.ovp_v); u16Vc = COL_VOLT; }
-        else if (i == 1U) { snprintf(acVal, sizeof(acVal), "%.1f A", psCtrl->safety.cfg.ocp_a); u16Vc = COL_CYAN; }
-        else if (i == 2U) { snprintf(acVal, sizeof(acVal), "%.1f W", psCtrl->safety.cfg.opp_w); u16Vc = COL_POW; }
-        else if (i == 3U) { snprintf(acVal, sizeof(acVal), "%.0f °C", psCtrl->safety.cfg.otp_c); u16Vc = COL_WARN; }
+        if (i == 0U)      { xEl15FmtF(acVal, sizeof(acVal), psCtrl->safety.cfg.ovp_v, 1U, " V");  u16Vc = COL_VOLT; }
+        else if (i == 1U) { xEl15FmtF(acVal, sizeof(acVal), psCtrl->safety.cfg.ocp_a, 1U, " A");  u16Vc = COL_CYAN; }
+        else if (i == 2U) { xEl15FmtF(acVal, sizeof(acVal), psCtrl->safety.cfg.opp_w, 1U, " W");  u16Vc = COL_POW; }
+        else if (i == 3U) { xEl15FmtF(acVal, sizeof(acVal), psCtrl->safety.cfg.otp_c, 0U, " °C"); u16Vc = COL_WARN; }
         else if (i == 4U) {
             if (psCtrl->safety.cfg.uvp_enabled) {
-                snprintf(acVal, sizeof(acVal), "%.1f V", psCtrl->safety.cfg.uvp_v);
+                xEl15FmtF(acVal, sizeof(acVal), psCtrl->safety.cfg.uvp_v, 1U, " V");
                 u16Vc = COL_VOLT;
             } else {
                 snprintf(acVal, sizeof(acVal), "OFF");
@@ -1081,11 +1078,11 @@ static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const
         uint8_t u8Idx = (uint8_t)(u8Top + r);
         if (u8Idx >= u8Total) break;
         uint8_t u8Sty = el15HSTY_BODY;
-        const char *pcLn = pcEl15HelpVisibleLine(u8Topic, bDiag, u8Idx, &u8Sty);
-        if (!pcLn) break;
+        char acLn[64];
+        if (xEl15HelpVisibleLine(u8Topic, bDiag, u8Idx, &u8Sty, acLn, sizeof(acLn)) == 0U) break;
         uint16_t u16Col = (u8Sty == el15HSTY_HEAD) ? COL_WARN
                         : ((u8Sty == el15HSTY_CODE) ? COL_CYAN : COL_MUTED);
-        vEl15StripTextAa(psSt, 10, (int16_t)(46 + r * 16), pcLn, u16Col, el15FONT_MD);
+        vEl15StripTextAa(psSt, 10, (int16_t)(46 + r * 16), acLn, u16Col, el15FONT_MD);
     }
 
     if (u8Total > u8VisRows) {
@@ -1148,10 +1145,10 @@ static __attribute__((noinline)) void vRenderNumEditPopover(el15_strip_t *psSt, 
     for (uint8_t i = 0U; i < psE->u8FracDigs; i++) i32Scale *= 10;
     char acRng[32];
     if (psE->u8FracDigs > 0U) {
-        snprintf(acRng, sizeof(acRng), "%.1f-%.1f%s",
-                 (double)psE->i32Min / (double)i32Scale,
-                 (double)psE->i32Max / (double)i32Scale,
-                 psE->pcUnit ? psE->pcUnit : "");
+        char acLo[12], acHi[12];
+        xEl15FmtF(acLo, sizeof(acLo), (float)psE->i32Min / (float)i32Scale, 1U, NULL);
+        xEl15FmtF(acHi, sizeof(acHi), (float)psE->i32Max / (float)i32Scale, 1U, psE->pcUnit ? psE->pcUnit : "");
+        snprintf(acRng, sizeof(acRng), "%s-%s", acLo, acHi);
     } else {
         snprintf(acRng, sizeof(acRng), "%ld-%ld%s",
                  (long)psE->i32Min, (long)psE->i32Max, psE->pcUnit ? psE->pcUnit : "");
@@ -1235,119 +1232,24 @@ static __attribute__((noinline)) void vRenderTextEditPopover(el15_strip_t *psSt,
 
 // ###################################### FOCUS-LINKED CONTEXT HELP (ISO 9241-13) ################
 
-typedef struct {
-    const char *pcTitle;
-    const char *pcBody; // '\n'-separated 5 lines (saves ~950 B Flash pointer tables)
-} el15_help_card_t;
-
-static void vResolveFocusHelp(el15_screen_e eScr, const el15_ui_state_t *psUi, el15_help_card_t *psOut)
+static uint8_t u8FocusHelpCardIdx(el15_screen_e eScr, const el15_ui_state_t *psUi)
 {
     uint8_t f = psUi->u8Focus;
-    static const el15_help_card_t kMenu[8] = {
-        { "MENU > MODE",
-          "Select CC, CV, CR, CP, BATT, or DCR.\nSwitching mode forces Load OFF (P1).\nOK: Open mode list   ↩: Return\n\nSCPI: FUNC <mode> ; FUNC:MODE <op>" },
-        { "MENU > PROTECT",
-          "Latched safety trip limits:\nOVP, OCP, OPP, OTP, UVP & Clear.\nKeep limits 5-20% above setpoint.\nOK: Open limits      ↩: Return\nSCPI: VOLT/CURR/POW:PROT" },
-        { "MENU > GRAPHS",
-          "Live & frozen V/I/P trend plot.\n5/15/30/60/300s never clears history.\nT1: 200Hz (15s)  T2: 10Hz min/max.\nOK: Open plot        ↩: Return\nSCPI: DISP:PLOT:WIND <sec>" },
-        { "MENU > PROFILES",
-          "8 named NVS test profiles (P0..P7).\n◀▶ switches LOAD vs EDIT mode.\nEDIT sets Name, Mode, Setpoint, OxP.\nOK: Open profiles    ↩: Return\nSCPI: PROF:LOAD / SAV / LIST?" },
-        { "MENU > SENSE",
-          "Toggle 2-Wire (banana) vs 4-Wire\n(XT30 Kelvin remote voltage sense).\nCompensates lead drop; OVP at input.\nOK toggles & saves to Flash.\nSCPI: VOLT:SENS INT | EXT" },
-        { "MENU > COMM",
-          "USB-C CDC is always active for SCPI.\nToggle BLE+SPP radio & failsafe.\nBT auto-demuxes SCPI and atk-xtool.\nOK: Open comm cfg    ↩: Return\nSCPI: SYST:COMM:BLE:ENAB / NAME" },
-        { "MENU > SYSTEM",
-          "LCD Brightness, Dim, Screen Saver,\nBuzzer, Boot Screen, or *RST.\nAll changes persist to LittleFS.\nOK: Open system cfg  ↩: Return\nSCPI: DISP:BRIG / SAV:TIM / BOOT" },
-        { "MENU > DIAG",
-          "Firmware version, MCU/Flash health,\nvolatile SYST:DIAG unlock (USB),\nand bootloader DFU entry.\nSYST:DIAG auto-relocks in 5 min.\nSCPI: *IDN? / DIAG:HW? / CAL?" },
-    };
-    static const el15_help_card_t kMode[6] = {
-        { "MODE > CC",   "Constant Current (0.000 - 12.000 A).\nSinks fixed current regardless of V.\nSetpoint capped at OCP limit.\nOK: Enter CC (Load OFF first).\nSCPI: FUNC CURR ; CURR <amps>" },
-        { "MODE > CV",   "Constant Voltage (0.10 - 60.00 V).\nSinks current to hold DUT at V.\nLower CV = higher load! Cap <= OVP.\nOK: Enter CV (Load OFF first).\nSCPI: FUNC VOLT ; VOLT <volts>" },
-        { "MODE > CR",   "Constant Resistance (0.1 - 7500 Ohm).\nSinks I = V / R like power resistor.\nDefault 7500 Ohm = minimum load.\nOK: Enter CR (Load OFF first).\nSCPI: FUNC RES ; RES <ohms>" },
-        { "MODE > CP",   "Constant Power (0.00 - 150.00 W).\nSinks I = P / V up to 150 W max.\nSetpoint capped at OPP limit.\nOK: Enter CP (Load OFF first).\nSCPI: FUNC POW ; POW <watts>" },
-        { "MODE > BATT", "Battery Capacity Discharge Test.\nIntegrates Ah/Wh at fixed Disch I\nand stops Load at Cutoff V.\nOK: Enter BATT (Load OFF first).\nSCPI: FUNC:MODE BATT ; BATT:LEV" },
-        { "MODE > DCR",  "DC Internal Resistance (mOhm).\nApplies 2-step I1/I2 pulse: R=dV/dI.\nUse 4-Wire XT30 sense for accuracy.\nOK: Enter DCR (Load OFF first).\nSCPI: DCR:I1/I2 ; MEAS:DCR?" },
-    };
-    static const el15_help_card_t kProt[6] = {
-        { "PROTECT > OVP",   "Over-Voltage Protection (0.5-62.0 V).\nLatches Load OFF if DUT V > OVP.\nSet 5-20% above CV / DUT voltage.\nOK: Edit & save to Flash.\nSCPI: VOLT:PROT <volts>" },
-        { "PROTECT > OCP",   "Over-Current Protection (0.1-12.5 A).\nLatches Load OFF if I > OCP.\nSet 10-20% above CC/BATT/DCR I.\nOK: Edit & save to Flash.\nSCPI: CURR:PROT <amps>" },
-        { "PROTECT > OPP",   "Over-Power Protection (0.5-153.0 W).\nProtects 150 W MOSFET stage from\nexcess power dissipation.\nOK: Edit & save to Flash.\nSCPI: POW:PROT <watts>" },
-        { "PROTECT > OTP",   "Over-Temperature Trip (50 - 90 C).\nMonitored on heatsink NTC (PA6).\nLatches Load OFF & forces 100% fan.\nOK: Edit & save to Flash.\nSCPI: SYST:TEMP:PROT <degC>" },
-        { "PROTECT > UVP",   "Under-Voltage Protection (0 = OFF).\nWhen > 0 V and Load ON, trips if\ninput drops below UVP threshold.\nOK: Edit (0.00 disables) & save.\nSCPI: VOLT:OFF <volts>" },
-        { "PROTECT > CLEAR", "Clears latched fault register once\nthe physical fault is gone.\nLoad ON stays blocked while tripped.\nOK: Clear latched faults now.\nSCPI: INP:PROT:CLE ; TRIP?" },
-    };
-    static const el15_help_card_t kLoad[3] = {
-        { "LOAD > SETPOINT",   "Edit target value for active mode.\nPopover caps max at active OxP.\nRed SET > OxP! blocks Load ON.\nOK: Open Digit Popover & save.\nSCPI: CURR / VOLT / RES / POW" },
-        { "LOAD > PLOT & TIME","Shows elapsed timer, Ah/Wh & load R.\nOK opens live V/I/P waveform\nwithout clearing recorded history.\n↩ from PLOT returns here.\nSCPI: MEAS:AHO? / WHO? / ETIM?" },
-        { "LOAD > OxP LIMITS", "Displays active OVP/OCP/OPP/OTP.\nOK jumps directly to PROTECT\nto edit safety thresholds.\n↩ from PROTECT returns here.\nSCPI: VOLT:PROT? ; CURR:PROT?" },
-    };
-    static const el15_help_card_t kBatt[4] = {
-        { "BATT > DISCH I",    "Constant battery discharge current\n(0.05 - 12.00 A, capped at OCP).\nRed >OCP! warns if current > OCP.\nOK: Open Digit Popover & save.\nSCPI: BATT:LEV <amps>" },
-        { "BATT > CUTOFF V",   "End-of-discharge voltage (0.1-60 V).\nAuto-stops Load & wakes LCD when\nbattery drops to/below Cutoff V.\nOK: Open Digit Popover & save.\nSCPI: BATT:CUT <volts>" },
-        { "BATT > RESET Ah/Wh","Clears accumulated Ah, Wh, and\nelapsed discharge timer to zero.\nKeeps Disch I and Cutoff V intact.\nOK: Zero battery counters now.\nSCPI: MEAS:AHO? ; MEAS:WHO?" },
-        { "BATT > GRAPHS",     "Opens live 5-300 s discharge curve.\nHold trace with OK to inspect sag\nwith exact cursor popup.\nOK: Open PLOT       ↩: Return.\nSCPI: DISP:PLOT:WIND <sec>" },
-    };
-    static const el15_help_card_t kDcr[3] = {
-        { "DCR > I1 PULSE",  "Low current step for 2-pulse DCR.\nRange 0.05 - 12.00 A (capped OCP).\nKeep I1 < I2 (e.g. 0.50 / 2.00 A).\nOK: Open Digit Popover & save.\nSCPI: DCR:I1 <amps>" },
-        { "DCR > I2 PULSE",  "High current step for 2-pulse DCR.\nR_int = (V1 - V2) / (I2 - I1).\nUse 4W XT30 leads for mOhm accuracy.\nOK: Open Digit Popover & save.\nSCPI: DCR:I2 <amps> ; MEAS:DCR?" },
-        { "DCR > RUN PULSE", "Runs a brief 2-step load pulse to\ncalculate DC internal resistance.\nAuto-switches Load OFF when done.\nOK: Trigger measurement.\nSCPI: MEAS:DCR?" },
-    };
-    static const el15_help_card_t kMain[2] = {
-        { "IDLE > PROFILE",    "Quick-launch saved NVS profiles.\n◀▶ steps across valid slots P0..P7.\nOK loads profile & opens its mode.\nEdit slots in MENU > PROFILES.\nSCPI: PROF:LOAD <0..7> ; LIST?" },
-        { "IDLE > OxP LIMITS", "Active OVP / OCP / OPP / OTP.\nPassive voltmeter runs Load OFF.\nOK jumps directly to PROTECT.\n↩ from PROTECT returns to IDLE.\nSCPI: VOLT:PROT? ; CURR:PROT?" },
-    };
-    static const el15_help_card_t kSys[6] = {
-        { "SYS > BRIGHTNESS",   "Active LCD backlight level (1-10).\nMaps linearly to 1 kHz PWM.\nLower levels save USB-C current.\nOK: Open Digit Popover & save.\nSCPI: DISP:BRIG <1..10>" },
-        { "SYS > DIM LEVEL",    "Backlight level while dimmed (0-10).\n0 = backlight OFF during dim.\nAny key or fault wakes immediately.\nOK: Open Digit Popover & save.\nSCPI: DISP:DIM:LEV <0..10>" },
-        { "SYS > SCREEN SAVER", "Idle time before LCD sleep (0% BL).\nCycles: OFF / 1 / 5 / 10 / 30 min.\nTip: Hold ⌂ 1s to sleep now.\nOK: Cycle delay & save to Flash.\nSCPI: DISP:SAV:TIM <sec>" },
-        { "SYS > BUZZER",       "Audible feedback volume (OFF, 1..4).\nDrives 4 kHz piezo buzzer on PA10.\nPersists across reboots in LittleFS.\nOK: Cycle level & save to Flash.\nSCPI: SYST:ERR?" },
-        { "SYS > BOOT SCREEN",  "Screen displayed after power-up:\nMAIN or CC/CV/CR/CP/BATT/DCR.\nLoad ALWAYS powers up OFF (P1 safe).\nOK: Cycle boot screen & save.\nSCPI: SYST:BOOT:MODE <screen>" },
-        { "SYS > FACTORY *RST", "Restores default setpoints, OxP,\nbrightness, and locks SYST:DIAG.\nDoes NOT erase saved NVS profiles.\nOK: Reset defaults now & save.\nSCPI: *RST" },
-    };
-    static const el15_help_card_t kComm[6] = {
-        { "COMM > USB-CDC",      "Single-cable USB-C power + SCPI.\nAlways active at 1209:E115 CDC-ACM.\nSupports hands-free SRAM SCPI OTA.\nRead-only status row.\nSCPI: *IDN? ; SYST:HELP:HEAD?" },
-        { "COMM > BLUETOOTH",    "Enables/disables onboard BT module.\nAdvertises BLE FFF0 + Classic SPP.\nTurning OFF saves ~15-20 mA.\nOK: Toggle radio & save to Flash.\nSCPI: SYST:COMM:BLE:ENAB ON|OFF" },
-        { "COMM > BT PROFILE",   "Dual-mode BLE + SPP serial bridge.\nAuto-demuxes ASCII SCPI and binary\natk-xtool frames simultaneously.\nRead-only status row.\nSCPI: SYST:COMM:BLE:ENAB?" },
-        { "COMM > BT NAME",      "Bluetooth broadcast name (1..9 ch).\nAllowed: A-Z a-z 0-9 _ -.\nPrograms BT radio & saves to Flash.\nDefault: EL15.\nSCPI: SYST:COMM:BLE:NAME \"NAME\"" },
-        { "COMM > FAILSAFE",     "Action if USB/BT link drops while\nremote load is running:\nLOAD OFF (P1 default) or HOLD.\nOK: Toggle policy & save to Flash.\nSCPI: SYST:COMM:BT:FAIL ON|OFF" },
-        { "COMM > KELVIN SENSE", "Switches 2-Wire banana vs 4-Wire\nXT30 Kelvin voltage sensing.\nEliminates high-current lead drop.\nOK: Toggle 2W/4W & save to Flash.\nSCPI: VOLT:SENS INT | EXT" },
-    };
-    static const el15_help_card_t kDiag[3] = {
-        { "DIAG > SYST:DIAG", "Volatile USB-only gate required for\nDFU, OTA, fan PWM & fault inject.\nAuto-relocks on *RST or 5m idle.\nOK: Toggle LOCK / OPEN.\nSCPI: SYST:DIAG ON|OFF (USB)" },
-        { "DIAG > SCPI HELP", "Opens 3x3 categorized SCPI Command\n& Syntax Reference (9 topics),\nmatching ate-atorch-t3-open.\nOK: Open 9-topic SCPI matrix.\nSCPI: SYST:HELP:TOP? ; HELP?" },
-        { "DIAG > ENTER DFU", "Reboots into stock USB-HID DFU.\nHold Gear key while pressing OK.\nRequires SYST:DIAG OPEN first.\nHands-free SCPI OTA needs no hold.\nSCPI: SYST:DFU (USB + DIAG ON)" },
-    };
-
     switch (eScr) {
-    case el15SCR_MENU:     *psOut = kMenu[f % 8U]; return;
-    case el15SCR_MODE:     *psOut = kMode[f % 6U]; return;
-    case el15SCR_PROT:     *psOut = kProt[f % 6U]; return;
-    case el15SCR_LOAD:     *psOut = kLoad[f % 3U]; return;
-    case el15SCR_BATT:     *psOut = kBatt[f % 4U]; return;
-    case el15SCR_DCR:      *psOut = kDcr[f % 3U];  return;
-    case el15SCR_MAIN:     *psOut = kMain[f % 2U]; return;
-    case el15SCR_SYSTEM:   *psOut = kSys[f % 6U];  return;
-    case el15SCR_COMM:     *psOut = kComm[f % 6U]; return;
-    case el15SCR_DIAG:     *psOut = kDiag[f % 3U]; return;
-    case el15SCR_PROFILES:
-        psOut->pcTitle = (psUi->u8SubAction == 0U) ? "PROFILES (LOAD)" : "PROFILES (EDIT)";
-        psOut->pcBody  = (psUi->u8SubAction == 0U)
-            ? "▲▼ : Select slot P0..P7.\n◀▶ : Switch LOAD vs EDIT mode.\nOK : Load slot & open its mode.\nEmpty slots created in EDIT.\nSCPI: PROF:LOAD / SAV / LIST?"
-            : "▲▼ : Select slot P0..P7.\n◀▶ : Switch LOAD vs EDIT mode.\nOK : Open direct field editor.\nEmpty slots created in EDIT.\nSCPI: PROF:LOAD / SAV / LIST?";
-        return;
-    case el15SCR_PROF_EDIT:
-        psOut->pcTitle = "EDIT PROFILE";
-        psOut->pcBody  = "Edit Name, Mode, Setpoint, Cutoff,\nOVP, OCP, OPP, OTP & 2W/4W.\nEach OK saves to Flash without\ndisturbing the live load.\n↩ : Return to PROFILES list.";
-        return;
-    case el15SCR_PLOT:
-        psOut->pcTitle = (psUi->psPlot && psUi->psPlot->bPaused) ? "PLOT (HOLD)" : "PLOT (LIVE)";
-        psOut->pcBody  = "▲▼ : Window 5/15/30/60/300s\nOK : Toggle LIVE <-> HOLD snapshot\n◀▶ : Pan cursor (T1 -> T2)\n↩  : HOLD -> LIVE -> Back\nSCPI: DISP:PLOT:WIND <sec>";
-        return;
-    default:
-        psOut->pcTitle = "INSTRUMENT KEYS";
-        psOut->pcBody  = "▲▼◀▶ : Move cyan Focus Ring\nOK   : Open / Edit / Save Flash\n↩    : Abort or step 1 level up\nHold ⚙: Context Help anytime\nSCPI : SYST:HELP:TOP? / SYNT?";
-        return;
+    case el15SCR_MENU:      return (uint8_t)(0U  + (f % 8U));
+    case el15SCR_MODE:      return (uint8_t)(8U  + (f % 6U));
+    case el15SCR_PROT:      return (uint8_t)(14U + (f % 6U));
+    case el15SCR_LOAD:      return (uint8_t)(20U + (f % 3U));
+    case el15SCR_BATT:      return (uint8_t)(23U + (f % 4U));
+    case el15SCR_DCR:       return (uint8_t)(27U + (f % 3U));
+    case el15SCR_MAIN:      return (uint8_t)(30U + (f % 2U));
+    case el15SCR_SYSTEM:    return (uint8_t)(32U + (f % 6U));
+    case el15SCR_COMM:      return (uint8_t)(38U + (f % 6U));
+    case el15SCR_DIAG:      return (uint8_t)(44U + (f % 3U));
+    case el15SCR_PROFILES:  return (psUi->u8SubAction == 0U) ? 47U : 48U;
+    case el15SCR_PROF_EDIT: return 49U;
+    case el15SCR_PLOT:      return (psUi->psPlot && psUi->psPlot->bPaused) ? 51U : 50U;
+    default:                return 52U;
     }
 }
 
@@ -1356,21 +1258,21 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
     vEl15StripDimRect(psSt, 0, 22, 320, 128);
 
     const int16_t px = 4, py = 23, pw = 312, ph = 125;
+    if (psSt->i16Sy >= py + ph || psSt->i16Sy + psSt->i16Sh <= py) return;
+
     vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
     vEl15StripRect(psSt, (int16_t)(px + 2), (int16_t)(py + 2), (int16_t)(pw - 4), 19, COL_BLUE_BG);
 
-    el15_help_card_t sCard;
-    if (psUi->u8HelpPage == 1U) {
-        vResolveFocusHelp(eScr, psUi, &sCard);
-    } else {
-        sCard.pcTitle = "GLOBAL KEYS & SCPI";
-        sCard.pcBody  = "⚙: MENU      Hold 1s: HELP\n⌂: Active    Hold 1s: LCD Sleep\n⏻: Load OFF  Hold 1s: Key Lock\n↩: 1 lvl up  Popover: Abort\nSCPI: SYST:HELP:TOP? / SYNT?";
-    }
+    // A3: Zero-SRAM BPE decode directly into stack buffer (<= 224 B stack, 0 B static SRAM)
+    uint8_t u8Card = (psUi->u8HelpPage == 1U) ? u8FocusHelpCardIdx(eScr, psUi) : 53U;
+    char acCard[224];
+    const char *pcBody = "";
+    (void)xEl15HelpFocusCard(u8Card, acCard, sizeof(acCard), &pcBody);
 
-    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), sCard.pcTitle, COL_TEXT, el15FONT_MD);
+    vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), acCard, COL_TEXT, el15FONT_MD);
     vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 4),
                           (psUi->u8HelpPage == 1U) ? "HELP 1/2" : "HELP 2/2", COL_KEY, el15FONT_MD);
-    const char *p = sCard.pcBody;
+    const char *p = pcBody;
     for (int i = 0; i < 5 && p && *p; i++) {
         char acLn[44];
         size_t k = 0U;
