@@ -54,6 +54,7 @@ Vendored `third_party/scpi/` retains its `MIT` license; `third_party/littlefs/` 
 
 ## Documentation
 - [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md) — Complete beginner step-by-step EL15 conversion, backup, OTA, and stock-recovery guide
+- [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md) — Read-only OEM factory calibration math (`501`/`502`/`511`), adaptive MUX-settling discard, and live HW 2.0 bench metrology
 - [docs/scpi/command-reference.md](docs/scpi/command-reference.md) — Complete categorized SCPI-99 / Keysight EL30000 command & syntax reference
 - [docs/GUI_MENU.md](docs/GUI_MENU.md) — 9-button `320×170` Focus-Ring UI specification + [docs/ui/index.html](docs/ui/index.html)
 - [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Live-verified peripheral, pinout, calibration, and IRQ map

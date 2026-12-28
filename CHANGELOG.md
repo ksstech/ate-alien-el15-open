@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Public-Release Calibration & Bench Verification Documentation (`docs/CALIBRATION_AND_VERIFICATION.md`, `README.md`, `docs/TODO.md`):**
+  - Added complete sanitized calibration and bench metrology reference documenting read-only OEM NV Sectors `501`/`502`/`511`, piecewise-linear 24-bit ADC math, composite ~16-bit coarse+vernier DAC control, adaptive MUX-settling discard (`40..2000 SPS` 2-ch/3-ch scan-rate table), live Keysight 34465A voltage linearity (`5–40 V`), active-load `CC`/`CR`/`CP`/`CV`/`DCR` accuracy, `93 W` sustained soak, and hardware protection trips.
+  - Audited all tracked repository files to verify zero private paths, LAN IPs, hostnames, MAC addresses, credentials, or unit/instrument serial numbers prior to public release.
 - **Adaptive MUX-Settling ADC Discard (`1200/2000 SPS` Speed + `40 SPS` Precision) & `93 W` Thermal/Fan Verification (`0.1.10`, `app/el15_main.c`, `proto/el15_scpi.c`, `core/el15_help.c`, `core/el15_config.h`, `docs/`):**
   - Added `u8AdcSettleForRate()` adaptive MUX-switch settling discard in `app/el15_main.c` (`2000 SPS → 3` discards [`1.50 ms` settle, `250 Hz` 2-ch], `1200 SPS → 2` discards [`1.67 ms` settle, `200 Hz` 2-ch, new default], `660/350 SPS → 1` discard, `<= 180 SPS → 0`).
   - Verified live against **Keysight 34465A** (`5–40 V` passive sweep at `1200 SPS`: `-1.94 mV` / `-0.016%` at `12 V`, `-11.91 mV` / `-0.030%` at `40 V`; settled `30.00 V` error `-12.35 mV` @ `40 SPS` vs `-12.13 mV` @ `2000 SPS` — matching `40 SPS` within `0.2 mV` at `12.5×` speed).
