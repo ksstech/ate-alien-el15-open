@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Generate pixel-accurate 320x170 full-color SVG mockups for the Alientek EL15
 1.9" IPS LCD (NON-TOUCH, 9-button keypad below screen).

@@ -21,7 +21,7 @@ typedef enum {
 typedef struct {
     uint8_t     u8Style; // el15_help_style_e
     uint8_t     u8Sec;   // 0=always, 1=only when SYST:DIAG ON, 2=only when SYST:DIAG OFF
-    const char *pcText;  // <= 40 chars (fits 304 px Sm7x12 with zero wrapping)
+    const char *pcText;  // <= 40 chars (fits 304 px proportional Md10x16 with zero wrapping)
 } el15_help_line_t;
 
 typedef struct {

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Zero-dependency RFC 6455 WebSocket <-> TCP SCPI-RAW bridge for `web/index.html`.
 Connects browser WebSocket on ws://127.0.0.1:8080 to `el15_sim` on 127.0.0.1:5025.

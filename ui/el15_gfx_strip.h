@@ -21,10 +21,10 @@ typedef struct {
 } el15_strip_t;
 
 typedef enum {
-    el15FONT_SM = 0, // 7x12 anti-aliased Menlo-Bold (pills, labels, lists, footer)
-    el15FONT_MD = 1, // 10x16 anti-aliased Menlo-Bold (setpoints, tiles, OxP, titles)
-    el15FONT_LG = 2, // 14x24 anti-aliased Menlo-Bold (medium hero / BATT / edit numerals)
-    el15FONT_XL = 3, // 18x30 anti-aliased Menlo-Bold (ISO 9241-303 XL hero V/I/W/DCR numerals)
+    el15FONT_SM = 0, // Aliases Md10x16 (Sm7x12 removed in v0.1.14 for 70+ legibility)
+    el15FONT_MD = 1, // 10x16 proportional anti-aliased AvenirNext-DemiBold + keycap icons
+    el15FONT_LG = 2, // 14x24 tight-decimal anti-aliased AvenirNext-DemiBold (setpoints / BATT / edit)
+    el15FONT_XL = 3, // 18x30 tight-decimal anti-aliased AvenirNext-DemiBold (XL hero V/I/W/DCR)
 } el15_font_e;
 
 void vEl15StripFill(el15_strip_t *psSt, uint16_t u16Col);

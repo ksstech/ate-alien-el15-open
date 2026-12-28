@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// el15_ui.h — Option A zero-heap 13-screen Focus Ring strip UI renderer (320x170 RGB565)
+// el15_ui.h — Zero-heap 16-screen Focus Ring strip UI renderer (320x170 RGB565)
 // Matches ISO 9241-110 / bench-instrument 3-state model (Default / Focused / Editing).
 #ifndef EL15_UI_H
 #define EL15_UI_H

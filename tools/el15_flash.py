@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Alientek EL15 USB-HID DFU flasher (standalone CLI).
 

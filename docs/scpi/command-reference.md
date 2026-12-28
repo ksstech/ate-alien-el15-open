@@ -16,7 +16,7 @@
 
 | Command | Form | Response / Action | Errors |
 |---|---|---|---|
-| `*IDN?` | query | `ALIENTEK,EL15-OPEN,HW0001,<version>` | — |
+| `*IDN?` | query | `ALIENTEK,EL15-OPEN,<factory_serial>,<version>-HW<rev>` | — |
 | `*RST` | set | Forces Load OFF (P1), resets mode (`CC`), setpoints (`0 A / 60 V / 7500 Ω / 0 W`), protection defaults, `Ah/Wh/elapsed`, re-locks `SYST:DIAG` (`0`), unlocks panel; preserves error queue, ESR, ESE, SRE, and saved NVS profiles | — |
 | `*CLS` | set | Clears channel error queue, ESR, OPER/QUES event registers, and latched safety faults (if physical fault cleared) | — |
 | `*ESE <0..255>` / `?` | set / query | Standard Event Status Enable register | `-222` |

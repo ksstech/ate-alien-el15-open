@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Alientek EL15 Stage 0 verified flash backup client (`tools/el15_backup.py`).
 

@@ -1,6 +1,6 @@
-# Alientek EL15 Open Firmware — On-Device GUI Menu Structure (For Approval)
+# Alientek EL15 Open Firmware — On-Device GUI & Menu Reference
 
-**Display:** 1.9" IPS Color LCD, **320 × 170 px** (landscape, RGB565, **NON-TOUCH**, zero-LVGL direct rendering via `z-comp/gui_basic` + `fonts`)  
+**Display:** 1.9" IPS Color LCD, **320 × 170 px** (landscape, RGB565, **NON-TOUCH**, zero-LVGL direct XMC strip rendering + 2-bit anti-aliased fonts)  
 **Physical Controls (per *EL15 User Manual V1.3* §2.1–2.2 — 9 buttons, NO rotary encoder, NO touch):**
 - `⚙` — Short press: Open/toggle `MENU` · Long press (`>= 1.0 s`): Open 2-page Context **HELP** overlay (hold while plugging USB-C = stock DFU)
 - `⌂` — Short press: Active operating screen (`LOAD`/`BATT`/`DCR` or `MAIN`) · Long press (`>= 1.0 s`): Display Sleep now
@@ -10,7 +10,7 @@
 - `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace (auto-repeats on hold)
 - `OK` — Drill down / Open Digit-Edit Popover / Toggle / Save & persist to LittleFS / Acknowledge fault
 
-> **Full-Color Pixel-Accurate Mockups:** Open [`docs/ui/index.html`](ui/index.html) in any browser to view all 10 `320×170` screens inside an EL15 bezel with the real 9-button keypad, zoom toggle, and hardware input bounds overlay. Regenerate anytime with `python3 tools/gen_ui_mockups.py`.
+> **Live Hardware Screenshots (`v0.1.16`):** View all 27 actual hardware photos in [`docs/screenshots/README.md`](screenshots/README.md). Early design SVG mockups are also archived in [`docs/ui/index.html`](ui/index.html) (`python3 tools/gen_ui_mockups.py`).
 
 > [!IMPORTANT]
 > **P1 Safety Rule:** Holding **⚙** while plugging in USB-C always enters the stock DFU bootloader (`0x08000000`). On the running UI, any latched fault overrides the center view with a high-contrast red banner showing the fault name and requiring explicit acknowledge (`INP:PROT:CLE`, `OK`, or `↩` after fault clears).
@@ -107,7 +107,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety option)
 - `Remote Lock`: `UNLOCK` (or long-press `⏻`)
 
-### E. `SYSTEM` Submenu
+### F. `SYSTEM` Submenu
 - `Brightness (Active)`: `1 – 10` (`TMR3_CH4` `PC9` PWM: `19% – 100%`, default `7` = `73%`)
 - `Dim Level`: `0 – 10` (default `1` = `19%`; `0` = backlight OFF)
 - `Dim / Screen Saver Period`: Configurable (`Never / 1 / 5 / 10 / 30 min`)
@@ -117,7 +117,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - `Test Profiles / State Slots`: Load or directly edit 8 persisted NVS profiles (`P0..P7`, CRC32 verified) via `MENU → PROFILES → EDIT` (`Name`, `Mode`, `Setpoint`, `Cutoff V`, `OVP/OCP/OPP/OTP`, `2W/4W`)
 - `Factory Reset (*RST)`: Confirmation dialog
 
-### F. `DIAG / INFO` Submenu
+### G. `DIAG / INFO` Submenu
 - `Model / FW / HW`: `EL15-OPEN v0.1.16`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
 - `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`)
 - `Serial / UID`: 96-bit chip UID
