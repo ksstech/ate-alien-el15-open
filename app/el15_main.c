@@ -343,9 +343,31 @@ static int xUsbWrite(const void *p, int n, void *ud)
     return iSent;
 }
 
-static int xNzwRd(uint32_t b, uint32_t o, void *p, uint32_t l, void *c) { (void)c; return xEl15FlashNzwRead(b, o, p, l); }
-static int xNzwWr(uint32_t b, uint32_t o, const void *p, uint32_t l, void *c) { (void)c; return xEl15FlashNzwProg(b, o, p, l); }
-static int xNzwEr(uint32_t b, void *c) { (void)c; return xEl15FlashNzwErase(b); }
+static int xNzwRd(uint32_t b, uint32_t o, void *p, uint32_t l, void *c)
+{
+    (void)c;
+    return xEl15FlashNzwRead(b, o, p, l);
+}
+
+static int xNzwWr(uint32_t b, uint32_t o, const void *p, uint32_t l, void *c)
+{
+    (void)c;
+    if (g_sCtrl.load_on) return -1; // P1 hardware-boundary gate: zero Flash writes while load ON
+    WDT_CMD = WDT_CMD_RELOAD;
+    int iRc = xEl15FlashNzwProg(b, o, p, l);
+    WDT_CMD = WDT_CMD_RELOAD;
+    return iRc;
+}
+
+static int xNzwEr(uint32_t b, void *c)
+{
+    (void)c;
+    if (g_sCtrl.load_on) return -1; // P1 hardware-boundary gate: zero Flash erases while load ON
+    WDT_CMD = WDT_CMD_RELOAD;
+    int iRc = xEl15FlashNzwErase(b);
+    WDT_CMD = WDT_CMD_RELOAD;
+    return iRc;
+}
 
 static void vFlushLcdStrip(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd)
 {

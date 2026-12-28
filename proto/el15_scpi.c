@@ -734,7 +734,7 @@ static int xCmdLogSessQry(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdLogClear(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psC; (void)psV; (void)n;
-    if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
+    if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted || (s_ctrl && s_ctrl->load_on)) return -221;
     (void)xEl15StorageClearSession(s_sEnv.psStorage);
     (void)xEl15StorageClearEvents(s_sEnv.psStorage);
     return 0;

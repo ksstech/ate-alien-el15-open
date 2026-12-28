@@ -322,7 +322,13 @@ int xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *
     uint32_t u32Done = 0U;
     while (u32Done < u32Count) {
         if (psSt->u32SessCount >= el15LOG_MAX_SESSION_REC) {
-            (void)lfs_rename(&psSt->sLfs, "/log/session.bin", "/log/session.old");
+            if (lfs_rename(&psSt->sLfs, "/log/session.bin", "/log/session.old") != LFS_ERR_OK) {
+                (void)lfs_remove(&psSt->sLfs, "/log/session.old");
+                if (lfs_rename(&psSt->sLfs, "/log/session.bin", "/log/session.old") != LFS_ERR_OK) {
+                    psSt->u32SessCount = u32FileRecords(psSt, "/log/session.bin", sizeof(el15_sess_rec_t));
+                    return -3;
+                }
+            }
             psSt->u32SessCount = 0U;
         }
         uint32_t u32Space = el15LOG_MAX_SESSION_REC - psSt->u32SessCount;
@@ -335,6 +341,7 @@ int xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *
         sFc.buffer = psSt->au8FileBuf;
         if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/session.bin",
                              LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &sFc) != LFS_ERR_OK) {
+            psSt->u32SessCount = u32FileRecords(psSt, "/log/session.bin", sizeof(el15_sess_rec_t));
             return -2;
         }
         uint32_t u32Written = 0U;
@@ -343,11 +350,13 @@ int xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *
             sR.u8Crc8 = u8El15Crc8(&sR, offsetof(el15_sess_rec_t, u8Crc8));
             if (lfs_file_write(&psSt->sLfs, &sFile, &sR, sizeof(sR)) != (lfs_ssize_t)sizeof(sR)) {
                 (void)lfs_file_close(&psSt->sLfs, &sFile);
+                psSt->u32SessCount = u32FileRecords(psSt, "/log/session.bin", sizeof(el15_sess_rec_t));
                 return -3;
             }
             u32Written++;
         }
         if (lfs_file_close(&psSt->sLfs, &sFile) != LFS_ERR_OK) {
+            psSt->u32SessCount = u32FileRecords(psSt, "/log/session.bin", sizeof(el15_sess_rec_t));
             return -3;
         }
         psSt->u32SessCount += u32Written;

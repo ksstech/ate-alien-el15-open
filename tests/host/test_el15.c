@@ -1705,6 +1705,7 @@ typedef struct {
     uint8_t            au8Mem[152U * 2048U];
     uint32_t           u32ProgCnt;
     uint32_t           u32EraseCnt;
+    int32_t            i32FailProgAfter; // < 0: disabled; >= 0: fail pfProg when countdown reaches 0
     const el15_ctrl_t *psGuardCtrl;
 } guarded_nor_t;
 
@@ -1721,6 +1722,12 @@ static int xGuardNorWr(uint32_t u32Blk, uint32_t u32Off, const void *pvBuf, uint
     guarded_nor_t *psN = (guarded_nor_t *)pvCtx;
     assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->load_on); // P1 HARD INVARIANT
     assert(u32Blk < 152U && u32Off + u32Len <= 2048U);
+    if (psN->i32FailProgAfter == 0) {
+        return -1; // Injected NOR write error (P3-F3 test)
+    }
+    if (psN->i32FailProgAfter > 0) {
+        psN->i32FailProgAfter--;
+    }
     const uint8_t *pu8Src = (const uint8_t *)pvBuf;
     uint8_t *pu8Dst = &psN->au8Mem[u32Blk * 2048U + u32Off];
     for (uint32_t i = 0U; i < u32Len; i++) {
@@ -1749,9 +1756,10 @@ static void test_session_log_producer(void)
     el15_ota_t sOta;
 
     memset(sNor.au8Mem, 0xFF, sizeof(sNor.au8Mem));
-    sNor.u32ProgCnt  = 0U;
-    sNor.u32EraseCnt = 0U;
-    sNor.psGuardCtrl = &g_ctrl;
+    sNor.u32ProgCnt       = 0U;
+    sNor.u32EraseCnt      = 0U;
+    sNor.i32FailProgAfter = -1;
+    sNor.psGuardCtrl      = &g_ctrl;
 
     el15_ctrl_init(&g_ctrl, mock_gate_off);
     el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
@@ -1775,6 +1783,10 @@ static void test_session_log_producer(void)
     sLog.bFlushPending = true;
     assert(xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 0);
     sLog.bFlushPending = false;
+    // P3-F2: DATA:LOG:CLE while load_on == true MUST return -221 and perform 0 NOR ops
+    exec_scpi("*CLS");
+    exec_scpi("DATA:LOG:CLE");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "-221,", 5) == 0);
     assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0);
     assert(sLog.u16Count == 60U && sSt.u32SessCount == 0U);
 
@@ -1947,6 +1959,34 @@ static void test_session_log_producer(void)
     for (uint32_t i = 0U; i < 12U; i++) {
         assert(xEl15StorageReadSession(&sSt, i, &sRec) == 0 && sRec.u32Time_ms == (8U + i));
     }
+
+    // P3-F3: Mid-batch NOR pfProg failure must resync u32SessCount to actual Flash record count
+    uint32_t u32BeforeFail = sSt.u32SessCount;
+    sNor.i32FailProgAfter  = 2; // Allow 2 program calls, then fail mid-batch
+    assert(xEl15StorageAppendSessionBatch(&sSt, asBatch, 200U) == -3);
+    sNor.i32FailProgAfter  = -1;
+    struct lfs_info sFInfo;
+    assert(lfs_stat(&sSt.sLfs, "/log/session.bin", &sFInfo) == LFS_ERR_OK);
+    uint32_t u32ActualRecs = (uint32_t)(sFInfo.size / sizeof(el15_sess_rec_t));
+    assert(sSt.u32SessCount == u32ActualRecs && sSt.u32SessCount == u32BeforeFail);
+    for (uint32_t i = 0U; i < sSt.u32SessCount; i++) {
+        assert(xEl15StorageReadSession(&sSt, i, &sRec) == 0);
+    }
+
+    // P3-F3: Rotation lfs_rename failure at 2048 must NOT zero u32SessCount
+    assert(xEl15StorageClearSession(&sSt) == 0);
+    for (uint32_t b = 0U; b < 8U; b++) assert(xEl15StorageAppendSessionBatch(&sSt, asBatch, 256U) == 0);
+    assert(sSt.u32SessCount == el15LOG_MAX_SESSION_REC);
+    sNor.i32FailProgAfter = 0; // Fail immediately on rotation rename
+    assert(xEl15StorageAppendSessionBatch(&sSt, asBatch, 4U) == -3);
+    sNor.i32FailProgAfter = -1;
+    assert(sSt.u32SessCount == el15LOG_MAX_SESSION_REC);
+    assert(xEl15StorageReadSession(&sSt, el15LOG_MAX_SESSION_REC - 1U, &sRec) == 0);
+
+    // P3-F2: DATA:LOG:CLE succeeds when load_on == false
+    assert(!g_ctrl.load_on);
+    exec_scpi("DATA:LOG:CLE");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0 && sSt.u32SessCount == 0U);
     vEl15StorageUnmount(&sSt);
 
     printf("[PASS] test_session_log_producer "

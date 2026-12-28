@@ -5,6 +5,9 @@
 #include <math.h>
 #include <string.h>
 
+_Static_assert((el15SESS_BUF_CAP & 1U) == 0U && el15SESS_BUF_CAP >= 4U,
+               "el15SESS_BUF_CAP must be even and >= 4 for uniform 2:1 fold decimation");
+
 static int32_t i32ClampScaled(float fVal, float fScale, int32_t i32Min, int32_t i32Max)
 {
     if (!isfinite(fVal)) return 0;
