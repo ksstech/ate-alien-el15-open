@@ -118,7 +118,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - `Factory Reset (*RST)`: Confirmation dialog
 
 ### F. `DIAG / INFO` Submenu
-- `Model / FW / HW`: `EL15-OPEN v0.1.14`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
+- `Model / FW / HW`: `EL15-OPEN v0.1.15`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
 - `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`)
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask

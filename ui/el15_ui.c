@@ -265,7 +265,9 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
         vEl15StripRoundRect(psSt, 4, ay[i], 164, 39, COL_CARD);
         vEl15StripRect(psSt, 4, (int16_t)(ay[i] + 4), 3, 31, acol[i]);
         vEl15StripTextAa(psSt, 10, (int16_t)(ay[i] + 3), albl[i], COL_MUTED, el15FONT_MD);
-        if (i == 2 && aval[i] >= 100.0) {
+        if (i == 1 && aval[i] < 10.0) {
+            snprintf(acBuf, sizeof(acBuf), "%.4f%s", aval[i], au[i]);
+        } else if (i == 2 && aval[i] >= 100.0) {
             snprintf(acBuf, sizeof(acBuf), "%.2f%s", aval[i], au[i]);
         } else {
             snprintf(acBuf, sizeof(acBuf), "%.3f%s", aval[i], au[i]);
@@ -350,7 +352,7 @@ static void vRenderBatt(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
     vEl15StripRoundRect(psSt, 162, 23, 154, 47, COL_CARD);
     vEl15StripRect(psSt, 162, 27, 3, 39, COL_CYAN);
     vEl15StripTextAa(psSt, 170, 25, "CURR", COL_MUTED, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%.3fA", psCtrl->meas.meas_i);
+    snprintf(acBuf, sizeof(acBuf), (psCtrl->meas.meas_i < 10.0) ? "%.4fA" : "%.3fA", psCtrl->meas.meas_i);
     vEl15StripTextRightAa(psSt, 310, 42, acBuf, COL_CYAN, el15FONT_LG);
 
     vEl15StripRoundRect(psSt, 4, 73, 312, 23, COL_BAR);
@@ -657,9 +659,9 @@ static void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
             double dI = (double)sCur.i32IAvg_100uA / 10000.0;
             snprintf(acBuf, sizeof(acBuf), "%.3f V", dV);
             vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 20), acBuf, COL_VOLT, el15FONT_MD);
-            snprintf(acBuf, sizeof(acBuf), "%.3f A", dI);
+            snprintf(acBuf, sizeof(acBuf), (dI < 10.0) ? "%.4f A" : "%.3f A", dI);
             vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 36), acBuf, COL_CYAN, el15FONT_MD);
-            snprintf(acBuf, sizeof(acBuf), "%.2f W", dV * dI);
+            snprintf(acBuf, sizeof(acBuf), (dV * dI >= 100.0) ? "%.1f W" : "%.2f W", dV * dI);
             vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 52), acBuf, COL_POW, el15FONT_MD);
         }
         vDrawPill(psSt, 34, 132, 48, 16, COL_WARN, COL_DARK, "HOLD");
@@ -1068,7 +1070,7 @@ static void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE
 
     for (int i = (int)psE->u8TotalDigs - 1; i >= 0; i--) {
         if (psE->u8FracDigs > 0U && i == (int)psE->u8FracDigs - 1) {
-            vEl15StripTextAa(psSt, (int16_t)(cx - 3), cy, ".", COL_TEXT, el15FONT_XL);
+            vEl15StripTextCenterAa(psSt, (int16_t)(cx + 4), cy, ".", COL_TEXT, el15FONT_XL);
             cx = (int16_t)(cx + 12);
         }
         bool bSel = ((uint8_t)i == psE->u8CursorPos);
@@ -1078,7 +1080,7 @@ static void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE
             vEl15StripTriDown(psSt, (int16_t)(cx + 9), (int16_t)(cy + 41), 5, COL_SEL);
         }
         char acD[2] = { (char)('0' + au8Dig[i]), '\0' };
-        vEl15StripTextAa(psSt, cx, cy, acD, bSel ? COL_SEL : COL_TEXT, el15FONT_XL);
+        vEl15StripTextCenterAa(psSt, (int16_t)(cx + 9), cy, acD, bSel ? COL_SEL : COL_TEXT, el15FONT_XL);
         cx = (int16_t)(cx + i16Cell);
     }
     if (psE->pcUnit) {

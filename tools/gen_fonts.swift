@@ -260,7 +260,7 @@ func packCustom(_ rows: [String], _ w: Int, _ h: Int) -> [UInt8] {
 var out = """
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_fonts.h — Auto-generated 2-bit AA AvenirNext-DemiBold fonts + physical EL15 keycap icons
-// Zero-heap Flash tables: Md10x16 (107 + prop metrics), Lg14x24 (20), Xl18x30 (20).
+// Zero-heap Flash tables: Md10x16 (107), Lg14x24 (20), Xl18x30 (20) — all with tabular-digit proportional metrics.
 #ifndef EL15_FONTS_H
 #define EL15_FONTS_H
 
@@ -279,7 +279,10 @@ typedef struct {
 """
 
 func computePropMetrics(_ packed: [UInt8], _ w: Int, _ h: Int, _ label: String) -> (UInt8, UInt8) {
-    if label == " " { return (0, 4) }
+    if label == " " {
+        let sp: UInt8 = (w <= 10) ? 4 : ((w <= 14) ? 6 : 7)
+        return (0, sp)
+    }
     let rowBytes = (w + 3) / 4
     var minC = w
     var maxC = -1
@@ -296,7 +299,12 @@ func computePropMetrics(_ packed: [UInt8], _ w: Int, _ h: Int, _ label: String) 
     let inkW = maxC - minC + 1
     // Keep digits tabular so live numeric readouts never jitter horizontally
     if label.count == 1, let ch = label.first, ch >= "0" && ch <= "9" {
-        return (UInt8(max(0, minC - (9 - inkW) / 2)), 9)
+        let tw = (w <= 10) ? 9 : ((w <= 14) ? 13 : 16)
+        return (UInt8(max(0, minC - (tw - inkW) / 2)), UInt8(tw))
+    }
+    if label == "." {
+        let pad = (w <= 10) ? 1 : 2
+        return (UInt8(minC), UInt8(min(w, inkW + pad)))
     }
     let adv = min(w, inkW + 1)
     return (UInt8(minC), UInt8(max(3, adv)))
@@ -307,7 +315,7 @@ for spec in specs {
     let rowBytes = (spec.w + 3) / 4
     let glyphBytes = spec.h * rowBytes
     let totalCount = spec.chars.count + spec.customGlyphs.count
-    let useProp = (spec.name == "Md10x16")
+    let useProp = true
     totalBytes += totalCount * glyphBytes + (useProp ? totalCount * 2 : 0)
     var leftArr: [UInt8] = []
     var advArr:  [UInt8] = []
@@ -332,15 +340,11 @@ for spec in specs {
         out += "    \(hex), // [\(spec.chars.count + cidx)] '\(label)'\n"
     }
     out += "};\n\n"
-    if useProp {
-        let lStr = leftArr.map { "\($0)U" }.joined(separator: ",")
-        let aStr = advArr.map  { "\($0)U" }.joined(separator: ",")
-        out += "static const uint8_t s_au8Font\(spec.name)Left[\(totalCount)] = { \(lStr) };\n"
-        out += "static const uint8_t s_au8Font\(spec.name)Adv[\(totalCount)]  = { \(aStr) };\n\n"
-        out += "static const el15_aafont_t s_sFont\(spec.name) = { \(spec.w)U, \(spec.h)U, \(rowBytes)U, \(totalCount)U, s_au8Font\(spec.name), s_au8Font\(spec.name)Left, s_au8Font\(spec.name)Adv };\n\n"
-    } else {
-        out += "static const el15_aafont_t s_sFont\(spec.name) = { \(spec.w)U, \(spec.h)U, \(rowBytes)U, \(totalCount)U, s_au8Font\(spec.name), (const uint8_t *)0, (const uint8_t *)0 };\n\n"
-    }
+    let lStr = leftArr.map { "\($0)U" }.joined(separator: ",")
+    let aStr = advArr.map  { "\($0)U" }.joined(separator: ",")
+    out += "static const uint8_t s_au8Font\(spec.name)Left[\(totalCount)] = { \(lStr) };\n"
+    out += "static const uint8_t s_au8Font\(spec.name)Adv[\(totalCount)]  = { \(aStr) };\n\n"
+    out += "static const el15_aafont_t s_sFont\(spec.name) = { \(spec.w)U, \(spec.h)U, \(rowBytes)U, \(totalCount)U, s_au8Font\(spec.name), s_au8Font\(spec.name)Left, s_au8Font\(spec.name)Adv };\n\n"
 }
 
 out += "#endif // EL15_FONTS_H\n"

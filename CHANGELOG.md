@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Metrology-Honest 5-Digit Auto-Range (`0.0000A -> 10.000A`) & Tight-Decimal Hero Numerals (`0.1.15`, `tools/gen_fonts.swift`, `ui/el15_fonts.h`, `ui/el15_ui.c`, `core/el15_config.h`):**
+  - Verified live `LTD2220` raw ADC noise at `1200 SPS` (`I`: `0.78 µA/LSB`, `σ = 61.7 µA`; `V`: `8.13 µV/LSB`, `σ = 981 µV`): upgraded live current formatting on `LOAD`, `BATT`, and `PLOT HOLD` to **4 decimal places below `10 A` (`0.0000A`)** auto-ranging to **3 decimals at `>= 10 A` (`10.000A`)**, while keeping honest `3`-decimal voltage (`0.000V..60.000V`) and `3/2`-decimal power (`0.000W..99.999W` → `100.00W`) in right-flush Layout B.
+  - Added tabular-digit + tight-decimal proportional metrics (`+80 B` Flash, `0 B` SRAM) to `Lg14x24` (`13 px` digits, `6 px` `.`) and `Xl18x30` (`16 px` digits, `7 px` `.`), centered `Digit-Edit Popover` glyphs inside their selection cells, verified `12/12` ASan/UBSan tests, OTA-flashed (`120,244 B` / `124 KiB` ZW Flash, `0,"No error"`), and verified live under the microscope.
 - **High-Legibility 3-Font Ergonomic GUI (`0.1.14`, `tools/gen_fonts.swift`, `ui/el15_fonts.h`, `ui/el15_gfx_strip.c`, `ui/el15_ui.c`, `core/el15_config.h`):**
   - Completely removed the small `Sm7x12` (`0.93 mm` cap-height) font from Flash (`-2,568 B` saved) and upgraded every screen, bar, footer, list label, and help viewer to **proportional-advance `Md10x16`** (`1.33–1.47 mm` cap-height, `+43–57%` taller strokes, tabular digits `0..9` so live readouts never jitter) as the universal minimum font (`3` AA fonts total: `Md10x16`, `Lg14x24`, `Xl18x30` = `10,270 B` Flash, net **`-2,048 B`** binary reduction to **`120,060 B`** / `124 KiB` ZW Flash, `159,720 B` SRAM, `0 B` heap).
   - Pixel-crafted all 8 `10×16` physical EL15 keycap icons (`▲ ▼ ◀ ▶ ↩ ⚙ ⌂ ⏻`) in `Md10x16` and added optional per-glyph left-crop and advance tables in `ui/el15_gfx_strip.c`.
