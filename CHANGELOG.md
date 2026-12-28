@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Live HW 2.0 Silicon A/B `DWT->CYCCNT` Verification (`8922542` vs `ffa4cb8` @ `240 MHz`) & Pinned CI `14.2.rel1` Hardware Check (`docs/TODO.md`, `CHANGELOG.md`):**
+  - Captured apples-to-apples live `240 MHz` AT32F403A `DWT->CYCCNT` silicon benchmarks on HW 2.0 (`arm-none-eabi-gcc 16.2.0`, `EL15_PERF=1`, `0,"No error"` on both runs):
+    - `ctrl_200hz` (`el15_ctrl_update_meas` + `vActiveLoadRegulateTick` + `vEl15HistPush`): **`1,549 → 392` cycles avg (`6.45 → 1.63 µs`, `-74.7%` / `4.0×` faster)**, **`1,649 → 502` cycles max (`6.87 → 2.09 µs`, `-69.6%`)**.
+    - `sess_tick` (`vEl15SessLogTick`, `G-07`): **`60` cycles avg (`0.25 µs`)**, **`207` cycles max (`0.86 µs`)**.
+    - `ui_frame` (`LOAD`: `18.20 → 17.62 ms`, `-3.2%`; `PLOT`: `15.82 → 15.35 ms`, `-3.0%`; `MAIN`: `16.79 → 16.41 ms`, `-2.3%`; `MENU+HELP` BPE overlay: `29.13 → 29.57 ms`, `+1.5%` for `-4,208 B` ZW Flash); `ui_topbar` (`SCPI_TOPIC` partial refresh): **`2.36 → 2.33 ms` (`-1.2%`)**.
+    - `scpi_burst` (`20× MEAS:VOLT?`, `20× CURR`, `10× SYST:HELP?`, `5× SYST:HELP:JSON?`): `scpi_exec` **`4,828.75 → 1,973.15 µs` avg (`-59.1%`)**, **`174.64 → 21.51 ms` max (`-87.7%` / `8.1×` faster worst-case)**.
+  - Verified pinned `arm-gnu-toolchain-14.2.rel1` CI production binary (`el15_open.bin`, `113,048 B`, `ATK_PROTO=1`, `EL15_PERF=0`, CI Run `52378787040`) live on HW 2.0 via SHA-256-verified OTA restore (`*IDN?`, `DIAG:HW?`, `DIAG:CAL? = 1,1,1,1`, `INP? = 0`, `0,"No error"`, `DIAG:PERF? -> -113`).
 - **On-Target Cortex-M4 `DWT->CYCCNT` Silicon Timing Probe & Automated A/B Benchmark Tool (`EL15_PERF=1`, `bsp/at32f403a/at32_regs.h`, `core/el15_perf.{h,c}`, `app/el15_main.c`, `proto/el15_scpi.c`, `Makefile`, `tools/el15_perf_ab.py`, `tests/host/test_el15.c`, `.github/workflows/ci.yml`, `docs/scpi/command-reference.md`):**
   - Added compile-gated (`EL15_PERF=0` default -> **`0 B` Flash / `0 B` SRAM delta**; `EL15_PERF=1` opt-in -> **`+636 B` ZW Flash** `ATK_PROTO=1`, **`+740 B`** `ATK_PROTO=0`, **`+120 B` SRAM**, **`0 B` `libgcc.a` delta** [`40 B` `__popcountsi2` only]) zero-heap 6-bucket cycle recorder (`ctrl_200hz`, `sess_tick`, `ui_frame`, `ui_topbar`, `scpi_exec`, `loop_iter`) with unsigned 32-bit wrap-safe subtraction and 32-bit carry 64-bit cycle summation.
   - Added USB-only `DIAGnostic:PERF? [<0..5>]` (compile-time `_Static_assert` proving non-truncation inside `scpiREPLY_MAX = 1024 B`) and USB + `SYST:DIAG ON` gated `DIAGnostic:PERF:RESet`.
