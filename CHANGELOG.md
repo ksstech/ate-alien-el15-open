@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Pinned CI/Release Arm GNU Toolchain (`14.2.rel1`) & Node 24 GitHub Actions (`F-CI-01`, `.github/workflows/{ci,release}.yml`, `docs/TODO.md`):**
+  - Replaced unpinned `ubuntu-latest` apt `gcc-arm-none-eabi` with official `arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz` verified by SHA-256 (`62a63b98...`) in both `ci.yml` and `release.yml`, printing compiler version and `arm-none-eabi-size` in CI job summary and GitHub Release notes.
+  - Updated pinned 40-char commit SHAs for `actions/checkout` (`v7.0.1`), `actions/upload-artifact` (`v7.0.2`), `actions/download-artifact` (`v8.0.2`), and `actions/setup-python` (`v7.1.0`) to Node 24-compatible releases.
 - **Phase 3 Group B Feasibility Study (`P3-3`, `docs/GROUP_B_FEASIBILITY.md`, `docs/TODO.md`):**
   - Added read-only engineering feasibility analysis of a dual-region ZW (`seg1` `0x08001000`, `124 KiB`) + NZW (`seg2` `0x08020000`, `<= 264 KiB`) Flash split backed by Thumb-2 disassembly of the archived Stage-1 stub (`0x08000000`) and both HW 2.0 `36 KiB` DFU bootloaders (`0x080C8000..0x080D0FFF`), `build/el15_open.elf`/`.map` hot/cold sizing (`~56 KiB` named cold candidates), Bank 1/2 erase-stall analysis, `seg2`-first OTA/safe-mode design, and quantified backlog trigger threshold (**hold Group B until `< 4 KiB` free ZW Flash**).
 - **Phase 2 Group A ZW Flash Optimization, Metrology Hardening & Strict Profiling (`A0..A4` + `G-01..G-06` — `-13,016 B` ZW Flash, `0 B` Soft-FP64, `15.3 KiB` Free):**

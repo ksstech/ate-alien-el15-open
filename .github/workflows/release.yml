@@ -14,12 +14,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install toolchains
+      - name: Install host & pinned Arm GNU Toolchain (14.2.rel1)
+        env:
+          ARM_TC_VER: 14.2.rel1
+          ARM_TC_ARCHIVE: arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz
+          ARM_TC_SHA256: 62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang make gcc-arm-none-eabi binutils-arm-none-eabi
+          sudo apt-get install -y --no-install-recommends clang make
+          curl -fsSL "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TC_VER}/binrel/${ARM_TC_ARCHIVE}" -o "/tmp/${ARM_TC_ARCHIVE}"
+          echo "${ARM_TC_SHA256}  /tmp/${ARM_TC_ARCHIVE}" | sha256sum -c -
+          sudo tar -xJf "/tmp/${ARM_TC_ARCHIVE}" -C /opt
+          rm -f "/tmp/${ARM_TC_ARCHIVE}"
+          echo "/opt/arm-gnu-toolchain-${ARM_TC_VER}-x86_64-arm-none-eabi/bin" >> "$GITHUB_PATH"
+          /opt/arm-gnu-toolchain-${ARM_TC_VER}-x86_64-arm-none-eabi/bin/arm-none-eabi-gcc --version
 
       - name: Run host tests
         run: |
@@ -34,12 +44,15 @@ jobs:
           cp build/el15_dumper.atk dist/el15_dumper.atk
 
           make arm-fw ATK_PROTO=0
-          test "$(stat -c%s build/el15_open.bin)" -le 126976
+          NOATK_SIZE=$(stat -c%s build/el15_open.bin)
+          test "${NOATK_SIZE}" -le 126976
+          NOATK_ELF_SZ=$(arm-none-eabi-size build/el15_open.elf | tail -n 1)
           cp build/el15_open.bin dist/el15_open_noatk.bin
           cp build/el15_open.atk dist/el15_open_noatk.atk
 
           make arm-fw ATK_PROTO=1
-          test "$(stat -c%s build/el15_open.bin)" -le 126976
+          OPEN_SIZE=$(stat -c%s build/el15_open.bin)
+          test "${OPEN_SIZE}" -le 126976
           cp build/el15_open.bin dist/el15_open.bin
           cp build/el15_open.atk dist/el15_open.atk
 
@@ -49,6 +62,19 @@ jobs:
 
           (cd dist && sha256sum el15_dumper.atk el15_open.bin el15_open.atk el15_open_noatk.bin el15_open_noatk.atk > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
+
+          {
+            echo "### Build Toolchain & Firmware Footprint"
+            echo ""
+            echo "- **Compiler:** \`$(arm-none-eabi-gcc --version | head -n 1)\`"
+            echo "- **\`el15_open.bin\` (\`ATK_PROTO=1\`):** \`${OPEN_SIZE} B / 126,976 B\` (\`$((126976 - OPEN_SIZE)) B\` free)"
+            echo "- **\`el15_open_noatk.bin\` (\`ATK_PROTO=0\`):** \`${NOATK_SIZE} B / 126,976 B\` (\`$((126976 - NOATK_SIZE)) B\` free)"
+            echo ""
+            echo '```text'
+            arm-none-eabi-size build/el15_dumper.elf build/el15_open.elf
+            echo "${NOATK_ELF_SZ} (ATK_PROTO=0)"
+            echo '```'
+          } > dist/BUILD_INFO.md
 
       - name: Publish GitHub Release
         env:
@@ -62,4 +88,5 @@ jobs:
             dist/el15_open_noatk.atk \
             dist/SHA256SUMS.txt \
             --title "Alientek EL15 Open Firmware ${GITHUB_REF_NAME}" \
+            --notes-file dist/BUILD_INFO.md \
             --generate-notes
