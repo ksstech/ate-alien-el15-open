@@ -48,6 +48,7 @@ typedef struct {
     uint32_t                u32CalcCrc32;
     uint32_t                u32LastSyncPos;
     bool                    bFileOpen;
+    uint8_t                 au8FileBuf[el15LOG_CACHE_SZ]; // R2-01: Dedicated cache isolated from psStorage->au8FileBuf
     lfs_file_t              sFile;
     struct lfs_file_config  sFc;
 } el15_ota_t;

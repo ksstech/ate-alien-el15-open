@@ -155,26 +155,40 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
 }
 
 // Physical-symbol keycap footer (20 px, Md10x16 proportional, evenly spaced & centered)
-static void vDrawFooterKeys(el15_strip_t *psSt,
-                            const char *pcK0, const char *pcL0,
-                            const char *pcK1, const char *pcL1,
-                            const char *pcK2, const char *pcL2,
-                            const char *pcK3, const char *pcL3)
+// Spec format: tab-delimited pairs "K0\tL0\tK1\tL1..." (up to 4 pairs)
+static __attribute__((noinline)) void vDrawFooter(el15_strip_t *psSt, const char *pcSpec)
 {
     vEl15StripRect(psSt, 0, 150, 320, 20, COL_BAR);
+    if (!pcSpec || !pcSpec[0]) return;
 
-    const char *apcK[4] = { pcK0, pcK1, pcK2, pcK3 };
-    const char *apcL[4] = { pcL0, pcL1, pcL2, pcL3 };
+    char acBuf[80];
+    size_t xN = 0U;
+    while (pcSpec[xN] && xN + 1U < sizeof(acBuf)) { acBuf[xN] = pcSpec[xN]; xN++; }
+    acBuf[xN] = '\0';
+
+    const char *apcK[4] = { NULL, NULL, NULL, NULL };
+    const char *apcL[4] = { NULL, NULL, NULL, NULL };
+    int iCount = 0;
+    char *p = acBuf;
+    while (*p && iCount < 4) {
+        apcK[iCount] = p;
+        while (*p && *p != '\t') p++;
+        if (*p == '\t') {
+            *p++ = '\0';
+            apcL[iCount] = p;
+            while (*p && *p != '\t') p++;
+            if (*p == '\t') *p++ = '\0';
+        }
+        if (apcK[iCount][0]) iCount++;
+    }
+
     int16_t ai16Kw[4] = { 0, 0, 0, 0 };
     int16_t ai16Lw[4] = { 0, 0, 0, 0 };
     int16_t i16SumW = 0;
-    int iCount = 0;
-    for (int i = 0; i < 4; i++) {
-        if (!apcK[i] || !apcK[i][0]) continue;
+    for (int i = 0; i < iCount; i++) {
         ai16Kw[i] = i16El15StripMeasureAa(apcK[i], el15FONT_MD);
         ai16Lw[i] = (apcL[i] && apcL[i][0]) ? i16El15StripMeasureAa(apcL[i], el15FONT_MD) : 0;
         i16SumW = (int16_t)(i16SumW + ai16Kw[i] + (ai16Lw[i] > 0 ? (5 + ai16Lw[i]) : 0));
-        iCount++;
     }
     int16_t i16Gap = 12;
     if (iCount > 1) {
@@ -186,8 +200,7 @@ static void vDrawFooterKeys(el15_strip_t *psSt,
     int16_t x = (int16_t)((320 - i16Span) / 2);
     if (x < 4) x = 4;
 
-    for (int i = 0; i < 4; i++) {
-        if (!apcK[i] || !apcK[i][0]) continue;
+    for (int i = 0; i < iCount; i++) {
         vEl15StripTextAa(psSt, x, 152, apcK[i], COL_KEY, el15FONT_MD);
         x = (int16_t)(x + ai16Kw[i] + 5);
         if (ai16Lw[i] > 0) {
@@ -199,7 +212,7 @@ static void vDrawFooterKeys(el15_strip_t *psSt,
 
 // ###################################### 1. MAIN / STANDBY ######################################
 
-static void vRenderMain(el15_strip_t *psSt, const el15_ui_state_t *psUi,
+static __attribute__((noinline)) void vRenderMain(el15_strip_t *psSt, const el15_ui_state_t *psUi,
                         const el15_ctrl_t *psCtrl, const el15_prof_store_t *psProf)
 {
     char acBuf[40];
@@ -244,16 +257,14 @@ static void vRenderMain(el15_strip_t *psSt, const el15_ui_state_t *psUi,
     snprintf(acBuf, sizeof(acBuf), "%.0f°C", psCtrl->safety.cfg.otp_c);
     vEl15StripTextRightAa(psSt, 308, 125, acBuf, COL_WARN, el15FONT_MD);
 
-    if (u8F == 0U) {
-        vDrawFooterKeys(psSt, "▲▼", "Focus", "◀▶", "Slot", "OK", "Load", "⚙", "Menu");
-    } else {
-        vDrawFooterKeys(psSt, "▲▼", "Focus", "OK", "OxP", "↩", "Mode", "⚙", "Menu");
-    }
+    vDrawFooter(psSt, (u8F == 0U)
+                ? "▲▼\tFocus\t◀▶\tSlot\tOK\tLoad\t⚙\tMenu"
+                : "▲▼\tFocus\tOK\tOxP\t↩\tMode\t⚙\tMenu");
 }
 
 // ###################################### 2. HOME CC/CV/CR/CP (Symmetric 3x39 px Grid) ###########
 
-static void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     char acBuf[32];
     uint8_t u8F = psUi->u8Focus % 3U;
@@ -337,13 +348,15 @@ static void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
     snprintf(acBuf, sizeof(acBuf), "%.0f°C", psCtrl->safety.cfg.otp_c);
     vEl15StripTextRightAa(psSt, 311, 129, acBuf, COL_WARN, el15FONT_MD);
 
+    char acFoot[64];
     const char *pcOkLbl = (u8F == 0U) ? "Edit" : ((u8F == 1U) ? "Plot" : "OxP");
-    vDrawFooterKeys(psSt, "▲▼", "Focus", "OK", pcOkLbl, "↩", "Mode", "⏻", "Load");
+    snprintf(acFoot, sizeof(acFoot), "▲▼\tFocus\tOK\t%s\t↩\tMode\t⏻\tLoad", pcOkLbl);
+    vDrawFooter(psSt, acFoot);
 }
 
 // ###################################### 3. HOME BATT (Borderless Flat Cards) ###################
 
-static void vRenderBatt(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderBatt(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     char acBuf[32];
     uint8_t u8F = psUi->u8Focus % 4U;
@@ -393,12 +406,14 @@ static void vRenderBatt(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
     vEl15StripTextCenterAa(psSt, 278, 125, "PLOT▶", COL_CYAN, el15FONT_MD);
 
     static const char *const apcOk[4] = { "Edit", "Cutoff", "Reset", "Plot" };
-    vDrawFooterKeys(psSt, "◀▶", "Focus", "OK", apcOk[u8F], "↩", "Mode", "⏻", "Run");
+    char acFoot[64];
+    snprintf(acFoot, sizeof(acFoot), "◀▶\tFocus\tOK\t%s\t↩\tMode\t⏻\tRun", apcOk[u8F]);
+    vDrawFooter(psSt, acFoot);
 }
 
 // ###################################### 4. HOME DCR (Borderless Flat Cards) ####################
 
-static void vRenderDcr(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderDcr(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     char acBuf[32];
     uint8_t u8F = psUi->u8Focus % 3U;
@@ -435,75 +450,53 @@ static void vRenderDcr(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el
     vEl15StripTextCenterAa(psSt, 266, 121, "RUN ▶", COL_WARN, el15FONT_MD);
 
     static const char *const apcOk[3] = { "Edit (I1)", "Edit (I2)", "Run Pulse" };
-    vDrawFooterKeys(psSt, "◀▶", "Focus", "OK", apcOk[u8F], "↩", "Mode", NULL, NULL);
+    char acFoot[64];
+    snprintf(acFoot, sizeof(acFoot), "◀▶\tFocus\tOK\t%s\t↩\tMode", apcOk[u8F]);
+    vDrawFooter(psSt, acFoot);
 }
 
 // ###################################### 5. MENU 2x4 GRID (Borderless Vector Tiles) #############
 
+// Compact vector bytecode for the 8 MENU icons: op 0=rect, 1=line, 2=muted rect, 3=outline
 static void vDrawMenuIcon(el15_strip_t *psSt, uint8_t u8Idx, int16_t cx, int16_t y, uint16_t u16Col)
 {
-    switch (u8Idx) {
-    case 0U: // MODE: lightning bolt
-        vEl15StripLine(psSt, (int16_t)(cx + 2), y, (int16_t)(cx - 5), (int16_t)(y + 8), u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx + 3), y, (int16_t)(cx - 4), (int16_t)(y + 8), u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 5), (int16_t)(y + 8), 11, 2, u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx + 4), (int16_t)(y + 8), (int16_t)(cx - 2), (int16_t)(y + 16), u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx + 5), (int16_t)(y + 8), (int16_t)(cx - 1), (int16_t)(y + 16), u16Col);
-        break;
-    case 1U: // PROTECT: shield
-        vEl15StripLine(psSt, cx, y, (int16_t)(cx + 7), (int16_t)(y + 3), u16Col);
-        vEl15StripLine(psSt, cx, y, (int16_t)(cx - 7), (int16_t)(y + 3), u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 7), (int16_t)(y + 3), 2, 7, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 6), (int16_t)(y + 3), 2, 7, u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx - 7), (int16_t)(y + 10), cx, (int16_t)(y + 16), u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx + 7), (int16_t)(y + 10), cx, (int16_t)(y + 16), u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 1), (int16_t)(y + 5), 3, 5, u16Col);
-        break;
-    case 2U: // GRAPHS: waveform pulse
-        vEl15StripRect(psSt, (int16_t)(cx - 10), (int16_t)(y + 12), 5, 2, u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx - 5), (int16_t)(y + 12), (int16_t)(cx - 2), (int16_t)(y + 2), u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx - 2), (int16_t)(y + 2),  (int16_t)(cx + 2), (int16_t)(y + 14), u16Col);
-        vEl15StripLine(psSt, (int16_t)(cx + 2), (int16_t)(y + 14), (int16_t)(cx + 5), (int16_t)(y + 7), u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 5), (int16_t)(y + 7), 6, 2, u16Col);
-        break;
-    case 3U: // PROFILES: stacked bars
-        vEl15StripRect(psSt, (int16_t)(cx - 8), (int16_t)(y + 2), 16, 3, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 8), (int16_t)(y + 7), 16, 3, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 8), (int16_t)(y + 12), 11, 3, u16Col);
-        break;
-    case 4U: // SENSE: 4W Kelvin terminals
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 2), 4, 4, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 5), (int16_t)(y + 2), 4, 4, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 5), (int16_t)(y + 3), 10, 2, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 11), 4, 4, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 5), (int16_t)(y + 11), 4, 4, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 5), (int16_t)(y + 12), 10, 2, u16Col);
-        break;
-    case 5U: // COMM: wireless bars
-        vEl15StripRect(psSt, (int16_t)(cx - 7), (int16_t)(y + 11), 4, 4, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 1), (int16_t)(y + 7),  3, 8, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 4), (int16_t)(y + 3),  3, 12, u16Col);
-        break;
-    case 6U: // SYSTEM: 3 sliders
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 3), 18, 2, COL_MUTED);
-        vEl15StripRect(psSt, (int16_t)(cx - 5), (int16_t)(y + 1), 4, 6, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 9), 18, 2, COL_MUTED);
-        vEl15StripRect(psSt, (int16_t)(cx + 2), (int16_t)(y + 7), 4, 6, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 14), 18, 2, COL_MUTED);
-        vEl15StripRect(psSt, (int16_t)(cx - 2), (int16_t)(y + 12), 4, 5, u16Col);
-        break;
-    default: // DIAG: IC chip
-        vEl15StripRectOutline(psSt, (int16_t)(cx - 6), (int16_t)(y + 3), 12, 11, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 3), (int16_t)(y + 6), 6, 5, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 5), 3, 2, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx - 9), (int16_t)(y + 10), 3, 2, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 6), (int16_t)(y + 5), 3, 2, u16Col);
-        vEl15StripRect(psSt, (int16_t)(cx + 6), (int16_t)(y + 10), 3, 2, u16Col);
-        break;
+    typedef struct { int8_t op, a, b, c, d; } ico_op_t;
+    static const ico_op_t kOps[] = {
+        // 0: MODE (lightning bolt, 0..4)
+        { 1,  2,  0, -5,  8 }, { 1,  3,  0, -4,  8 }, { 0, -5,  8, 11,  2 },
+        { 1,  4,  8, -2, 16 }, { 1,  5,  8, -1, 16 },
+        // 1: PROTECT (shield, 5..11)
+        { 1,  0,  0,  7,  3 }, { 1,  0,  0, -7,  3 }, { 0, -7,  3,  2,  7 },
+        { 0,  6,  3,  2,  7 }, { 1, -7, 10,  0, 16 }, { 1,  7, 10,  0, 16 }, { 0, -1,  5,  3,  5 },
+        // 2: GRAPHS (waveform pulse, 12..16)
+        { 0,-10, 12,  5,  2 }, { 1, -5, 12, -2,  2 }, { 1, -2,  2,  2, 14 },
+        { 1,  2, 14,  5,  7 }, { 0,  5,  7,  6,  2 },
+        // 3: PROFILES (stacked bars, 17..19)
+        { 0, -8,  2, 16,  3 }, { 0, -8,  7, 16,  3 }, { 0, -8, 12, 11,  3 },
+        // 4: SENSE (4W Kelvin terminals, 20..25)
+        { 0, -9,  2,  4,  4 }, { 0,  5,  2,  4,  4 }, { 0, -5,  3, 10,  2 },
+        { 0, -9, 11,  4,  4 }, { 0,  5, 11,  4,  4 }, { 0, -5, 12, 10,  2 },
+        // 5: COMM (wireless bars, 26..28)
+        { 0, -7, 11,  4,  4 }, { 0, -1,  7,  3,  8 }, { 0,  4,  3,  3, 12 },
+        // 6: SYSTEM (3 sliders, 29..34)
+        { 2, -9,  3, 18,  2 }, { 0, -5,  1,  4,  6 }, { 2, -9,  9, 18,  2 },
+        { 0,  2,  7,  4,  6 }, { 2, -9, 14, 18,  2 }, { 0, -2, 12,  4,  5 },
+        // 7: DIAG (IC chip, 35..40)
+        { 3, -6,  3, 12, 11 }, { 0, -3,  6,  6,  5 }, { 0, -9,  5,  3,  2 },
+        { 0, -9, 10,  3,  2 }, { 0,  6,  5,  3,  2 }, { 0,  6, 10,  3,  2 },
+    };
+    static const uint8_t kSpan[9] = { 0, 5, 12, 17, 20, 26, 29, 35, 41 };
+    uint8_t u8I = (u8Idx < 8U) ? u8Idx : 7U;
+    for (uint8_t i = kSpan[u8I]; i < kSpan[u8I + 1U]; i++) {
+        const ico_op_t *p = &kOps[i];
+        int16_t x0 = (int16_t)(cx + p->a), y0 = (int16_t)(y + p->b);
+        if (p->op == 1)      vEl15StripLine(psSt, x0, y0, (int16_t)(cx + p->c), (int16_t)(y + p->d), u16Col);
+        else if (p->op == 3) vEl15StripRectOutline(psSt, x0, y0, p->c, p->d, u16Col);
+        else                 vEl15StripRect(psSt, x0, y0, p->c, p->d, (p->op == 2) ? COL_MUTED : u16Col);
     }
 }
 
-static void vRenderMenu(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderMenu(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     static const char *const apcTitle[8] = {
         "MODE", "PROTECT", "GRAPHS", "PROFILES",
@@ -538,12 +531,12 @@ static void vRenderMenu(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
         vEl15StripTextCenterAa(psSt, (int16_t)(x + 37), (int16_t)(y + 42), pcSub,
                                (i == 4U && psCtrl->remote_sense) ? COL_VOLT : COL_MUTED, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼◀▶", "Tile", "OK", "Open", "↩", "Back", "Hold⚙", "Help");
+    vDrawFooter(psSt, "▲▼◀▶\tTile\tOK\tOpen\t↩\tBack\tHold⚙\tHelp");
 }
 
 // ###################################### 6. MODE SELECTOR (Borderless List) #####################
 
-static void vRenderMode(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
+static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
 {
     char acBuf[40];
     vEl15StripRoundRect(psSt, 4, 23, 312, 16, COL_BLUE_BG);
@@ -583,7 +576,7 @@ static void vRenderMode(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
         vEl15StripTextAa(psSt, 56, y, apcName[i], COL_TEXT, el15FONT_MD);
         vEl15StripTextRightAa(psSt, 309, y, apcRng[i], COL_MUTED, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼", "Mode", "OK", "Select", "↩", "Return", NULL, NULL);
+    vDrawFooter(psSt, "▲▼\tMode\tOK\tSelect\t↩\tReturn");
 }
 
 // ###################################### 7. GRAPHS V/I/P (Clean Tufte L-Axes) ###################
@@ -631,7 +624,7 @@ static uint8_t u8PlotScaleY(int32_t i32Val, int32_t i32Top)
     return (uint8_t)y;
 }
 
-static void vPreparePlotCache(const el15_ui_state_t *psUi, const el15_hist_t *psHist)
+static __attribute__((noinline)) void vPreparePlotCache(const el15_ui_state_t *psUi, const el15_hist_t *psHist)
 {
     const el15_plot_ctrl_t *psPlot = psUi ? psUi->psPlot : NULL;
     const el15_hist_t *psSrc = psPlot ? psEl15PlotSource(psPlot, psHist) : psHist;
@@ -673,7 +666,7 @@ static void vPreparePlotCache(const el15_ui_state_t *psUi, const el15_hist_t *ps
     }
 }
 
-static void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
+static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
                         const el15_ctrl_t *psCtrl, const el15_hist_t *psHist)
 {
     (void)psHist;
@@ -747,7 +740,7 @@ static void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
         vDrawPill(psSt, 34, 132, 48, 16, COL_WARN, COL_DARK, "HOLD");
         snprintf(acBuf, sizeof(acBuf), "%us | %s", (unsigned)(u32Win_ms / 1000U), bAnyT2 ? "T2" : "T1");
         vEl15StripTextAa(psSt, 88, 132, acBuf, COL_TEXT, el15FONT_MD);
-        vDrawFooterKeys(psSt, "▲▼", "Zoom", "◀▶", "Pan", "↩", "Live", NULL, NULL);
+        vDrawFooter(psSt, "▲▼\tZoom\t◀▶\tPan\t↩\tLive");
     } else {
         snprintf(acBuf, sizeof(acBuf), "%.2f V", psCtrl->meas.meas_v);
         vEl15StripTextAa(psSt, 34, 132, acBuf, COL_VOLT, el15FONT_MD);
@@ -757,13 +750,13 @@ static void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
         vEl15StripTextAa(psSt, 170, 132, acBuf, COL_POW, el15FONT_MD);
         snprintf(acBuf, sizeof(acBuf), "%us LIVE", (unsigned)(u32Win_ms / 1000U));
         vDrawPill(psSt, 240, 132, 74, 16, COL_PILL_BG, COL_TEXT, acBuf);
-        vDrawFooterKeys(psSt, "▲▼", "Win", "OK", "Hold", "◀", "Pan", "↩", "Back");
+        vDrawFooter(psSt, "▲▼\tWin\tOK\tHold\t◀\tPan\t↩\tBack");
     }
 }
 
 // ###################################### 8. PROTECT CONFIG (Borderless + Dual Md10x16) ##########
 
-static void vRenderProtect(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderProtect(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     static const char *const apcLbl[6] = {
         "OVP Over-Voltage", "OCP Over-Current", "OPP Over-Power",
@@ -796,7 +789,7 @@ static void vRenderProtect(el15_strip_t *psSt, const el15_ui_state_t *psUi, cons
         }
         vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acVal, u16Vc, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼", "Select", "OK", "Edit/Clr", "↩", "Return", NULL, NULL);
+    vDrawFooter(psSt, "▲▼\tSelect\tOK\tEdit/Clr\t↩\tReturn");
 }
 
 // ###################################### 9. PROFILES (Borderless + Dual Md10x16) ################
@@ -829,7 +822,7 @@ static void vFmtProfSetpoint(const el15_profile_t *psP, char *pcOut, size_t xSz)
     }
 }
 
-static void vRenderProfiles(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
+static __attribute__((noinline)) void vRenderProfiles(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
 {
     char acBuf[40];
     uint8_t u8Sel = psUi->u8Focus % el15PROF_MAX;
@@ -863,12 +856,13 @@ static void vRenderProfiles(el15_strip_t *psSt, const el15_ui_state_t *psUi, con
             vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), acBuf, COL_DIM, el15FONT_MD);
         }
     }
-    vDrawFooterKeys(psSt, "▲▼", "Slot", "◀▶", "Mode", "OK", bEdit ? "Edit" : "Load", "↩", "Back");
+    vDrawFooter(psSt, bEdit ? "▲▼\tSlot\t◀▶\tMode\tOK\tEdit\t↩\tBack"
+                            : "▲▼\tSlot\t◀▶\tMode\tOK\tLoad\t↩\tBack");
 }
 
 // ###################################### 9b. DIRECT PROFILE EDITOR (Borderless + Dual Md10x16) ##
 
-static void vRenderProfEdit(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
+static __attribute__((noinline)) void vRenderProfEdit(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
 {
     static const char *const apcLbl[9] = {
         "Name", "Mode", "Setpoint", "Cutoff Volt",
@@ -913,12 +907,12 @@ static void vRenderProfEdit(el15_strip_t *psSt, const el15_ui_state_t *psUi, con
         }
         vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acBuf, u16Vc, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼", "Field", "OK", "Edit", "↩", "Slots", NULL, NULL);
+    vDrawFooter(psSt, "▲▼\tField\tOK\tEdit\t↩\tSlots");
 }
 
 // ###################################### 10. COMM CONFIG (Borderless + Dual Md10x16) ############
 
-static void vRenderComm(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderComm(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     static const char *const apcLbl[6] = {
         "USB-C SCPI", "Bluetooth", "BT Profile",
@@ -943,12 +937,12 @@ static void vRenderComm(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
         else              { pcVal = psCtrl->remote_sense ? "4-WIRE" : "2-WIRE"; u16Vc = COL_VOLT; }
         vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), pcVal, u16Vc, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼", "Select", "OK", "Toggle", "↩", "Return", NULL, NULL);
+    vDrawFooter(psSt, "▲▼\tSelect\tOK\tToggle\t↩\tReturn");
 }
 
 // ###################################### 11. SYSTEM CONFIG (Borderless + Dual Md10x16) ##########
 
-static void vRenderSystem(el15_strip_t *psSt, const el15_ui_state_t *psUi,
+static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el15_ui_state_t *psUi,
                           const el15_ctrl_t *psCtrl, const el15_disp_pwr_t *psDisp)
 {
     static const char *const apcLbl[6] = {
@@ -987,12 +981,12 @@ static void vRenderSystem(el15_strip_t *psSt, const el15_ui_state_t *psUi,
         }
         vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acVal, u16Vc, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼", "Select", "OK", "Edit", "↩", "Return", NULL, NULL);
+    vDrawFooter(psSt, "▲▼\tSelect\tOK\tEdit\t↩\tReturn");
 }
 
 // ###################################### 12. DIAG INFO (Borderless Flat Cards) ##################
 
-static void vRenderDiag(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderDiag(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     uint8_t u8F = psUi->u8Focus % 3U;
 
@@ -1031,12 +1025,12 @@ static void vRenderDiag(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
     vEl15StripTextCenterAa(psSt, 266, 129, psCtrl->diag_unlocked ? "HOLD ⚙+OK" : "Lock DIAG",
                            COL_MUTED, el15FONT_MD);
 
-    vDrawFooterKeys(psSt, "◀▶", "Focus", "OK", "Exec", "↩", "Return", NULL, NULL);
+    vDrawFooter(psSt, "◀▶\tFocus\tOK\tExec\t↩\tReturn");
 }
 
 // ###################################### 13. SCPI HELP 3x3 MATRIX (Borderless Tiles) ############
 
-static void vRenderScpiHelpMatrix(el15_strip_t *psSt, const el15_ui_state_t *psUi)
+static __attribute__((noinline)) void vRenderScpiHelpMatrix(el15_strip_t *psSt, const el15_ui_state_t *psUi)
 {
     static const uint16_t au16Col[9] = {
         COL_CYAN, COL_GOOD, COL_CRIT,
@@ -1059,10 +1053,10 @@ static void vRenderScpiHelpMatrix(el15_strip_t *psSt, const el15_ui_state_t *psU
         vEl15StripTextCenterAa(psSt, (int16_t)(x + 50), (int16_t)(y + 6), t->pcTitle, COL_TEXT, el15FONT_MD);
         vEl15StripTextCenterAa(psSt, (int16_t)(x + 50), (int16_t)(y + 22), t->pcSub, COL_MUTED, el15FONT_MD);
     }
-    vDrawFooterKeys(psSt, "▲▼◀▶", "Topic", "OK", "Read", "↩", "Return", NULL, NULL);
+    vDrawFooter(psSt, "▲▼◀▶\tTopic\tOK\tRead\t↩\tReturn");
 }
 
-static void vRenderScpiTopic(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     uint8_t u8Topic = psUi->u8SubAction % el15HELP_TOPIC_COUNT;
     const el15_help_topic_t *t = psEl15HelpTopic(u8Topic);
@@ -1102,12 +1096,12 @@ static void vRenderScpiTopic(el15_strip_t *psSt, const el15_ui_state_t *psUi, co
         int16_t thY = (int16_t)(sbY + ((sbH - thH) * (int16_t)u8Top) / (int16_t)u8MaxTop);
         vEl15StripRect(psSt, 310, thY, 3, thH, COL_SEL);
     }
-    vDrawFooterKeys(psSt, "▲▼", "Line", "◀▶", "Page", "↩", "Topics", NULL, NULL);
+    vDrawFooter(psSt, "▲▼\tLine\t◀▶\tPage\t↩\tTopics");
 }
 
 // ###################################### 14. FAULT OVERLAY (WCAG AA Crimson) ####################
 
-static void vRenderFault(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
+static __attribute__((noinline)) void vRenderFault(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
 {
     char acBuf[44];
     vEl15StripRoundCard(psSt, 10, 24, 300, 122, COL_CRIT_BG, COL_CRIT);
@@ -1134,12 +1128,12 @@ static void vRenderFault(el15_strip_t *psSt, const el15_ctrl_t *psCtrl)
     vEl15StripRoundCard(psSt, 48, 108, 224, 26, COL_CRIT_BTN, COL_WARN);
     vEl15StripTextCenterAa(psSt, 160, 113, "OK / ↩ : CLEAR FAULT", COL_TEXT, el15FONT_MD);
 
-    vDrawFooterKeys(psSt, "OK/↩", "Clear Fault", "⏻", "Load Blocked", NULL, NULL, NULL, NULL);
+    vDrawFooter(psSt, "OK/↩\tClear Fault\t⏻\tLoad Blocked");
 }
 
 // ###################################### DIGIT-EDIT POPOVER (XL Hollow-Zero + Scrim) ############
 
-static void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE)
+static __attribute__((noinline)) void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE)
 {
     if (!psE || !psE->bActive || psE->u8TotalDigs == 0U || psE->u8TotalDigs > 7U) return;
 
@@ -1202,7 +1196,7 @@ static void vRenderNumEditPopover(el15_strip_t *psSt, const el15_num_edit_t *psE
 
 // ###################################### TEXT-EDIT POPOVER (Profile Name + Scrim) ###############
 
-static void vRenderTextEditPopover(el15_strip_t *psSt, const el15_text_edit_t *psT)
+static __attribute__((noinline)) void vRenderTextEditPopover(el15_strip_t *psSt, const el15_text_edit_t *psT)
 {
     if (!psT || !psT->bActive || psT->u8Len == 0U || psT->u8Len > el15TEXT_EDIT_MAX) return;
 
@@ -1357,7 +1351,7 @@ static void vResolveFocusHelp(el15_screen_e eScr, const el15_ui_state_t *psUi, e
     }
 }
 
-static void vRenderHelpOverlay(el15_strip_t *psSt, el15_screen_e eScr, const el15_ui_state_t *psUi)
+static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el15_screen_e eScr, const el15_ui_state_t *psUi)
 {
     vEl15StripDimRect(psSt, 0, 22, 320, 128);
 

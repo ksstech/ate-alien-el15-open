@@ -678,6 +678,14 @@ static void test_littlefs_storage_and_scpi_ota(void)
 
     char acHex[72];
     for (size_t off = 0U; off < sizeof(au8Img); off += 32U) {
+        if (off == 192U) {
+            // R2-01: Interleave LittleFS event/settings I/O mid-OTA while /ota/stage.bin is open
+            assert(xEl15StorageAppendEvent(&sSt, 5555U, -200, EL15_FLT_OTP) == 0);
+            assert(xEl15StorageReadEvent(&sSt, 0U, &sRdEvt) == 0 &&
+                   sRdEvt.u32Time_ms == 5555U && sRdEvt.i16Code == -200 &&
+                   sRdEvt.u16FaultMask == EL15_FLT_OTP);
+            assert(xEl15StorageSaveSettings(&sSt, &sCfgOut) == 0);
+        }
         for (size_t i = 0U; i < 32U; i++) {
             snprintf(&acHex[i * 2U], 3, "%02X", (unsigned)au8Img[off + i]);
         }
@@ -687,6 +695,8 @@ static void test_littlefs_storage_and_scpi_ota(void)
     assert(strcmp(exec_scpi("SYST:OTA:POS?"), "416") == 0);
     assert(strcmp(exec_scpi("SYST:OTA:VER?"), "1") == 0);
     assert(strcmp(exec_scpi("SYST:OTA:STAT?"), "VERIFIED,416,416") == 0);
+    assert(xEl15StorageReadEvent(&sSt, 0U, &sRdEvt) == 0 &&
+           sRdEvt.u32Time_ms == 5555U && sRdEvt.u16FaultMask == EL15_FLT_OTP);
     assert(bEl15OtaCanCommit(&sOta, &g_ctrl));
     exec_scpi("SYST:OTA:COMM");
     assert(psEl15ScpiEnv()->bOtaCommitReq == true);
@@ -1127,7 +1137,8 @@ static void test_audit_regressions(void)
     vEl15ScpiTick(301000U);
     assert(!g_ctrl.diag_unlocked && psEl15ScpiEnv()->i8FanPwmOverride == -1);
 
-    // D-07: Single-channel exclusive control lease + P1 emergency INP OFF override
+    // D-07 & R2-03: Single-channel exclusive control lease blocks mutators, *RST, *CLS, and BT atk-xtool;
+    // P1 emergency Load OFF from non-owning channel MUST ALWAYS SUCCEED
     assert(strcmp(exec_scpi_ch(0, "SYST:LOCK:OWN?"), "NONE") == 0);
     assert(strcmp(exec_scpi_ch(0, "SYST:LOCK:REQ?"), "1") == 0);
     assert(strcmp(exec_scpi_ch(1, "SYST:LOCK:REQ?"), "0") == 0);
@@ -1139,9 +1150,70 @@ static void test_audit_regressions(void)
     exec_scpi_ch(1, "CURR 5.0");
     assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4);
+
+    // R2-03: BT *RST must NOT reset controller or break USB's lease
+    exec_scpi_ch(1, "*RST");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert(strcmp(exec_scpi_ch(1, "SYST:LOCK:OWN?"), "USB") == 0);
+    assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4 && g_ctrl.load_on);
+
+    // R2-03: BT *CLS must NOT clear latched protection faults while USB holds lease
+    el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U);
+    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+    exec_scpi_ch(1, "*CLS");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+    exec_scpi_ch(0, "*CLS");
+    assert(!el15_safety_is_tripped(&g_ctrl.safety));
+
     // P1 Safety: INP OFF from non-owning channel MUST ALWAYS SUCCEED
+    exec_scpi_ch(0, "INP ON");
+    assert(g_ctrl.load_on);
     exec_scpi_ch(1, "INP OFF");
     assert(!g_ctrl.load_on);
+
+#if EL15_ENABLE_ATK_PROTO
+    // R2-03: BT binary atk-xtool mutators blocked while USB holds SYST:LOCK; emergency Load OFF allowed
+    {
+        mock_atk_tx_t sAtkTx = { .iLen = 0 };
+        el15_atk_proto_t sAtkLock;
+        vEl15AtkInit(&sAtkLock, &g_ctrl, xMockAtkTx, &sAtkTx, 20U);
+
+        uint8_t u8CvMode = 0x09U;
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x03U, &u8CvMode, 1U, 10U);
+        assert(g_ctrl.func == EL15_FUNC_CURR); // Blocked!
+
+        float fBadI = 9.0f;
+        uint8_t au8BadF[4];
+        memcpy(au8BadF, &fBadI, 4U);
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x04U, au8BadF, 4U, 20U);
+        assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4); // Blocked!
+
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x05U, au8BadF, 4U, 30U);
+        assert(fabs(g_ctrl.batt_a - 9.0) > 0.1); // Blocked!
+
+        const uint8_t au8Hack[4] = { 'H', 'A', 'C', 'K' };
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x06U, au8Hack, 4U, 40U);
+        assert(strcmp(g_ctrl.ble_name, "HACK") != 0); // Blocked!
+
+        uint8_t u8AtkOn = 0x04U;
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkOn, 1U, 50U);
+        assert(!g_ctrl.load_on); // Load ON blocked!
+
+        uint8_t u8AtkLock = 0x08U;
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkLock, 1U, 60U);
+        assert(!g_ctrl.panel_locked); // Panel lock blocked!
+
+        // USB turns load ON; BT binary 0x09 pure emergency Load OFF (0x00) MUST still succeed
+        exec_scpi_ch(0, "INP ON");
+        assert(g_ctrl.load_on);
+        uint8_t u8AtkOff = 0x00U;
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkOff, 1U, 70U);
+        assert(!g_ctrl.load_on); // P1 emergency OFF succeeded!
+    }
+#endif
+
     exec_scpi_ch(0, "SYST:LOCK:REL");
     assert(strcmp(exec_scpi_ch(0, "SYST:LOCK:OWN?"), "NONE") == 0);
 

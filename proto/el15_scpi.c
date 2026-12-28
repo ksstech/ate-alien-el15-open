@@ -22,14 +22,30 @@ static bool __attribute__((noinline)) bChanIsUsb(const scpi_t *psC)
     return (psC != NULL && psC->Chan == 0U);
 }
 
-static bool __attribute__((noinline)) bLockAllowsMutate(const scpi_t *psC)
+bool bEl15ScpiLockAllowsChan(uint8_t u8Chan)
 {
-    return (s_i8LockOwner < 0) || (psC != NULL && s_i8LockOwner == (int8_t)psC->Chan);
+    return (s_i8LockOwner < 0) || (s_i8LockOwner == (int8_t)u8Chan);
 }
 
 static bool __attribute__((noinline)) bUsbDiagMutateOk(const scpi_t *psC)
 {
-    return bChanIsUsb(psC) && bLockAllowsMutate(psC) && s_ctrl != NULL && s_ctrl->diag_unlocked;
+    return bChanIsUsb(psC) && s_ctrl != NULL && s_ctrl->diag_unlocked;
+}
+
+static int cmd_inp_set(scpi_t *c, const scpi_val_t *v, int n);
+
+// R2-03: Central SCPI control-lease gate enforcing SYST:LOCK on *RST, *CLS, and all mutating commands
+// while permitting read-only queries and P1 emergency INP/OUTP OFF from any channel.
+static bool cb_gate(const scpi_cmd_t *psCmd, bool bQuery)
+{
+    if (bQuery || bEl15ScpiLockAllowsChan((uint8_t)xScpiActiveChan())) {
+        return true;
+    }
+    // P1 Safety: let INPut/OUTPut handler allow OFF while blocking ON
+    if (psCmd && psCmd->pfSet == cmd_inp_set) {
+        return true;
+    }
+    return false;
 }
 
 static void vPersistSettingsCb(void)
@@ -236,7 +252,7 @@ static int cmd_inp_set(scpi_t *c, const scpi_val_t *v, int n)
     (void)n;
     bool bOn = (v[0].i != 0);
     // P1 Safety: INP OFF is ALWAYS permitted from any channel regardless of lease
-    if (bOn && !bLockAllowsMutate(c)) {
+    if (bOn && !bEl15ScpiLockAllowsChan(c ? c->Chan : 0U)) {
         return -221;
     }
     if (el15_ctrl_set_load(s_ctrl, bOn) != 0) {
@@ -257,8 +273,7 @@ static int cmd_inp_qry(scpi_t *c, const scpi_val_t *v, int n)
 
 static int cmd_prot_clear(scpi_t *c, const scpi_val_t *v, int n)
 {
-    (void)v; (void)n;
-    if (!bLockAllowsMutate(c)) return -221;
+    (void)c; (void)v; (void)n;
     el15_safety_clear(&s_ctrl->safety);
     return 0;
 }
@@ -272,8 +287,7 @@ static int cmd_prot_tripped(scpi_t *c, const scpi_val_t *v, int n)
 
 static int cmd_func_set(scpi_t *c, const scpi_val_t *v, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(c)) return -221;
+    (void)c; (void)n;
     el15_ctrl_set_func(s_ctrl, (el15_func_e)v[0].i);
     return 0;
 }
@@ -287,8 +301,7 @@ static int cmd_func_qry(scpi_t *c, const scpi_val_t *v, int n)
 
 static int cmd_mode_set(scpi_t *c, const scpi_val_t *v, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(c)) return -221;
+    (void)c; (void)n;
     el15_ctrl_set_opmode(s_ctrl, (el15_opmode_e)v[0].i);
     return 0;
 }
@@ -300,38 +313,30 @@ static int cmd_mode_qry(scpi_t *c, const scpi_val_t *v, int n)
     return 0;
 }
 
-static int __attribute__((noinline)) xSetD(scpi_t *c, double *pd, double v)
-{
-    if (!bLockAllowsMutate(c)) return -221;
-    *pd = v;
-    return 0;
-}
-
-static int cmd_curr_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)n; return xSetD(c, &s_ctrl->curr_a, v[0].d); }
+static int cmd_curr_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->curr_a = v[0].d; return 0; }
 static int cmd_curr_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->curr_a); return 0; }
-static int cmd_volt_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)n; return xSetD(c, &s_ctrl->volt_v, v[0].d); }
+static int cmd_volt_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->volt_v = v[0].d; return 0; }
 static int cmd_volt_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->volt_v); return 0; }
-static int cmd_res_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)n; return xSetD(c, &s_ctrl->res_ohm, v[0].d); }
+static int cmd_res_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->res_ohm = v[0].d; return 0; }
 static int cmd_res_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->res_ohm); return 0; }
-static int cmd_pow_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)n; return xSetD(c, &s_ctrl->pow_w, v[0].d); }
+static int cmd_pow_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->pow_w = v[0].d; return 0; }
 static int cmd_pow_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->pow_w); return 0; }
-static int cmd_dcr_i1_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; return xSetD(c, &s_ctrl->dcr_i1_a, v[0].d); }
+static int cmd_dcr_i1_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->dcr_i1_a = v[0].d; return 0; }
 static int cmd_dcr_i1_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->dcr_i1_a); return 0; }
-static int cmd_dcr_i2_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; return xSetD(c, &s_ctrl->dcr_i2_a, v[0].d); }
+static int cmd_dcr_i2_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->dcr_i2_a = v[0].d; return 0; }
 static int cmd_dcr_i2_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->dcr_i2_a); return 0; }
 
 // Native firmware advantage: FULL protection levels over SCPI!
-static int cmd_ovp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; return xSetD(c, &s_ctrl->safety.cfg.ovp_v, v[0].d); }
+static int cmd_ovp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ovp_v = v[0].d; return 0; }
 static int cmd_ovp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.ovp_v); return 0; }
-static int cmd_ocp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; return xSetD(c, &s_ctrl->safety.cfg.ocp_a, v[0].d); }
+static int cmd_ocp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ocp_a = v[0].d; return 0; }
 static int cmd_ocp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.4f", s_ctrl->safety.cfg.ocp_a); return 0; }
-static int cmd_opp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; return xSetD(c, &s_ctrl->safety.cfg.opp_w, v[0].d); }
+static int cmd_opp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.opp_w = v[0].d; return 0; }
 static int cmd_opp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->safety.cfg.opp_w); return 0; }
-static int cmd_otp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; return xSetD(c, &s_ctrl->safety.cfg.otp_c, v[0].d); }
+static int cmd_otp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.otp_c = v[0].d; return 0; }
 static int cmd_otp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.2f", s_ctrl->safety.cfg.otp_c); return 0; }
 static int cmd_uvp_set(scpi_t *c, const scpi_val_t *v, int n) {
-    (void)n;
-    if (!bLockAllowsMutate(c)) return -221;
+    (void)c; (void)n;
     s_ctrl->safety.cfg.uvp_v = v[0].d;
     s_ctrl->safety.cfg.uvp_enabled = (v[0].d > 0.0);
     return 0;
@@ -343,12 +348,12 @@ static int cmd_ocp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)
 static int cmd_opp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OPP) ? 1 : 0); return 0; }
 static int cmd_otp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OTP) ? 1 : 0); return 0; }
 
-static int cmd_sense_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; if (!bLockAllowsMutate(c)) return -221; s_ctrl->remote_sense = (v[0].i == 1); return 0; }
+static int cmd_sense_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->remote_sense = (v[0].i == 1); return 0; }
 static int cmd_sense_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_ctrl->remote_sense ? "EXT" : "INT"); return 0; }
 
-static int cmd_batt_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; if (!bLockAllowsMutate(c)) return -221; s_ctrl->batt_a = v[0].d; return 0; }
+static int cmd_batt_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->batt_a = v[0].d; return 0; }
 static int cmd_batt_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.5f", s_ctrl->batt_a); return 0; }
-static int cmd_bcut_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; if (!bLockAllowsMutate(c)) return -221; s_ctrl->batt_cutoff_v = v[0].d; return 0; }
+static int cmd_bcut_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->batt_cutoff_v = v[0].d; return 0; }
 static int cmd_bcut_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%.3f", s_ctrl->batt_cutoff_v); return 0; }
 
 static void reply_f_or_nan(scpi_t *c, double val, const char *fmt)
@@ -371,17 +376,16 @@ static int cmd_meas_dcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)
 static int cmd_temp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.temp_c, "%.2f"); return 0; }
 static int cmd_fan_qry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)s_ctrl->meas.fan_speed); return 0; }
 
-static int cmd_rem(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; if (!bLockAllowsMutate(c)) return -221; s_ctrl->panel_locked = true; return 0; }
-static int cmd_loc(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; if (!bLockAllowsMutate(c)) return -221; s_ctrl->panel_locked = false; return 0; }
+static int cmd_rem(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_ctrl->panel_locked = true; return 0; }
+static int cmd_loc(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_ctrl->panel_locked = false; return 0; }
 
-static int cmd_sav(scpi_t *c, const scpi_val_t *v, int n) { (void)n; if (!bLockAllowsMutate(c)) return -221; return (el15_ctrl_save(s_ctrl, (uint8_t)v[0].i) == 0) ? 0 : -222; }
-static int cmd_rcl(scpi_t *c, const scpi_val_t *v, int n) { (void)n; if (!bLockAllowsMutate(c)) return -221; return (el15_ctrl_recall(s_ctrl, (uint8_t)v[0].i) == 0) ? 0 : -221; }
+static int cmd_sav(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; return (el15_ctrl_save(s_ctrl, (uint8_t)v[0].i) == 0) ? 0 : -222; }
+static int cmd_rcl(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; return (el15_ctrl_recall(s_ctrl, (uint8_t)v[0].i) == 0) ? 0 : -221; }
 
-static int cmd_ble_en_set(scpi_t *c, const scpi_val_t *v, int n) { (void)n; if (!bLockAllowsMutate(c)) return -221; s_ctrl->bt_enabled = (v[0].i != 0); vPersistSettingsCb(); return 0; }
+static int cmd_ble_en_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->bt_enabled = (v[0].i != 0); vPersistSettingsCb(); return 0; }
 static int cmd_ble_en_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_ctrl->bt_enabled ? 1 : 0); return 0; }
 static int cmd_ble_nm_set(scpi_t *c, const scpi_val_t *v, int n) {
-    (void)n;
-    if (!bLockAllowsMutate(c)) return -221;
+    (void)c; (void)n;
     if (!bValidBleName(v[0].s)) {
         return -222;
     }
@@ -394,8 +398,7 @@ static int cmd_ble_nm_set(scpi_t *c, const scpi_val_t *v, int n) {
 static int cmd_ble_nm_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_ctrl->ble_name); return 0; }
 
 static int cmd_bt_fail_set(scpi_t *c, const scpi_val_t *v, int n) {
-    (void)n;
-    if (!bLockAllowsMutate(c)) return -221;
+    (void)c; (void)n;
     s_ctrl->bt_failsafe_off = (v[0].i != 0);
     vPersistSettingsCb();
     return 0;
@@ -419,13 +422,9 @@ static int cmd_lock_req_qry(scpi_t *c, const scpi_val_t *v, int n) {
 }
 
 static int cmd_lock_rel(scpi_t *c, const scpi_val_t *v, int n) {
-    (void)v; (void)n;
-    if (!c) return -221;
-    if (s_i8LockOwner < 0 || s_i8LockOwner == (int8_t)c->Chan) {
-        s_i8LockOwner = -1;
-        return 0;
-    }
-    return -221;
+    (void)c; (void)v; (void)n;
+    s_i8LockOwner = -1;
+    return 0;
 }
 
 static int cmd_lock_own_qry(scpi_t *c, const scpi_val_t *v, int n) {
@@ -439,7 +438,7 @@ static int cmd_diag_set(scpi_t *c, const scpi_val_t *v, int n)
 {
     (void)n;
     // D-01: Privileged DIAG unlock is strictly USB-only
-    if (!bChanIsUsb(c) || !bLockAllowsMutate(c)) return -221;
+    if (!bChanIsUsb(c)) return -221;
     s_ctrl->diag_unlocked = (v[0].i != 0);
     if (s_ctrl->diag_unlocked) {
         s_bDiagActivity = true;
@@ -455,7 +454,7 @@ static int cmd_diag_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)
 static int cmd_dfu_set(scpi_t *c, const scpi_val_t *v, int n)
 {
     (void)v; (void)n;
-    if (!bChanIsUsb(c) || !bLockAllowsMutate(c) || !s_ctrl->diag_unlocked) {
+    if (!bUsbDiagMutateOk(c)) {
         return -221; // USB-only boot-locked safety gate
     }
     el15_ctrl_set_load(s_ctrl, false);
@@ -467,8 +466,8 @@ static int cmd_mem_nst(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n
 
 static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psProf) return -221;
+    (void)psC; (void)n;
+    if (!s_sEnv.psProf) return -221;
     if (xEl15ProfSelect(s_sEnv.psProf, (uint8_t)psV[0].i, s_ctrl) != 0) return -221;
     if (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
         (void)xEl15StorageSaveProfiles(s_sEnv.psStorage, s_sEnv.psProf);
@@ -479,7 +478,7 @@ static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psProf || !s_ctrl) return -221;
+    if (!s_sEnv.psProf || !s_ctrl) return -221;
     uint8_t u8Slot = (uint8_t)psV[0].i;
     el15_profile_t sP;
     memset(&sP, 0, sizeof(sP));
@@ -516,8 +515,8 @@ static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdProfDel(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psProf) return -221;
+    (void)psC; (void)n;
+    if (!s_sEnv.psProf) return -221;
     if (xEl15ProfDelete(s_sEnv.psProf, (uint8_t)psV[0].i) != 0) return -221;
     if (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
         (void)xEl15StorageSaveProfiles(s_sEnv.psStorage, s_sEnv.psProf);
@@ -550,8 +549,8 @@ static int xCmdProfActQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdDispBrigSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psDisp) return -221;
+    (void)psC; (void)n;
+    if (!s_sEnv.psDisp) return -221;
     s_sEnv.psDisp->u8ActiveLvl = (uint8_t)psV[0].i;
     return 0;
 }
@@ -566,8 +565,8 @@ static int xCmdDispBrigQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdDispDimLvlSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psDisp) return -221;
+    (void)psC; (void)n;
+    if (!s_sEnv.psDisp) return -221;
     s_sEnv.psDisp->u8DimLvl = (uint8_t)psV[0].i;
     return 0;
 }
@@ -582,8 +581,8 @@ static int xCmdDispDimLvlQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdDispSavTimSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psDisp) return -221;
+    (void)psC; (void)n;
+    if (!s_sEnv.psDisp) return -221;
     s_sEnv.psDisp->u32SleepDelay_ms = (uint32_t)psV[0].i * 1000U;
     return 0;
 }
@@ -607,8 +606,8 @@ static int xCmdDispStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdPlotWinSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psHist) return -221;
+    (void)psC; (void)n;
+    if (!s_sEnv.psHist) return -221;
     return (xEl15HistSetWindow(s_sEnv.psHist, (uint32_t)psV[0].i) == 0) ? 0 : -222;
 }
 
@@ -622,8 +621,8 @@ static int xCmdPlotWinQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdBootSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC) || !s_ctrl) return -221;
+    (void)psC; (void)n;
+    if (!s_ctrl) return -221;
     s_ctrl->boot_mode = (uint8_t)psV[0].i;
     vPersistSettingsCb();
     return 0;
@@ -638,8 +637,7 @@ static int xCmdBootQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdRateSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)n;
-    if (!bLockAllowsMutate(psC)) return -221;
+    (void)psC; (void)n;
     int32_t r = psV[0].i;
     if (r != 40 && r != 90 && r != 180 && r != 350 && r != 660 && r != 1200 && r != 2000) {
         return -222;
@@ -706,8 +704,8 @@ static int xCmdLogSessQry(scpi_t *psC, const scpi_val_t *psV, int n)
 
 static int xCmdLogClear(scpi_t *psC, const scpi_val_t *psV, int n)
 {
-    (void)psV; (void)n;
-    if (!bLockAllowsMutate(psC) || !s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
+    (void)psC; (void)psV; (void)n;
+    if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
     (void)xEl15StorageClearSession(s_sEnv.psStorage);
     (void)xEl15StorageClearEvents(s_sEnv.psStorage);
     return 0;
@@ -716,7 +714,7 @@ static int xCmdLogClear(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaBeg(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
-    if (!bChanIsUsb(psC) || !bLockAllowsMutate(psC) || !s_sEnv.psOta || !psV[1].s) return -221;
+    if (!bChanIsUsb(psC) || !s_sEnv.psOta || !psV[1].s) return -221;
     const char *p = psV[1].s;
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
     if (strlen(p) != 8U) return -222;
@@ -737,7 +735,7 @@ static int xCmdOtaBeg(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaData(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
-    if (!bChanIsUsb(psC) || !bLockAllowsMutate(psC) || !s_sEnv.psOta || !psV[0].s) return -221;
+    if (!bChanIsUsb(psC) || !s_sEnv.psOta || !psV[0].s) return -221;
     s_bDiagActivity = true;
     return (xEl15OtaWriteHex(s_sEnv.psOta, psV[0].s) == 0) ? 0 : -221;
 }
@@ -772,7 +770,7 @@ static int xCmdOtaStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaAbort(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !bLockAllowsMutate(psC) || !s_sEnv.psOta) return -221;
+    if (!bChanIsUsb(psC) || !s_sEnv.psOta) return -221;
     vEl15OtaAbort(s_sEnv.psOta);
     s_sEnv.bOtaCommitReq = false;
     return 0;
@@ -781,7 +779,7 @@ static int xCmdOtaAbort(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaCommit(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !bLockAllowsMutate(psC) || !bEl15OtaCanCommit(s_sEnv.psOta, s_ctrl)) return -221;
+    if (!bChanIsUsb(psC) || !bEl15OtaCanCommit(s_sEnv.psOta, s_ctrl)) return -221;
     s_bDiagActivity      = true;
     s_sEnv.bOtaCommitReq = true;
     return 0;
@@ -1158,6 +1156,7 @@ int el15_scpi_init(el15_ctrl_t *ctrl, const char *idn)
     cfg.pfTst    = cb_tst;
     cfg.pfOper   = cb_oper;
     cfg.pfQues   = cb_ques;
+    cfg.pfGate   = cb_gate;
 
     if (xScpiStart(&cfg) != 0) {
         return -1;

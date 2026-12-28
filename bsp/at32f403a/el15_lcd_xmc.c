@@ -32,11 +32,20 @@ static void vPinCfg(uint32_t u32Port, uint8_t u8Pin, uint32_t u32Mode)
     }
 }
 
-static void vCmdSeq(uint8_t u8Cmd, const uint8_t *pu8Dat, uint8_t u8Len)
+// Compact bytecode replay: [len, cmd, d0..d(len-1)], 0xFE = delay(ms), 0xFF = end
+static void vRunLcdSeq(const uint8_t *pu8Seq)
 {
-    LCD_CMD_REG = u8Cmd;
-    for (uint8_t i = 0U; i < u8Len; i++) {
-        LCD_DATA_REG = pu8Dat[i];
+    while (*pu8Seq != 0xFFU) {
+        uint8_t u8Len = *pu8Seq++;
+        uint8_t u8Cmd = *pu8Seq++;
+        if (u8Len == 0xFEU) {
+            vLcdDelay_ms(u8Cmd);
+        } else {
+            LCD_CMD_REG = u8Cmd;
+            for (uint8_t i = 0U; i < u8Len; i++) {
+                LCD_DATA_REG = *pu8Seq++;
+            }
+        }
     }
 }
 
@@ -61,97 +70,73 @@ uint32_t u32El15LcdXmcGetCachedId(void)
 static void vInitJd9853(void)
 {
     // Exact verified JD9853 sequence from v2_seg1.bin:0x080090B4..0x08009310
-    static const uint8_t c_df[]  = { 0x98, 0x53 };
-    static const uint8_t c_de0[] = { 0x00 };
-    static const uint8_t c_b2[]  = { 0x30 };
-    static const uint8_t c_b7a[] = { 0x00, 0x29, 0x00, 0x51 };
-    static const uint8_t c_bba[] = { 0x3C, 0x2F, 0x66, 0x73, 0x63, 0xF0 };
-    static const uint8_t c_bc[]  = { 0x77 };
-    static const uint8_t c_c0[]  = { 0x24, 0xA4 };
-    static const uint8_t c_c1a[] = { 0x12 };
-    static const uint8_t c_c3[]  = { 0x7D, 0x07, 0x15, 0x07, 0xCB, 0x71, 0x72, 0x77 };
-    static const uint8_t c_c4a[] = { 0x00, 0x00, 0xA0, 0x79, 0x0A, 0x09, 0x16, 0x79, 0x0B, 0x0B, 0x16, 0x82 };
-    static const uint8_t c_c8[]  = {
-        0x3F, 0x39, 0x33, 0x30, 0x36, 0x3B, 0x36, 0x36, 0x32, 0x2E, 0x27, 0x15, 0x0F, 0x06, 0x00, 0x01,
-        0x3F, 0x39, 0x33, 0x30, 0x36, 0x3B, 0x36, 0x36, 0x32, 0x2E, 0x27, 0x15, 0x0F, 0x06, 0x00, 0x01
+    static const uint8_t k_au8Jd9853[] = {
+        2,  0xDF, 0x98, 0x53,
+        1,  0xDE, 0x00,
+        1,  0xB2, 0x30,
+        4,  0xB7, 0x00, 0x29, 0x00, 0x51,
+        6,  0xBB, 0x3C, 0x2F, 0x66, 0x73, 0x63, 0xF0,
+        1,  0xBC, 0x77,
+        2,  0xC0, 0x24, 0xA4,
+        1,  0xC1, 0x12,
+        8,  0xC3, 0x7D, 0x07, 0x15, 0x07, 0xCB, 0x71, 0x72, 0x77,
+        12, 0xC4, 0x00, 0x00, 0xA0, 0x79, 0x0A, 0x09, 0x16, 0x79, 0x0B, 0x0B, 0x16, 0x82,
+        32, 0xC8,
+            0x3F, 0x39, 0x33, 0x30, 0x36, 0x3B, 0x36, 0x36, 0x32, 0x2E, 0x27, 0x15, 0x0F, 0x06, 0x00, 0x01,
+            0x3F, 0x39, 0x33, 0x30, 0x36, 0x3B, 0x36, 0x36, 0x32, 0x2E, 0x27, 0x15, 0x0F, 0x06, 0x00, 0x01,
+        5,  0xD0, 0x04, 0x06, 0x6B, 0x0F, 0x00,
+        2,  0xD7, 0x00, 0x30,
+        1,  0xE6, 0x10,
+        1,  0xDE, 0x01,
+        1,  0xBB, 0x04,
+        1,  0xD7, 0x12,
+        5,  0xB7, 0x03, 0x13, 0xEF, 0x39, 0x39,
+        3,  0xC1, 0x14, 0x15, 0xC0,
+        2,  0xC2, 0x06, 0x3A,
+        2,  0xC4, 0x72, 0x12,
+        1,  0xBE, 0x00,
+        1,  0xDE, 0x02,
+        2,  0xE5, 0x00, 0x02,
+        2,  0xE5, 0x01, 0x02,
+        1,  0xDE, 0x00,
+        1,  0x35, 0x00,
+        1,  0x36, 0x60, // Landscape right-side-up on JD9853
+        1,  0x3A, 0x05, // RGB565
+        0,  0x11,       // SLPOUT
+        0xFE, 120,
+        1,  0xDE, 0x02,
+        2,  0xE5, 0x00, 0x02,
+        1,  0xDE, 0x00,
+        0,  0x29,       // DISPON
+        0xFE, 10,
+        0xFF
     };
-    static const uint8_t c_d0[]  = { 0x04, 0x06, 0x6B, 0x0F, 0x00 };
-    static const uint8_t c_d7a[] = { 0x00, 0x30 };
-    static const uint8_t c_e6[]  = { 0x10 };
-    static const uint8_t c_de1[] = { 0x01 };
-    static const uint8_t c_bbb[] = { 0x04 };
-    static const uint8_t c_d7b[] = { 0x12 };
-    static const uint8_t c_b7b[] = { 0x03, 0x13, 0xEF, 0x39, 0x39 };
-    static const uint8_t c_c1b[] = { 0x14, 0x15, 0xC0 };
-    static const uint8_t c_c2[]  = { 0x06, 0x3A };
-    static const uint8_t c_c4b[] = { 0x72, 0x12 };
-    static const uint8_t c_be[]  = { 0x00 };
-    static const uint8_t c_de2[] = { 0x02 };
-    static const uint8_t c_e5a[] = { 0x00, 0x02 };
-    static const uint8_t c_e5b[] = { 0x01, 0x02 };
-    static const uint8_t c_35[]  = { 0x00 };
-    static const uint8_t c_36[]  = { 0x60 }; // Landscape right-side-up on JD9853
-    static const uint8_t c_3a[]  = { 0x05 }; // RGB565
-
-    vCmdSeq(0xDFU, c_df,  sizeof(c_df));
-    vCmdSeq(0xDEU, c_de0, sizeof(c_de0));
-    vCmdSeq(0xB2U, c_b2,  sizeof(c_b2));
-    vCmdSeq(0xB7U, c_b7a, sizeof(c_b7a));
-    vCmdSeq(0xBBU, c_bba, sizeof(c_bba));
-    vCmdSeq(0xBCU, c_bc,  sizeof(c_bc));
-    vCmdSeq(0xC0U, c_c0,  sizeof(c_c0));
-    vCmdSeq(0xC1U, c_c1a, sizeof(c_c1a));
-    vCmdSeq(0xC3U, c_c3,  sizeof(c_c3));
-    vCmdSeq(0xC4U, c_c4a, sizeof(c_c4a));
-    vCmdSeq(0xC8U, c_c8,  sizeof(c_c8));
-    vCmdSeq(0xD0U, c_d0,  sizeof(c_d0));
-    vCmdSeq(0xD7U, c_d7a, sizeof(c_d7a));
-    vCmdSeq(0xE6U, c_e6,  sizeof(c_e6));
-    vCmdSeq(0xDEU, c_de1, sizeof(c_de1));
-    vCmdSeq(0xBBU, c_bbb, sizeof(c_bbb));
-    vCmdSeq(0xD7U, c_d7b, sizeof(c_d7b));
-    vCmdSeq(0xB7U, c_b7b, sizeof(c_b7b));
-    vCmdSeq(0xC1U, c_c1b, sizeof(c_c1b));
-    vCmdSeq(0xC2U, c_c2,  sizeof(c_c2));
-    vCmdSeq(0xC4U, c_c4b, sizeof(c_c4b));
-    vCmdSeq(0xBEU, c_be,  sizeof(c_be));
-    vCmdSeq(0xDEU, c_de2, sizeof(c_de2));
-    vCmdSeq(0xE5U, c_e5a, sizeof(c_e5a));
-    vCmdSeq(0xE5U, c_e5b, sizeof(c_e5b));
-    vCmdSeq(0xDEU, c_de0, sizeof(c_de0));
-    vCmdSeq(0x35U, c_35,  sizeof(c_35));
-    vCmdSeq(0x36U, c_36,  sizeof(c_36));
-    vCmdSeq(0x3AU, c_3a,  sizeof(c_3a));
-    LCD_CMD_REG = 0x11U; // SLPOUT
-    vLcdDelay_ms(120U);
-    vCmdSeq(0xDEU, c_de2, sizeof(c_de2));
-    vCmdSeq(0xE5U, c_e5a, sizeof(c_e5a));
-    vCmdSeq(0xDEU, c_de0, sizeof(c_de0));
-    LCD_CMD_REG = 0x29U; // DISPON
-    vLcdDelay_ms(10U);
+    vRunLcdSeq(k_au8Jd9853);
 }
 
 static void vInitSt7789v(void)
 {
     // Exact verified ST7789V sequence from v2_seg1.bin:0x08009650..0x08009746
-    LCD_CMD_REG = 0x11U;
-    vLcdDelay_ms(120U);
-    LCD_CMD_REG = 0x36U; LCD_DATA_REG = 0x70U;
-    LCD_CMD_REG = 0x3AU; LCD_DATA_REG = 0x05U;
-    LCD_CMD_REG = 0xB2U;
-    LCD_DATA_REG = 0x0CU; LCD_DATA_REG = 0x0CU; LCD_DATA_REG = 0x00U;
-    LCD_DATA_REG = 0x33U; LCD_DATA_REG = 0x33U;
-    LCD_CMD_REG = 0xB7U; LCD_DATA_REG = 0x35U;
-    LCD_CMD_REG = 0xBBU; LCD_DATA_REG = 0x1AU;
-    LCD_CMD_REG = 0xC0U; LCD_DATA_REG = 0x2CU;
-    LCD_CMD_REG = 0xC2U; LCD_DATA_REG = 0x01U;
-    LCD_CMD_REG = 0xC3U; LCD_DATA_REG = 0x0BU;
-    LCD_CMD_REG = 0xC4U; LCD_DATA_REG = 0x20U;
-    LCD_CMD_REG = 0xC6U; LCD_DATA_REG = 0x0FU;
-    LCD_CMD_REG = 0xD0U; LCD_DATA_REG = 0xA4U; LCD_DATA_REG = 0xA1U;
-    LCD_CMD_REG = 0x21U; // INVON (ST7789V IPS only)
-    LCD_CMD_REG = 0x29U;
-    vLcdDelay_ms(10U);
+    static const uint8_t k_au8St7789v[] = {
+        0,  0x11,
+        0xFE, 120,
+        1,  0x36, 0x70,
+        1,  0x3A, 0x05,
+        5,  0xB2, 0x0C, 0x0C, 0x00, 0x33, 0x33,
+        1,  0xB7, 0x35,
+        1,  0xBB, 0x1A,
+        1,  0xC0, 0x2C,
+        1,  0xC2, 0x01,
+        1,  0xC3, 0x0B,
+        1,  0xC4, 0x20,
+        1,  0xC6, 0x0F,
+        2,  0xD0, 0xA4, 0xA1,
+        0,  0x21, // INVON (ST7789V IPS only)
+        0,  0x29,
+        0xFE, 10,
+        0xFF
+    };
+    vRunLcdSeq(k_au8St7789v);
 }
 
 void vEl15LcdXmcInit(void)

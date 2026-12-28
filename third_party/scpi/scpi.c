@@ -33,6 +33,7 @@ static scpi_cfg_t sCfg = { .ErrDepth = 16, .nChan = 1 };
 static scpi_chan_t asChan[scpiCHAN_MAX];
 static const scpi_table_t * apTab[scpiTAB_MAX];
 static int nTab;
+static uint8_t sCurChan;
 
 static scpi_chan_t * psCh(int Chan) { return &asChan[(Chan >= 0 && Chan < sCfg.nChan) ? Chan : 0]; }
 
@@ -472,12 +473,14 @@ static void vDefault(const scpi_par_t * d, scpi_val_t * v) {
 
 bool bScpiGiven(const scpi_t * x, int i) { return i >= 0 && i < 32 && (x->Given >> i) & 1; }
 int xScpiChanNum(int Bit) { return sCfg.ChanFirst + Bit; }
+int xScpiActiveChan(void) { return (int) sCurChan; }
 
 // ######################################### dispatch ##############################################
 
 static bool bLocalOK(const scpi_cmd_t * c) { return c && (c->Flags & scpiCF_LOCAL_OK); }
 
 static void vOneMsg(scpi_t * x, char * pcMsg) {
+	sCurChan = x->Chan;
 	vSkipWs(&pcMsg);
 	if (*pcMsg == 0) return;
 	char * pcHdr = pcMsg, * p = pcMsg;

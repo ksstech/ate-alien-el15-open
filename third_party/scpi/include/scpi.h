@@ -181,6 +181,7 @@ uint8_t u8ScpiStb(int Chan);							// bit 2 EAV, 3 QUES summary, 5 ESB, 6 MSS, 7
 // helpers
 bool bScpiGiven(const scpi_t * psCtx, int i);			// parameter i was in the message
 int  xScpiChanNum(int Bit);								// channel number of mask bit Bit
+int  xScpiActiveChan(void);								// transport channel currently executing inside vScpiExec
 int  xScpiHelpStream(scpi_t * psCtx);					// all headers, one line, to the transport; -1 = none
 int  xScpiDumpJson(int (*pfWrite)(const void * p, int n, void * pvUd), void * pvUd);	// tables as JSON (reference)
 bool bScpiLineSecret(const char * pcLine);				// a program message of the line has a scpiCF_SECRET header

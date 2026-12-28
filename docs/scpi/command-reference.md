@@ -141,7 +141,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`; forces Load OFF first) | `-224` |
 | `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `1..9` `[A-Za-z0-9_-]` | Set/query Bluetooth broadcast name (programs `AT+SBN`/`AT+SSN` & persists) | `-222` |
 | `SYSTem:COMMunicate:BT:FAILsafe <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (def `1`) | Force remote-started load OFF on USB/BT link drop (persisted to LittleFS) | `-224` |
-| `SYSTem:LOCK:REQuest?` / `RELease` / `OWNer?` | `1\|0` / — / `NONE\|USB\|BT` | Single-channel exclusive control lease (P1 `INP OFF` always overrides) | `-221` |
+| `SYSTem:LOCK:REQuest?` / `RELease` / `OWNer?` | `1\|0` / — / `NONE\|USB\|BT` | Single-channel exclusive control lease (blocks non-owner mutators, `*RST`, `*CLS`, and BT binary `atk-xtool` `0x03`/`0x04`/`0x05`/`0x06`/`0x09`; P1 emergency Load OFF always overrides) | `-221` |
 | `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual fan PWM test override (**USB + `SYST:DIAG ON`**, un-overridable thermal floor at `OTP - 10 °C` / `NTC` / `OTP`) | `-221`, `-222` |
 | `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile **USB-only** unlock for `SYST:OTA:*`, `SYST:DFU`, `SYST:FAN:PWM`, and `DIAG:*` (auto-relocks on `*RST`, boot, or `5 min` idle) | `-221`, `-224` |
 | `SYSTem:DFU` | — | Reboot to stock DFU (`2E3C:5745`); **USB + `SYST:DIAG ON`** (hold `⚙` button during reboot) | `-221` |

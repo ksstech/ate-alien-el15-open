@@ -47,21 +47,21 @@ def ws_frame(text: str) -> bytes:
 async def ws_read_text(reader: asyncio.StreamReader) -> str | None:
     try:
         hdr = await reader.readexactly(2)
+        opcode = hdr[0] & 0x0F
+        if opcode == 0x8:  # close
+            return None
+        masked = (hdr[1] & 0x80) != 0
+        length = hdr[1] & 0x7F
+        if length == 126:
+            length = struct.unpack("!H", await reader.readexactly(2))[0]
+        elif length == 127:
+            length = struct.unpack("!Q", await reader.readexactly(8))[0]
+        if length > MAX_WS_FRAME_BYTES:
+            return None
+        mask = await reader.readexactly(4) if masked else b"\x00\x00\x00\x00"
+        payload = bytearray(await reader.readexactly(length))
     except asyncio.IncompleteReadError:
         return None
-    opcode = hdr[0] & 0x0F
-    if opcode == 0x8:  # close
-        return None
-    masked = (hdr[1] & 0x80) != 0
-    length = hdr[1] & 0x7F
-    if length == 126:
-        length = struct.unpack("!H", await reader.readexactly(2))[0]
-    elif length == 127:
-        length = struct.unpack("!Q", await reader.readexactly(8))[0]
-    if length > MAX_WS_FRAME_BYTES:
-        return None
-    mask = await reader.readexactly(4) if masked else b"\x00\x00\x00\x00"
-    payload = bytearray(await reader.readexactly(length))
     if masked:
         for i in range(length):
             payload[i] ^= mask[i & 3]

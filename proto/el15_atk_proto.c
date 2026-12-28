@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_atk_proto.c — Optional compile-gated Alientek atk-xtool BT protocol compatibility
 #include "el15_atk_proto.h"
+#include "el15_scpi.h"
 
 #if EL15_ENABLE_ATK_PROTO
 
@@ -137,7 +138,7 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         break;
     }
     case 0x03U: { // Mode: (work << 3) | meas -> CC 01, CV 09, CR 11, CP 19, CAP 02, DCR 0A
-        if (u8Len != 1U) return;
+        if (u8Len != 1U || !bEl15ScpiLockAllowsChan(1U)) return;
         uint8_t u8M = pu8Dat[0];
         el15_func_e   eFunc = psC->func;
         el15_opmode_e eOp   = psC->opmode;
@@ -156,7 +157,7 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         break;
     }
     case 0x04U: { // Setpoint (float32 for active basic mode)
-        if (u8Len != 4U) return;
+        if (u8Len != 4U || !bEl15ScpiLockAllowsChan(1U)) return;
         float fVal = fGetF32Le(pu8Dat);
         if (!isfinite((double)fVal)) return;
         double dVal = (double)fVal;
@@ -175,7 +176,7 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         break;
     }
     case 0x05U: { // Set CAP discharge current (float32 A)
-        if (u8Len != 4U) return;
+        if (u8Len != 4U || !bEl15ScpiLockAllowsChan(1U)) return;
         float fVal = fGetF32Le(pu8Dat);
         if (!isfinite((double)fVal) || (double)fVal < EL15_CURR_MIN || (double)fVal > EL15_CURR_MAX) return;
         psC->batt_a = (double)fVal;
@@ -183,7 +184,7 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         break;
     }
     case 0x06U: { // Set BLE name (10 B NUL-padded, 1..9 strict [A-Za-z0-9_-] chars; D-04)
-        if (u8Len == 0U || u8Len > 10U) return;
+        if (u8Len == 0U || u8Len > 10U || !bEl15ScpiLockAllowsChan(1U)) return;
         uint8_t u8Copy = 0U;
         while (u8Copy < u8Len && u8Copy < 9U && pu8Dat[u8Copy] != 0U) {
             if (!bValidBleNameChar(pu8Dat[u8Copy])) return;
@@ -231,12 +232,25 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
     case 0x09U: { // Control byte: bit0=panel_lock, bit1=clear_alarm, bit2=load_on
         if (u8Len != 1U) return;
         uint8_t u8Ctrl = pu8Dat[0];
-        psC->panel_locked = ((u8Ctrl & 0x01U) != 0U);
-        if (u8Ctrl & 0x02U) {
+        bool bWantLock = (u8Ctrl & 0x01U) != 0U;
+        bool bWantClr  = (u8Ctrl & 0x02U) != 0U;
+        bool bWantOn   = (u8Ctrl & 0x04U) != 0U;
+        if (!bEl15ScpiLockAllowsChan(1U)) {
+            // R2-03: Block load ON, alarm clear, or panel-lock mutation when USB holds lease;
+            // still permit P1 safety emergency Load OFF when no other state is mutated.
+            if (bWantOn || bWantClr || (bWantLock != psC->panel_locked)) {
+                return;
+            }
+            (void)el15_ctrl_set_load(psC, false);
+            uint8_t u8Echo = (uint8_t)((psC->panel_locked ? 0x01U : 0U) | (psC->load_on ? 0x04U : 0U));
+            vSendRsp(psAtk, 0x09U, &u8Echo, 1U);
+            break;
+        }
+        psC->panel_locked = bWantLock;
+        if (bWantClr) {
             el15_safety_clear(&psC->safety);
         }
         // P1: el15_ctrl_set_load rejects ON if fault still latched
-        bool bWantOn = (u8Ctrl & 0x04U) != 0U;
         if (el15_ctrl_set_load(psC, bWantOn) == 0 && bWantOn) {
             psC->load_started_remote = true;
         }

@@ -174,7 +174,7 @@ RAMFUNC int xEl15FlashOtaCommitFromRam(const uint8_t *pu8Image, uint32_t u32Size
     GPIO_CLR(GPIOA_BASE) = (1UL << 1) | (1UL << 2);
     DAC_D12RD = 0x0FFF0000UL;
     REG32(TMR2_BASE + 0x38UL) = 0UL;
-    (void)u32IrqSave();
+    uint32_t u32Primask = u32IrqSave();
     SYST_CSR = 0UL;
     USBD_CFG |= (1UL << 1); // PUO=1 clean USB detach before reboot
 
@@ -185,7 +185,13 @@ RAMFUNC int xEl15FlashOtaCommitFromRam(const uint8_t *pu8Image, uint32_t u32Size
         uint32_t u32SecAddr = el15FLASH_APP_BASE + s * el15FLASH_SECTOR_SZ;
         if (u32SecAddr < el15FLASH_APP_BASE ||
             el15FLASH_SECTOR_SZ > ((el15FLASH_APP_BASE + el15FLASH_APP_MAX_SZ) - u32SecAddr)) {
-            if (!bErasedAny) return -5;
+            if (!bErasedAny) {
+                // R2-02: Restore USB/SysTick/IRQs cleanly when returning to intact Flash
+                USBD_CFG &= ~(1UL << 1);
+                SYST_CSR = 7UL;
+                vIrqRestore(u32Primask);
+                return -5;
+            }
             break;
         }
         int iEr = -1;
@@ -194,7 +200,13 @@ RAMFUNC int xEl15FlashOtaCommitFromRam(const uint8_t *pu8Image, uint32_t u32Size
             iEr = xEraseSectorRam(u32SecAddr);
         }
         if (iEr != 0) {
-            if (!bErasedAny) return -3;
+            if (!bErasedAny) {
+                // R2-02: Restore USB/SysTick/IRQs cleanly when Sector 0 erase fails
+                USBD_CFG &= ~(1UL << 1);
+                SYST_CSR = 7UL;
+                vIrqRestore(u32Primask);
+                return -3;
+            }
             // A-12: Sector 0 already erased — never return to erased Flash; reboot from SRAM
             __asm__ volatile("dsb" ::: "memory");
             SCB_AIRCR = 0x05FA0004UL;

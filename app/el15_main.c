@@ -132,7 +132,7 @@ static void vHwGateOff(void)
 
 static void vShowToast(const char *pcMsg, bool bOk, uint32_t u32Now_ms);
 
-static void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
+static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
 {
     if (!g_sCtrl.load_on || el15_safety_is_tripped(&g_sCtrl.safety) ||
         bEl15CtrlHasLimitConflict(&g_sCtrl, NULL)) {
@@ -472,7 +472,7 @@ static void vLoadClampD(double *pdDst, double dVal, float fLo, float fHi)
     if (fv >= fLo && fv <= fHi) *pdDst = dVal;
 }
 
-static void vLoadSettingsFromFlash(void)
+static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
 {
     el15_settings_t sCfg;
     if (xEl15StorageLoadSettings(&g_sStorage, &sCfg) != 0) {
@@ -554,31 +554,70 @@ enum {
     EDIT_BATT_I, EDIT_BATT_CUT,
     EDIT_DCR_I1, EDIT_DCR_I2,
     EDIT_DISP_BRIG, EDIT_DISP_DIM,
-    EDIT_PROF_SET, EDIT_PROF_CUT, EDIT_PROF_OVP, EDIT_PROF_OCP, EDIT_PROF_OPP, EDIT_PROF_OTP
+    EDIT_PROF_CC, EDIT_PROF_CV, EDIT_PROF_CR, EDIT_PROF_CP,
+    EDIT_PROF_CUT, EDIT_PROF_OVP, EDIT_PROF_OCP, EDIT_PROF_OPP, EDIT_PROF_OTP,
+    EDIT_COUNT
 };
 
-static void vOpenNumEdit(uint8_t u8Target, const char *pcTitle, const char *pcUnit,
-                         float fCur, float fMin, float fMax, uint8_t u8Total, uint8_t u8Frac)
+typedef struct {
+    const char *pcTitle;
+    const char *pcUnit;
+    float       fMin;
+    float       fMax;
+    uint8_t     u8Total;
+    uint8_t     u8Frac;
+} el15_edit_meta_t;
+
+static const el15_edit_meta_t k_asEditMeta[EDIT_COUNT] = {
+    [EDIT_OVP]       = { "Edit OVP",      "V",   0.5f,  62.0f,  4U, 2U },
+    [EDIT_OCP]       = { "Edit OCP",      "A",   0.1f,  12.5f,  4U, 2U },
+    [EDIT_OPP]       = { "Edit OPP",      "W",   0.5f, 153.0f,  4U, 1U },
+    [EDIT_OTP]       = { "Edit OTP",      "°C", 50.0f,  90.0f,  2U, 0U },
+    [EDIT_UVP]       = { "Edit UVP",      "V",   0.0f,  60.0f,  4U, 2U },
+    [EDIT_SET_CC]    = { "CC Setpoint",   "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
+    [EDIT_SET_CV]    = { "CV Setpoint",   "V",   (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX, 4U, 2U },
+    [EDIT_SET_CR]    = { "CR Setpoint",   "Ω",   (float)EL15_RES_MIN,  (float)EL15_RES_MAX,  5U, 1U },
+    [EDIT_SET_CP]    = { "CP Setpoint",   "W",   0.0f,  (float)EL15_POW_MAX,  5U, 2U },
+    [EDIT_BATT_I]    = { "Edit Disch I",  "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
+    [EDIT_BATT_CUT]  = { "Edit Cutoff V", "V",   0.1f,  60.0f,  4U, 2U },
+    [EDIT_DCR_I1]    = { "Edit I1 Pulse", "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
+    [EDIT_DCR_I2]    = { "Edit I2 Pulse", "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
+    [EDIT_DISP_BRIG] = { "Brightness",    "/10", 1.0f,  10.0f,  2U, 0U },
+    [EDIT_DISP_DIM]  = { "Dim Level",     "/10", 0.0f,  10.0f,  2U, 0U },
+    [EDIT_PROF_CC]   = { "Prof Curr",     "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
+    [EDIT_PROF_CV]   = { "Prof Volt",     "V",   (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX, 4U, 2U },
+    [EDIT_PROF_CR]   = { "Prof Res",      "Ω",   (float)EL15_RES_MIN,  (float)EL15_RES_MAX,  5U, 1U },
+    [EDIT_PROF_CP]   = { "Prof Pow",      "W",   0.0f,  (float)EL15_POW_MAX,  5U, 2U },
+    [EDIT_PROF_CUT]  = { "Prof Cutoff",   "V",   0.1f,  60.0f,  4U, 2U },
+    [EDIT_PROF_OVP]  = { "Prof OVP",      "V",   0.5f,  62.0f,  4U, 2U },
+    [EDIT_PROF_OCP]  = { "Prof OCP",      "A",   0.1f,  12.5f,  4U, 2U },
+    [EDIT_PROF_OPP]  = { "Prof OPP",      "W",   0.5f, 153.0f,  4U, 1U },
+    [EDIT_PROF_OTP]  = { "Prof OTP",      "°C", 50.0f,  90.0f,  2U, 0U },
+};
+
+static __attribute__((noinline)) void vOpenNumEdit(uint8_t u8Target, float fCur, float fCapMax)
 {
+    if (u8Target >= EDIT_COUNT) return;
+    const el15_edit_meta_t *m = &k_asEditMeta[u8Target];
+    float fMin = m->fMin;
+    float fMax = (fCapMax > 0.0f && fCapMax < m->fMax) ? fCapMax : m->fMax;
     if (fMax < fMin) fMax = fMin;
     if (fCur > fMax) fCur = fMax;
     if (fCur < fMin) fCur = fMin;
     float fScale = 1.0f;
-    for (uint8_t i = 0U; i < u8Frac; i++) fScale *= 10.0f;
+    for (uint8_t i = 0U; i < m->u8Frac; i++) fScale *= 10.0f;
     el15_num_edit_t *e = &g_sUi.sEdit;
     e->bActive     = true;
-    e->pcTitle     = pcTitle;
-    e->pcUnit      = pcUnit;
+    e->pcTitle     = m->pcTitle;
+    e->pcUnit      = m->pcUnit;
     e->i32Val      = (int32_t)(fCur * fScale + 0.5f);
     e->i32Min      = (int32_t)(fMin * fScale + 0.5f);
     e->i32Max      = (int32_t)(fMax * fScale + 0.5f);
-    e->u8TotalDigs = u8Total;
-    e->u8FracDigs  = u8Frac;
-    e->u8CursorPos = (u8Frac > 0U) ? u8Frac : 0U;
+    e->u8TotalDigs = m->u8Total;
+    e->u8FracDigs  = m->u8Frac;
+    e->u8CursorPos = (m->u8Frac > 0U) ? m->u8Frac : 0U;
     e->u8TargetId  = u8Target;
 }
-
-static float fMinF(float a, float b) { return (a < b) ? a : b; }
 
 static bool bPersistProfiles(void)
 {
@@ -589,37 +628,32 @@ static bool bPersistProfiles(void)
     return (iRv == 0);
 }
 
-static void vCommitNumEdit(uint32_t u32Now_ms)
+static __attribute__((noinline)) void vPersistToast(const char *pcSaved, const char *pcRam, uint32_t u32Now_ms)
+{
+    bool bOk = bPersistSettings();
+    vShowToast(bOk ? pcSaved : pcRam, bOk, u32Now_ms);
+}
+
+static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
 {
     el15_num_edit_t *e = &g_sUi.sEdit;
     double dScale = 1.0;
     for (uint8_t i = 0U; i < e->u8FracDigs; i++) dScale *= 10.0;
     double dVal = (double)e->i32Val / dScale;
 
-    if (e->u8TargetId >= EDIT_PROF_SET) {
+    if (e->u8TargetId >= EDIT_PROF_CC) {
         uint8_t u8Slot = g_sUi.u8SubAction % el15PROF_MAX;
         el15_profile_t sP = g_sProf.asProf[u8Slot];
-        if (e->u8TargetId == EDIT_PROF_SET) {
-            if (sP.eOpMode == EL15_OPMODE_BATT || (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_CURR)) {
-                sP.u32Set_mA = (uint32_t)(dVal * 1000.0 + 0.5);
-            } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_VOLT) {
-                sP.u32Set_mV = (uint32_t)(dVal * 1000.0 + 0.5);
-            } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_RES) {
-                sP.u32Set_mOhm = (uint32_t)(dVal * 1000.0 + 0.5);
-            } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_POW) {
-                sP.u32Set_mW = (uint32_t)(dVal * 1000.0 + 0.5);
-            }
-        } else if (e->u8TargetId == EDIT_PROF_CUT) {
-            sP.u32BattCut_mV = (uint32_t)(dVal * 1000.0 + 0.5);
-        } else if (e->u8TargetId == EDIT_PROF_OVP) {
-            sP.u32Ovp_mV = (uint32_t)(dVal * 1000.0 + 0.5);
-        } else if (e->u8TargetId == EDIT_PROF_OCP) {
-            sP.u32Ocp_mA = (uint32_t)(dVal * 1000.0 + 0.5);
-        } else if (e->u8TargetId == EDIT_PROF_OPP) {
-            sP.u32Opp_mW = (uint32_t)(dVal * 1000.0 + 0.5);
-        } else if (e->u8TargetId == EDIT_PROF_OTP) {
-            sP.u16Otp_degC = (uint16_t)(dVal + 0.5);
-        }
+        uint32_t u32M = (uint32_t)(dVal * 1000.0 + 0.5);
+        if (e->u8TargetId == EDIT_PROF_CC)       sP.u32Set_mA     = u32M;
+        else if (e->u8TargetId == EDIT_PROF_CV)  sP.u32Set_mV     = u32M;
+        else if (e->u8TargetId == EDIT_PROF_CR)  sP.u32Set_mOhm   = u32M;
+        else if (e->u8TargetId == EDIT_PROF_CP)  sP.u32Set_mW     = u32M;
+        else if (e->u8TargetId == EDIT_PROF_CUT) sP.u32BattCut_mV = u32M;
+        else if (e->u8TargetId == EDIT_PROF_OVP) sP.u32Ovp_mV     = u32M;
+        else if (e->u8TargetId == EDIT_PROF_OCP) sP.u32Ocp_mA     = u32M;
+        else if (e->u8TargetId == EDIT_PROF_OPP) sP.u32Opp_mW     = u32M;
+        else if (e->u8TargetId == EDIT_PROF_OTP) sP.u16Otp_degC   = (uint16_t)(dVal + 0.5);
         e->bActive = false;
         (void)xEl15ProfSave(&g_sProf, u8Slot, &sP);
         bool bOk = bPersistProfiles();
@@ -649,7 +683,7 @@ static void vCommitNumEdit(uint32_t u32Now_ms)
     vShowToast(bSaved ? "Saved to Flash" : "Applied (RAM)", bSaved, u32Now_ms);
 }
 
-static void vHandleNumEditKey(uint8_t u8Key, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vHandleNumEditKey(uint8_t u8Key, uint32_t u32Now_ms)
 {
     el15_num_edit_t *e = &g_sUi.sEdit;
     if (u8Key == (uint8_t)el15KEY_LEFT) {
@@ -694,7 +728,7 @@ static void vActivateProfileSlot(uint8_t u8Slot, uint32_t u32Now_ms)
     vShowToast("Profile loaded", true, u32Now_ms);
 }
 
-static void vSaveCurrentToProfileSlot(uint8_t u8Slot, const char *pcName, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vSaveCurrentToProfileSlot(uint8_t u8Slot, const char *pcName, uint32_t u32Now_ms)
 {
     el15_profile_t sP;
     memset(&sP, 0, sizeof(sP));
@@ -758,7 +792,7 @@ static void vOpenProfileNameEdit(uint8_t u8Slot)
     }
 }
 
-static void vHandleTextEditKey(uint8_t u8Key, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vHandleTextEditKey(uint8_t u8Key, uint32_t u32Now_ms)
 {
     el15_text_edit_t *t = &g_sUi.sTextEdit;
     size_t xN = sizeof(k_acNameChars) - 1U;
@@ -813,7 +847,7 @@ static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
     }
 }
 
-static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
 {
     g_sHwDiag.i8LastKey = (int8_t)u8Key;
     vBeepStart(20U, u32Now_ms);
@@ -985,10 +1019,10 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
-                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, "CC Setpoint", "A", (float)g_sCtrl.curr_a,  0.0f, fMinF((float)EL15_CURR_MAX, (float)g_sCtrl.safety.cfg.ocp_a), 5U, 3U);
-                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, "CV Setpoint", "V", (float)g_sCtrl.volt_v,  (float)EL15_VOLT_MIN, fMinF((float)EL15_VOLT_MAX, (float)g_sCtrl.safety.cfg.ovp_v), 4U, 2U);
-                else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, "CR Setpoint", "Ω", (float)g_sCtrl.res_ohm, (float)EL15_RES_MIN, (float)EL15_RES_MAX, 5U, 1U);
-                else                                     vOpenNumEdit(EDIT_SET_CP, "CP Setpoint", "W", (float)g_sCtrl.pow_w,   0.0f, fMinF((float)EL15_POW_MAX, (float)g_sCtrl.safety.cfg.opp_w), 5U, 2U);
+                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, (float)g_sCtrl.curr_a,  (float)g_sCtrl.safety.cfg.ocp_a);
+                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, (float)g_sCtrl.volt_v,  (float)g_sCtrl.safety.cfg.ovp_v);
+                else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, (float)g_sCtrl.res_ohm, 0.0f);
+                else                                     vOpenNumEdit(EDIT_SET_CP, (float)g_sCtrl.pow_w,   (float)g_sCtrl.safety.cfg.opp_w);
             } else if (u8F == 1U) {
                 vNavPush(el15SCR_PLOT, 0U);
             } else {
@@ -1008,9 +1042,9 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 4U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
-                vOpenNumEdit(EDIT_BATT_I, "Edit Disch I", "A", (float)g_sCtrl.batt_a, 0.05f, fMinF((float)EL15_CURR_MAX, (float)g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
+                vOpenNumEdit(EDIT_BATT_I, (float)g_sCtrl.batt_a, (float)g_sCtrl.safety.cfg.ocp_a);
             } else if (u8F == 1U) {
-                vOpenNumEdit(EDIT_BATT_CUT, "Edit Cutoff V", "V", (float)g_sCtrl.batt_cutoff_v, 0.1f, fMinF(60.0f, (float)g_sCtrl.safety.cfg.ovp_v), 4U, 2U);
+                vOpenNumEdit(EDIT_BATT_CUT, (float)g_sCtrl.batt_cutoff_v, (float)g_sCtrl.safety.cfg.ovp_v);
             } else if (u8F == 2U) {
                 g_sCtrl.meas.ah = 0.0;
                 g_sCtrl.meas.wh = 0.0;
@@ -1032,8 +1066,8 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         } else if (u8Key == (uint8_t)el15KEY_RIGHT || u8Key == (uint8_t)el15KEY_DOWN) {
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
-            if (u8F == 0U)      vOpenNumEdit(EDIT_DCR_I1, "Edit I1 Pulse", "A", (float)g_sCtrl.dcr_i1_a, 0.05f, fMinF((float)EL15_CURR_MAX, (float)g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
-            else if (u8F == 1U) vOpenNumEdit(EDIT_DCR_I2, "Edit I2 Pulse", "A", (float)g_sCtrl.dcr_i2_a, 0.05f, fMinF((float)EL15_CURR_MAX, (float)g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
+            if (u8F == 0U)      vOpenNumEdit(EDIT_DCR_I1, (float)g_sCtrl.dcr_i1_a, (float)g_sCtrl.safety.cfg.ocp_a);
+            else if (u8F == 1U) vOpenNumEdit(EDIT_DCR_I2, (float)g_sCtrl.dcr_i2_a, (float)g_sCtrl.safety.cfg.ocp_a);
             else if (el15_ctrl_set_load(&g_sCtrl, true) == 0) vShowToast("DCR pulsing...", true, u32Now_ms);
             else                vShowToast("DCR BLOCKED (FAULT)", false, u32Now_ms);
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
@@ -1061,11 +1095,11 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8Focus = (uint8_t)((u8C + 5U) % 6U);
         else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 6U);
         else if (u8Key == (uint8_t)el15KEY_OK) {
-            if (u8C == 0U)      vOpenNumEdit(EDIT_OVP, "Edit OVP", "V",  (float)g_sCtrl.safety.cfg.ovp_v, 0.5f, 62.0f,  4U, 2U);
-            else if (u8C == 1U) vOpenNumEdit(EDIT_OCP, "Edit OCP", "A",  (float)g_sCtrl.safety.cfg.ocp_a, 0.1f, 12.5f,  4U, 2U);
-            else if (u8C == 2U) vOpenNumEdit(EDIT_OPP, "Edit OPP", "W",  (float)g_sCtrl.safety.cfg.opp_w, 0.5f, 153.0f, 4U, 1U);
-            else if (u8C == 3U) vOpenNumEdit(EDIT_OTP, "Edit OTP", "°C", (float)g_sCtrl.safety.cfg.otp_c, 50.0f, 90.0f, 2U, 0U);
-            else if (u8C == 4U) vOpenNumEdit(EDIT_UVP, "Edit UVP", "V",  (float)g_sCtrl.safety.cfg.uvp_v, 0.0f, 60.0f,  4U, 2U);
+            if (u8C == 0U)      vOpenNumEdit(EDIT_OVP, (float)g_sCtrl.safety.cfg.ovp_v, 0.0f);
+            else if (u8C == 1U) vOpenNumEdit(EDIT_OCP, (float)g_sCtrl.safety.cfg.ocp_a, 0.0f);
+            else if (u8C == 2U) vOpenNumEdit(EDIT_OPP, (float)g_sCtrl.safety.cfg.opp_w, 0.0f);
+            else if (u8C == 3U) vOpenNumEdit(EDIT_OTP, (float)g_sCtrl.safety.cfg.otp_c, 0.0f);
+            else if (u8C == 4U) vOpenNumEdit(EDIT_UVP, (float)g_sCtrl.safety.cfg.uvp_v, 0.0f);
             else {
                 el15_safety_clear(&g_sCtrl.safety);
                 if (!el15_safety_is_tripped(&g_sCtrl.safety)) {
@@ -1130,22 +1164,22 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             }
             case 2U:
                 if (sP.eOpMode == EL15_OPMODE_BATT || (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_CURR)) {
-                    vOpenNumEdit(EDIT_PROF_SET, "Prof Curr", "A", (float)sP.u32Set_mA * 1e-3f, 0.0f, fMinF((float)EL15_CURR_MAX, fPOcp), 5U, 3U);
+                    vOpenNumEdit(EDIT_PROF_CC, (float)sP.u32Set_mA * 1e-3f, fPOcp);
                 } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_VOLT) {
-                    vOpenNumEdit(EDIT_PROF_SET, "Prof Volt", "V", (float)sP.u32Set_mV * 1e-3f, (float)EL15_VOLT_MIN, fMinF((float)EL15_VOLT_MAX, fPOvp), 4U, 2U);
+                    vOpenNumEdit(EDIT_PROF_CV, (float)sP.u32Set_mV * 1e-3f, fPOvp);
                 } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_RES) {
-                    vOpenNumEdit(EDIT_PROF_SET, "Prof Res", "Ω", (float)sP.u32Set_mOhm * 1e-3f, (float)EL15_RES_MIN, (float)EL15_RES_MAX, 5U, 1U);
+                    vOpenNumEdit(EDIT_PROF_CR, (float)sP.u32Set_mOhm * 1e-3f, 0.0f);
                 } else if (sP.eOpMode == EL15_OPMODE_FIXED && sP.eFunc == EL15_FUNC_POW) {
-                    vOpenNumEdit(EDIT_PROF_SET, "Prof Pow", "W", (float)sP.u32Set_mW * 1e-3f, 0.0f, fMinF((float)EL15_POW_MAX, fPOpp), 5U, 2U);
+                    vOpenNumEdit(EDIT_PROF_CP, (float)sP.u32Set_mW * 1e-3f, fPOpp);
                 } else {
                     vShowToast("DCR uses I1/I2 on DCR screen", false, u32Now_ms);
                 }
                 break;
-            case 3U: vOpenNumEdit(EDIT_PROF_CUT, "Prof Cutoff", "V", (float)sP.u32BattCut_mV * 1e-3f, 0.1f, fMinF(60.0f, fPOvp), 4U, 2U); break;
-            case 4U: vOpenNumEdit(EDIT_PROF_OVP, "Prof OVP", "V", fPOvp, 0.5f, 62.0f,  4U, 2U); break;
-            case 5U: vOpenNumEdit(EDIT_PROF_OCP, "Prof OCP", "A", fPOcp, 0.1f, 12.5f,  4U, 2U); break;
-            case 6U: vOpenNumEdit(EDIT_PROF_OPP, "Prof OPP", "W", fPOpp, 0.5f, 153.0f, 4U, 1U); break;
-            case 7U: vOpenNumEdit(EDIT_PROF_OTP, "Prof OTP", "°C", (float)sP.u16Otp_degC, 50.0f, 90.0f, 2U, 0U); break;
+            case 3U: vOpenNumEdit(EDIT_PROF_CUT, (float)sP.u32BattCut_mV * 1e-3f, fPOvp); break;
+            case 4U: vOpenNumEdit(EDIT_PROF_OVP, fPOvp, 0.0f); break;
+            case 5U: vOpenNumEdit(EDIT_PROF_OCP, fPOcp, 0.0f); break;
+            case 6U: vOpenNumEdit(EDIT_PROF_OPP, fPOpp, 0.0f); break;
+            case 7U: vOpenNumEdit(EDIT_PROF_OTP, (float)sP.u16Otp_degC, 0.0f); break;
             case 8U:
                 sP.u8Sense4W = sP.u8Sense4W ? 0U : 1U;
                 (void)xEl15ProfSave(&g_sProf, u8Slot, &sP);
@@ -1165,16 +1199,13 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8C == 1U) {
                 g_sCtrl.bt_enabled = !g_sCtrl.bt_enabled;
-                bool bOk = bPersistSettings();
-                vShowToast(bOk ? "BLE state saved" : "BLE toggled", bOk, u32Now_ms);
+                vPersistToast("BLE state saved", "BLE toggled", u32Now_ms);
             } else if (u8C == 4U) {
                 g_sCtrl.bt_failsafe_off = !g_sCtrl.bt_failsafe_off;
-                bool bOk = bPersistSettings();
-                vShowToast(bOk ? "Failsafe saved" : "Failsafe toggled", bOk, u32Now_ms);
+                vPersistToast("Failsafe saved", "Failsafe toggled", u32Now_ms);
             } else if (u8C == 5U) {
                 g_sCtrl.remote_sense = !g_sCtrl.remote_sense;
-                bool bOk = bPersistSettings();
-                vShowToast(bOk ? "Sense mode saved" : "Sense toggled", bOk, u32Now_ms);
+                vPersistToast("Sense mode saved", "Sense toggled", u32Now_ms);
             } else {
                 vShowToast("Read-only / SCPI config", false, u32Now_ms);
             }
@@ -1190,9 +1221,9 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 6U);
         else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8C == 0U) {
-                vOpenNumEdit(EDIT_DISP_BRIG, "Brightness", "/10", (float)g_sDisp.u8ActiveLvl, 1.0f, 10.0f, 2U, 0U);
+                vOpenNumEdit(EDIT_DISP_BRIG, (float)g_sDisp.u8ActiveLvl, 0.0f);
             } else if (u8C == 1U) {
-                vOpenNumEdit(EDIT_DISP_DIM, "Dim Level", "/10", (float)g_sDisp.u8DimLvl, 0.0f, 10.0f, 2U, 0U);
+                vOpenNumEdit(EDIT_DISP_DIM, (float)g_sDisp.u8DimLvl, 0.0f);
             } else if (u8C == 2U) {
                 static const uint32_t au32Min[5] = { 0U, 1U, 5U, 10U, 30U };
                 uint32_t u32Cur = g_sDisp.u32SleepDelay_ms / 60000U;
@@ -1201,16 +1232,13 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
                 uint32_t u32Next = au32Min[(u8Idx + 1U) % 5U];
                 g_sDisp.u32SleepDelay_ms = u32Next * 60000U;
                 g_sDisp.u32DimDelay_ms   = (u32Next == 0U) ? 0U : ((u32Next == 1U) ? 30000U : (u32Next * 30000U));
-                bool bOk = bPersistSettings();
-                vShowToast(bOk ? "Saver time saved" : "Saver updated", bOk, u32Now_ms);
+                vPersistToast("Saver time saved", "Saver updated", u32Now_ms);
             } else if (u8C == 3U) {
                 g_sCtrl.buzzer_level = (uint8_t)((g_sCtrl.buzzer_level + 1U) % 5U);
-                bool bOk = bPersistSettings();
-                vShowToast(bOk ? "Buzzer saved" : "Buzzer updated", bOk, u32Now_ms);
+                vPersistToast("Buzzer saved", "Buzzer updated", u32Now_ms);
             } else if (u8C == 4U) {
                 g_sCtrl.boot_mode = (uint8_t)((g_sCtrl.boot_mode + 1U) % 7U);
-                bool bOk = bPersistSettings();
-                vShowToast(bOk ? "Boot screen saved" : "Boot screen updated", bOk, u32Now_ms);
+                vPersistToast("Boot screen saved", "Boot screen updated", u32Now_ms);
             } else {
                 el15_ctrl_reset(&g_sCtrl);
                 vEl15DispPwrInit(&g_sDisp, u32Now_ms);
@@ -1572,6 +1600,8 @@ int main(void)
                 WDT_CMD = WDT_CMD_RELOAD;
                 vEl15BspBtSetEnable(bBtEnabledHw);
                 WDT_CMD = WDT_CMD_RELOAD;
+                u32LastDrdy_ms = g_u32Ms;
+                el15_safety_hb_samp(&g_sCtrl.safety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after AT wait
             }
             if (g_sCtrl.ble_name_dirty && bBtEnabledHw) {
                 vHwGateOff();
@@ -1579,6 +1609,8 @@ int main(void)
                 WDT_CMD = WDT_CMD_RELOAD;
                 vEl15BspBtSetName(g_sCtrl.ble_name);
                 WDT_CMD = WDT_CMD_RELOAD;
+                u32LastDrdy_ms = g_u32Ms;
+                el15_safety_hb_samp(&g_sCtrl.safety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after AT wait
             }
             bool bBtConnNow = bEl15BspBtStatusPin();
             g_sHwDiag.u8BtPb8 = bBtConnNow ? 1U : 0U;
@@ -1672,6 +1704,8 @@ int main(void)
             if (psEnv && psEnv->u16AdcRate_sps != g_sAdc.u16Rate_sps && g_sAdc.eType != el15ADC_NONE) {
                 (void)eEl15AdcDetectAndInit(&g_sAdc, psEnv->u16AdcRate_sps);
                 u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
+                u32LastDrdy_ms = g_u32Ms;
+                el15_safety_hb_samp(&g_sCtrl.safety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after re-init
             }
             uint8_t u8FanPct = (psEnv && psEnv->i8FanPwmOverride >= 0)
                                    ? (uint8_t)psEnv->i8FanPwmOverride

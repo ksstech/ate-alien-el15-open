@@ -61,9 +61,9 @@ int xEl15OtaBegin(el15_ota_t *psOta, el15_ctrl_t *psCtrl, uint32_t u32Size, uint
     (void)lfs_remove(&psOta->psStorage->sLfs, "/log/session.old");
     (void)lfs_remove(&psOta->psStorage->sLfs, "/log/events.old");
 
-    // B-03: Keep staging file open across chunks to avoid per-chunk LittleFS metadata commits
+    // B-03 + R2-01: Keep staging file open across chunks using dedicated cache buffer
     memset(&psOta->sFc, 0, sizeof(psOta->sFc));
-    psOta->sFc.buffer = psOta->psStorage->au8FileBuf;
+    psOta->sFc.buffer = psOta->au8FileBuf;
     if (lfs_file_opencfg(&psOta->psStorage->sLfs, &psOta->sFile, "/ota/stage.bin",
                          LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &psOta->sFc) != LFS_ERR_OK) {
         psOta->eState = el15OTA_ERROR;
@@ -149,7 +149,7 @@ int xEl15OtaVerify(el15_ota_t *psOta)
     lfs_file_t sFile;
     struct lfs_file_config sFc;
     memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psOta->psStorage->au8FileBuf;
+    sFc.buffer = psOta->au8FileBuf;
     if (lfs_file_opencfg(&psOta->psStorage->sLfs, &sFile, "/ota/stage.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) {
         return -4;
     }

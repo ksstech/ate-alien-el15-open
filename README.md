@@ -28,7 +28,7 @@ Open-source **C11** firmware (`v0.1.16`) for the **Alientek EL15** (`AT32F403AVG
 1. **P1. Safety** — Default-OFF gate, latched hard-limit fault supervisor, `OxP` vs setpoint conflict lock, health-gated hardware watchdog, Stage 0 verified `1,024 KiB` Flash backup before first custom flash.
 2. **P2. Reliability and consistency** — Zero heap, exact-gap SPSC `el15_rx_ring` (no spliced SCPI lines), CRC32 `*SAV`/`*RCL` & LittleFS settings/profiles, boot-locked `SYST:DIAG` / `SYST:DFU` / `SYST:OTA`.
 3. **P3. Performance** — `240 MHz` Cortex-M4F + FPU + direct XMC 8-bit 8080 parallel LCD + `200 Hz` 24-bit ADC transient capture (`5/15/30/60/300 s` non-clearing plot ring).
-4. **P4. Efficiency** — Static accurately sized memory (`123.6 KiB` / `124 KiB` ZW Flash with `ATK_PROTO=1`, `121.8 KiB` with `ATK_PROTO=0`, `155.7 KiB` / `224 KiB` SRAM, `0 B` heap), `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
+4. **P4. Efficiency** — Static accurately sized memory (`121.4 KiB` / `124 KiB` ZW Flash with `ATK_PROTO=1`, `119.6 KiB` with `ATK_PROTO=0`, `156.0 KiB` / `224 KiB` SRAM, `0 B` heap), `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
 5. **P5. Documentation sync** — Maintain accurate, detailed documentation synchronized with all code, functionality, and UI changes.
 
 ## Quick Start

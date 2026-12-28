@@ -64,6 +64,7 @@ void vEl15ScpiBindPersistCb(el15_persist_fn pfCb, void *pvUd);
 void vEl15ScpiClearOtaCommitReq(void);
 void vEl15ScpiTick(uint32_t u32Now_ms);
 void vEl15ScpiReleaseLockForChan(uint8_t u8Chan);
+bool bEl15ScpiLockAllowsChan(uint8_t u8Chan);
 const el15_scpi_env_t *psEl15ScpiEnv(void);
 
 #ifdef __cplusplus
