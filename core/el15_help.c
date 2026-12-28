@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_help.c — 9-category BPE-compressed SCPI & Focus Help reference (0 B SRAM, 0 B heap)
 // Compressed tables generated deterministically by tools/gen_help_bpe.py into el15_help_data.h.
+#define EL15_HELP_DEFINE_TABLES
 #include "el15_help.h"
-#include "el15_help_data.h"
 
 #include <stddef.h>
 
-// G-04: Compile-time guarantee that caller decode buffers fit every BPE line & focus card + NUL
+// G-04 / P3-2: Compile-time guarantee that caller decode buffers fit every BPE line, card & body line + NUL
 _Static_assert(el15HELP_LINE_BUF_SZ > el15HELP_MAX_LINE_LEN, "el15HELP_LINE_BUF_SZ too small");
 _Static_assert(el15HELP_CARD_BUF_SZ > el15HELP_MAX_CARD_LEN, "el15HELP_CARD_BUF_SZ too small");
+_Static_assert(el15HELP_BODY_LINE_BUF_SZ > el15HELP_MAX_BODY_LINE_LEN, "el15HELP_BODY_LINE_BUF_SZ too small");
 
 static const el15_help_topic_t kTopics[el15HELP_TOPIC_COUNT] = {
     { "ieee", "IEEE / *",  "*IDN *RST",   0U, 14U },

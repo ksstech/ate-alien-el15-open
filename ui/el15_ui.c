@@ -1274,10 +1274,12 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
                           (psUi->u8HelpPage == 1U) ? "HELP 1/2" : "HELP 2/2", COL_KEY, el15FONT_MD);
     const char *p = pcBody;
     for (int i = 0; i < 5 && p && *p; i++) {
-        char acLn[44];
+        char acLn[el15HELP_BODY_LINE_BUF_SZ];
+        _Static_assert(sizeof(acLn) > el15HELP_MAX_BODY_LINE_LEN, "acLn smaller than longest focus body line");
         size_t k = 0U;
         while (*p && *p != '\n' && k + 1U < sizeof(acLn)) acLn[k++] = *p++;
         acLn[k] = '\0';
+        while (*p && *p != '\n') p++; // P3-2: Skip remainder of any over-long line so tail never spills
         if (*p == '\n') p++;
         uint16_t col = (i == 4) ? COL_CYAN : ((i == 3) ? COL_MUTED : COL_TEXT);
         vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 23 + i * 16), acLn, col, el15FONT_MD);
