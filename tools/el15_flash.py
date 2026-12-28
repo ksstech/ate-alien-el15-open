@@ -93,6 +93,7 @@ class _CtypesHidDevice:
         for cand in (
             "/opt/homebrew/lib/libhidapi.dylib",
             "/usr/local/lib/libhidapi.dylib",
+            "hidapi.dll",
             ctypes.util.find_library("hidapi"),
             ctypes.util.find_library("hidapi-hidraw"),
         ):
@@ -104,7 +105,10 @@ class _CtypesHidDevice:
             except OSError:
                 continue
         if lib is None:
-            raise RuntimeError("Missing 'hidapi'. Install 'pip install hidapi' or 'brew install hidapi'.")
+            raise RuntimeError(
+                "Missing 'hidapi'. Install via 'brew install hidapi' (macOS), "
+                "'sudo apt install libhidapi-hidraw0' (Linux), or 'pip install hidapi' (Windows)."
+            )
         self._lib = lib
         lib.hid_init.restype = ctypes.c_int
         lib.hid_enumerate.argtypes = [ctypes.c_ushort, ctypes.c_ushort]
@@ -297,7 +301,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
         print(f"Verifying and rebooting (AF 15, tag=0x{verify_byte:02X})...")
         r = xfer(dev, make_packet(0x15, 0x00, bytes([verify_byte])), timeout_ms=10000)
         if r and len(r) >= 5 and r[0] == 0xDF and r[1] == 0x15:
-            print(f"Verify status: 0x{r[4]:02X} (0x90 = OK)")
+            print(f"Verify status: 0x{r[4]:02X} (0x00/0x90 = OK)")
         else:
             print("No DF 15 reply (device may have already rebooted).")
         print("Done.")

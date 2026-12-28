@@ -1,10 +1,24 @@
+![Alientek EL15 Open Firmware](docs/assets/github-social-banner.png)
+
 # Alientek EL15 Open Firmware (`ate-alien-el15-open`)
 
 Open-source **C11** firmware (`v0.1.16`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
 
-> **Current Hardware Bring-Up Status (`v0.1.16`, HW 2.0 Silicon Verified):**
-> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware revision (`HW 2.0`) & factory serial in `*IDN?` and `DIAG`, JD9853/ST7789V LCD auto-detect, microscope-calibrated 16-screen high-legibility Focus-Ring UI (`Sm7x12` removed; proportional-advance hollow-zero `Md10x16` minimum font across all 16 screens, `22/125/20 px` bar/body/footer layout, `10×16` physical keycap icons `▲▼◀▶↩⚙⌂⏻`, tabular-digit tight-decimal `Lg14x24` + `XL 18×30` hero numerals with metrology-honest 5-digit auto-ranging `0.0000A -> 10.000A`, borderless flat elevated cards, symmetric `3×39 px` `LOAD` grid, WCAG AA crimson `FAULT`), 9-button keypad, Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 9-category SCPI Help Matrix, factory-calibrated `LTD2220` voltmeter/dual-bank ammeter (OEM Sector `501`, adaptive MUX-settling discard at `1200/2000 SPS` matching `40 SPS` accuracy to `<= 0.4 mV` vs Keysight 34465A across `5–40 V`, `0.016–0.041%`), active load sinking (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, and 2-step `DCR` pulse `+0.93 mΩ`), **`93 W` sustained dual-bank thermal soak (`3.9000 A`, `0.025%` vs EA-PS 2342-06B, auto fan ramp `0 → 1 → 2 → 3`)**, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` polarity protection trips (`0x0FFF0000` hard-OFF), `PA6` NTC temperature, `PA9` `4 kHz` fan PWM, `PA10` `4 kHz` piezo buzzer, `304 KiB` LittleFS persistence, dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
+> **Current Hardware Bring-Up Status (`v0.1.16`, Two Independent HW 2.0 Units Verified — `JD9853` & `ST7789V`):**
+> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware revision (`HW 2.0`) & factory serial in `*IDN?` and `DIAG`, **both `JD9853` (`0x985300`) and `ST7789V` (`0x858552`)** LCD auto-detect, microscope-calibrated 16-screen high-legibility Focus-Ring UI (`Sm7x12` removed; proportional-advance hollow-zero `Md10x16` minimum font across all 16 screens, `22/125/20 px` bar/body/footer layout, `10×16` physical keycap icons `▲▼◀▶↩⚙⌂⏻`, tabular-digit tight-decimal `Lg14x24` + `XL 18×30` hero numerals with metrology-honest 5-digit auto-ranging `0.0000A -> 10.000A`, borderless flat elevated cards, symmetric `3×39 px` `LOAD` grid, WCAG AA crimson `FAULT`), 9-button keypad, Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 9-category SCPI Help Matrix, factory-calibrated `LTD2220` voltmeter/dual-bank ammeter (OEM Sector `501`, adaptive MUX-settling discard at `1200/2000 SPS` matching `40 SPS` accuracy to `<= 0.7 mV`), active load sinking (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, and 2-step `DCR` pulse), **`93 W` sustained dual-bank thermal soak (`3.9000 A`, `0.025%` vs EA-PS 2342-06B, auto fan ramp `0 → 1 → 2 → 3`)**, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` polarity protection trips (`0x0FFF0000` hard-OFF), `PA6` NTC temperature, `PA9` `4 kHz` fan PWM, `PA10` `4 kHz` piezo buzzer, `304 KiB` LittleFS persistence, dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
 > - **Pending:** Full `150 W` soak (tested to `93 W` on `100 W` PSU channel) and physical **HW 1.x (`SC1641`)** silicon verification.
+
+## Live Hardware Screenshots (`320×170` IPS)
+
+| Live `LOAD` (`CC`, `12 V / 1.25 A`) | Live `PLOT` (`HOLD` Crosshair & Popup) |
+| :---: | :---: |
+| ![LOAD CC Live](docs/screenshots/05_load_cc.jpg) | ![PLOT HOLD Live](docs/screenshots/12_plot_hold.jpg) |
+
+| `MENU` (`2 × 4` Tile Grid) | `PROTECT` (`OVP/OCP/OPP/OTP/UVP`) |
+| :---: | :---: |
+| ![MENU](docs/screenshots/03_menu.jpg) | ![PROTECT](docs/screenshots/13_prot.jpg) |
+
+> **Browse all 27 actual hardware screenshots:** [docs/screenshots/README.md](docs/screenshots/README.md)
 
 ## Priorities (Strict Order)
 1. **P1. Safety** — Default-OFF gate, latched hard-limit fault supervisor, `OxP` vs setpoint conflict lock, health-gated hardware watchdog, Stage 0 verified `1,024 KiB` Flash backup before first custom flash.
@@ -25,21 +39,22 @@ Optional minimal build without `atk-xtool` binary compatibility:
 make arm-fw ATK_PROTO=0
 ```
 
-## Flashing & Hands-Free Updates
-> **First time converting an EL15?** Follow the complete beginner walkthrough in [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md).
+## Flashing & Hands-Free Updates (macOS, Linux & Windows)
+> **First time converting an EL15?** Follow the complete beginner walkthrough for **macOS, Linux, and Windows** in [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md).
 
 1. **Mandatory Stage 0 Backup (first time on any unit):** Flash `build/el15_dumper.atk` via `tools/el15_flash.py` (hold `⚙` while plugging USB-C for stock DFU `2E3C:5745`) and archive a double-read SHA-256 backup using `tools/el15_backup.py`.
 2. **Initial Open-Firmware Flash:** Flash `build/el15_open.atk` via `tools/el15_flash.py`.
-3. **Hands-Free SCPI OTA Updates (no DFU button needed):**
+3. **Hands-Free SCPI OTA Updates (no DFU button needed — auto-detects port on macOS, Linux & Windows):**
    ```bash
    python3 tools/el15_ota.py build/el15_open.bin
    ```
 
 ## Tools
-- [tools/el15_ota.py](tools/el15_ota.py) — Hands-free USB-CDC SCPI OTA updater (stages into LittleFS, verifies CRC32 + vectors, commits from SRAM).
+- [tools/el15_ota.py](tools/el15_ota.py) — Cross-platform hands-free USB-CDC SCPI OTA updater (macOS/Linux `termios`, Windows `pyserial`; stages into LittleFS, verifies CRC32 + vectors, commits from SRAM).
 - [tools/atk_tool.py](tools/atk_tool.py) — Inspect, unpack (XOR `A0 63 D0 3C`), and pack `.atk` firmware containers.
-- [tools/el15_flash.py](tools/el15_flash.py) — Standalone USB-HID DFU flasher (`2E3C:5745`, `AF 10`–`AF 15`).
-- [tools/el15_backup.py](tools/el15_backup.py) — Stage 0 CRC32 + SHA-256 verified `1,024 KiB` Flash backup client.
+- [tools/el15_flash.py](tools/el15_flash.py) — Standalone cross-platform USB-HID DFU flasher (`2E3C:5745`, `AF 10`–`AF 15`).
+- [tools/el15_backup.py](tools/el15_backup.py) — Cross-platform Stage 0 CRC32 + SHA-256 verified `1,024 KiB` Flash backup client.
+- [tools/el15_ui_capture.py](tools/el15_ui_capture.py) — Automated hands-free 27-screen SCPI + camera screenshot capture tool.
 - [tools/gen_fonts.swift](tools/gen_fonts.swift) — Regenerate 2-bit anti-aliased auto-fit `AvenirNext-DemiBold` + physical keycap icon font header (`ui/el15_fonts.h`).
 - [tools/gen_ui_mockups.py](tools/gen_ui_mockups.py) — Regenerate full-color `320×170` SVG mockups + [docs/ui/index.html](docs/ui/index.html).
 
@@ -53,8 +68,9 @@ Licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-
 Vendored `third_party/scpi/` retains its `MIT` license; `third_party/littlefs/` retains its `BSD-3-Clause` license.
 
 ## Documentation
-- [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md) — Complete beginner step-by-step EL15 conversion, backup, OTA, and stock-recovery guide
-- [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md) — Read-only OEM factory calibration math (`501`/`502`/`511`), adaptive MUX-settling discard, and live HW 2.0 bench metrology
+- [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md) — Complete beginner step-by-step EL15 conversion, backup, OTA, and stock-recovery guide (**macOS, Linux & Windows**)
+- [docs/screenshots/README.md](docs/screenshots/README.md) — All 27 live hardware UI screenshots (`v0.1.16`, `320×170` IPS)
+- [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md) — Read-only OEM factory calibration math (`501`/`502`/`511`), adaptive MUX-settling discard, and live dual-unit HW 2.0 bench metrology
 - [docs/scpi/command-reference.md](docs/scpi/command-reference.md) — Complete categorized SCPI-99 / Keysight EL30000 command & syntax reference
 - [docs/GUI_MENU.md](docs/GUI_MENU.md) — 9-button `320×170` Focus-Ring UI specification + [docs/ui/index.html](docs/ui/index.html)
 - [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Live-verified peripheral, pinout, calibration, and IRQ map

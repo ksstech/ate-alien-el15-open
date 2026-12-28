@@ -20,12 +20,18 @@ import hashlib
 import json
 import os
 import pathlib
-import select
 import struct
 import sys
-import termios
 import time
 import zlib
+
+try:
+    import select
+    import termios
+
+    _HAS_TERMIOS = True
+except ImportError:
+    _HAS_TERMIOS = False
 
 DMP_MAGIC_REQ = 0x5A
 DMP_MAGIC_RSP = 0xA5
@@ -217,10 +223,78 @@ class SerialCdcTransport:
         raise RuntimeError("Unreachable")
 
 
+class PySerialCdcTransport:
+    """Cross-platform pyserial transport (used on Windows where POSIX termios is absent)."""
+
+    def __init__(self, port: str, timeout_s: float = 2.0):
+        try:
+            import serial  # type: ignore
+        except ImportError as exc:
+            raise RuntimeError(
+                "Windows serial support requires pyserial. Install with: pip install pyserial"
+            ) from exc
+        self.timeout_s = timeout_s
+        self.ser = serial.Serial(port, baudrate=115200, timeout=timeout_s, write_timeout=timeout_s)
+        self.ser.reset_input_buffer()
+        self.ser.reset_output_buffer()
+
+    def close(self) -> None:
+        if getattr(self, "ser", None) is not None and self.ser.is_open:
+            self.ser.close()
+
+    def _read_exact(self, n: int) -> bytes:
+        out = bytearray()
+        deadline = time.monotonic() + self.timeout_s
+        while len(out) < n:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                raise TimeoutError(f"USB-CDC read timeout ({len(out)}/{n} bytes)")
+            self.ser.timeout = rem
+            chunk = self.ser.read(n - len(out))
+            if chunk:
+                out.extend(chunk)
+        return bytes(out)
+
+    def exchange(self, req: bytes) -> bytes:
+        for attempt in range(3):
+            try:
+                self.ser.reset_input_buffer()
+                self.ser.write(req)
+                self.ser.flush()
+                hdr = bytearray()
+                while True:
+                    b = self._read_exact(1)
+                    if b[0] == DMP_MAGIC_RSP:
+                        hdr.extend(b)
+                        break
+                hdr.extend(self._read_exact(8))
+                length = struct.unpack_from("<H", hdr, 7)[0]
+                if length > 1024:
+                    raise ValueError(f"Implausible response length: {length}")
+                tail = self._read_exact(length + 4)
+                return bytes(hdr) + tail
+            except (TimeoutError, ValueError):
+                if attempt == 2:
+                    raise
+                time.sleep(0.05)
+        raise RuntimeError("Unreachable")
+
+
+def open_cdc_transport(port: str, timeout_s: float = 2.0):
+    if _HAS_TERMIOS:
+        return SerialCdcTransport(port, timeout_s=timeout_s)
+    return PySerialCdcTransport(port, timeout_s=timeout_s)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Stage 0 EL15 verified flash backup client")
     p.add_argument("-o", "--out-dir", default="backup_el15", help="Output directory")
-    p.add_argument("-p", "--port", default=None, help="USB-CDC serial port (e.g. /dev/cu.usbmodemEL150001)")
+    p.add_argument(
+        "-p",
+        "--port",
+        default=None,
+        help="USB-CDC serial port (e.g. /dev/cu.usbmodemEL1500011, /dev/ttyACM0, or COM4)",
+    )
     p.add_argument("--reboot-dfu", action="store_true", help="Send DMP_CMD_REBOOT_DFU after verified backup")
     p.add_argument("--mock", action="store_true", help="Run against in-memory mock dumper")
     p.add_argument("--flash-kb", type=int, default=1024, help="Mock flash size in KB (AT32F403AVGT7 = 1024)")
@@ -229,9 +303,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.mock:
         transport = MockDumper(args.flash_kb)
     elif args.port:
-        transport = SerialCdcTransport(args.port)
+        transport = open_cdc_transport(args.port)
     else:
-        print("Specify --port <usb-cdc-tty> for live EL15 backup, or --mock to self-test.", file=sys.stderr)
+        print("Specify --port <usb-cdc-port> for live EL15 backup, or --mock to self-test.", file=sys.stderr)
         return 2
 
     try:

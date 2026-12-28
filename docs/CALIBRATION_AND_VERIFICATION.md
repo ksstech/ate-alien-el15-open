@@ -1,6 +1,6 @@
-# Calibration Architecture & Bench Verification (`v0.1.10`)
+# Calibration Architecture & Bench Verification (`v0.1.16`)
 
-This document describes how `ate-alien-el15-open` preserves and evaluates the Alientek EL15 factory calibration stored in internal Flash, how the 24-bit ADC and composite 16-bit dual-DAC control loop operate, and the live bench verification results measured on **HW 2.0** silicon.
+This document describes how `ate-alien-el15-open` preserves and evaluates the Alientek EL15 factory calibration stored in internal Flash, how the 24-bit ADC and composite 16-bit dual-DAC control loop operate, and the live bench verification results measured across **two independent HW 2.0 units** (`JD9853` `0x985300` and `ST7789V` `0x858552`).
 
 > [!IMPORTANT]
 > **P1 Safety & Factory Data Integrity:** Open firmware treats all OEM calibration, settings, bootloader, and unit-identity sectors (`0x080AF000..0x080FFFFF`) as **strictly read-only**. Factory calibration data is never erased, patched, or overwritten. Every unit retains its original factory calibration and can be restored to stock firmware at any time (see [CONVERSION_GUIDE.md](CONVERSION_GUIDE.md)).
@@ -166,6 +166,21 @@ Stepped on `EA-PS 2342-06B CH1` at `24.0 V`: `1.0 A → 2.0 A → 3.0 A → 3.90
 | **Polarity Sense (`PB9`)** | `0 V` vs `+3.0 V` forward input | `PB9` transitions `0 → 1`; `V > 1.0 V && PB9 == 0` latches `EL15_FLT_REV` |
 | **Piezo Buzzer (`PA10`)** | `4.0 kHz` `TMR1_CH3` (`DIV=599, PR=99`) | Audible `20 ms` key click, `120 ms` DCR completion beep, `200 ms` fault alarm |
 | **Hands-Free SCPI OTA** | `tools/el15_ota.py build/el15_open.bin` | Stages in LittleFS, verifies CRC32 + vector table, commits from SRAM without touching `0x08000000..0x08000FFF` or `0x080AF000..0x080FFFFF` |
+
+### 5.6 Cross-Unit Verification on Second HW 2.0 Board (`ST7789V` `0x858552`, `v0.1.16`)
+To verify that the open firmware generalizes cleanly across individual production units and both LCD controllers, a second unmodified stock EL15 (HW 2.0, `LTD2220` ADC, **`ST7789V` `0x858552`** LCD) was backed up via Stage 0 double-read SHA-256 and converted to `v0.1.16` with its untouched factory calibration sectors (`501`/`502`/`511`, whose raw shunt zero-offset differed by `~35,000` ADC counts from Unit #1):
+
+- **LCD Auto-Detect & LittleFS Safety:** `ST7789V` (`0x858552`) initialized cleanly on first boot with accurate RGB565 colors and orientation; `0x08062000..0x080ADFFF` (`304 KiB` LittleFS partition) confirmed `0` non-`0xFF` bytes prior to formatting.
+- **Sampling-Rate Consistency (`30.00 V`, `40..2000 SPS`):** `30.00231 V` (`40 SPS`), `30.00268 V` (`660 SPS`), `30.00212 V` (`1200 SPS`), `30.00160 V` (`2000 SPS`) — total spread **`0.71 mV` (`0.0024 %`)** across all rates, `0.00000 A` idle leakage.
+- **Active `CC` Single- & Dual-Bank Accuracy (`12.00 V` vs `EA-PS 2342-06B`):**
+  - `0.250 A` → `0.24974 A` (`+1.74 mA` vs PSU)
+  - `0.500 A` → `0.49987 A` (`+0.87 mA` vs PSU)
+  - `1.000 A` → `0.99987 A` (`+1.87 mA` vs PSU)
+  - `1.200 A` → `1.20003 A` (`+1.03 mA` vs PSU, single-bank ceiling)
+  - `1.500 A` → `1.49954 A` (`+0.54 mA` / `+0.036 %`, dual-bank handover)
+  - `2.000 A` → `1.99913 A` (`+0.13 mA` / `+0.007 %`, dual-bank)
+  - `3.000 A` → `2.99962 A` (`+2.62 mA` / `+0.087 %`, dual-bank)
+- **Active Modes (`12.00 V`):** `CR 20.0 Ω` → `20.016 Ω` (`+0.082 %`); `CP 10.0 W` → `9.9992 W` (`-0.008 %`); `CV 8.00 V` → `7.99896 V` (`-1.04 mV`); 2-step `DCR` pulse → `34.51 mΩ` with immediate P1 auto-OFF (`INP? = 0`); `SYST:ERR?` = `0,"No error"`.
 
 ---
 
