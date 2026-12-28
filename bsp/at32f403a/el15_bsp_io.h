@@ -47,8 +47,11 @@ void vEl15BspSetRemoteSense(bool bExt);
 // Sets PC9 TMR3_CH4 LCD backlight PWM duty (0..100 % at 1 kHz).
 void vEl15BspBacklightDuty_pct(uint8_t u8Duty_pct);
 
-// Sets PA9 TMR1_CH2 cooling fan PWM duty (0..100 % at 25 kHz; <10% = 0% OFF).
+// Sets PA9 TMR1_CH2 cooling fan PWM duty (0..100 % at 4 kHz; <10% = 0% OFF).
 void vEl15BspFanDuty_pct(uint8_t u8Duty_pct);
+
+// Sets PA10 TMR1_CH3 4 kHz piezo buzzer volume level (0 = OFF, 1..4 -> duty 3/6/9/12%).
+void vEl15BspBuzzerSet(uint8_t u8Level);
 
 // Reads single conversion from ADC2_IN6 (PA6, 12-bit 0..4095).
 uint16_t u16El15BspAdc2Read(void);

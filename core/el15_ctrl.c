@@ -65,6 +65,8 @@ void el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void))
     el15_safety_init(&c->safety, gate_off_cb);
     c->bt_enabled = true;
     strncpy(c->ble_name, "EL15", sizeof(c->ble_name) - 1);
+    c->hw_rev10 = 20U;
+    strncpy(c->serial, "SN000000", sizeof(c->serial) - 1);
     c->meas.temp_c = 25.0;
     el15_ctrl_reset(c);
 }

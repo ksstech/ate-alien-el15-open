@@ -747,8 +747,12 @@ static void vRenderDiag(el15_strip_t *psSt, const el15_ui_state_t *psUi, const e
 {
     uint8_t u8F = psUi->u8Focus % 3U;
 
+    char acIdn[44];
     vEl15StripRoundCard(psSt, 6, 24, 308, 58, COL_CARD, COL_BORDER);
-    vEl15StripTextAa(psSt, 14, 28, "ALIENTEK,EL15-OPEN,HW0001,v" EL15_FW_VERSION, COL_TEXT, el15FONT_SM);
+    snprintf(acIdn, sizeof(acIdn), "EL15-OPEN v%s  HW%u.%u  %.12s",
+             EL15_FW_VERSION, (unsigned)(psCtrl->hw_rev10 / 10U),
+             (unsigned)(psCtrl->hw_rev10 % 10U), psCtrl->serial);
+    vEl15StripTextAa(psSt, 14, 28, acIdn, COL_TEXT, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 41, "MCU: AT32F403A @ 240MHz  RAM: 224KB", COL_MUTED, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 54, "FLASH: 1024KB  LFS: 304KB  BL: SAFE", COL_MUTED, el15FONT_SM);
     vEl15StripTextAa(psSt, 14, 67, "SELF-TEST: PASS  SCPI: USB + BLE/ATK", COL_GREEN, el15FONT_SM);

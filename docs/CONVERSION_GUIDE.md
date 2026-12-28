@@ -1,6 +1,6 @@
 # Alientek EL15 — Step-by-Step Conversion Guide (Beginner Friendly)
 
-This guide walks a first-time user from an unmodified stock **Alientek EL15** DC electronic load to running **`ate-alien-el15-open` (`v0.1.8`)** with native **SCPI over USB-C** (single cable for power and control) and **SCPI over Bluetooth**.
+This guide walks a first-time user from an unmodified stock **Alientek EL15** DC electronic load to running **`ate-alien-el15-open` (`v0.1.9`)** with native **SCPI over USB-C** (single cable for power and control) and **SCPI over Bluetooth**.
 
 Every command, address, and expected response in this document is verified against the source files in this repository. Follow the steps **in exact order**. Do not skip **Phase 3 (Mandatory Flash Backup)**.
 
@@ -15,10 +15,10 @@ Every command, address, and expected response in this document is verified again
 > 3. **Never unplug the USB-C cable while Flash erase or write is in progress.**
 
 > [!IMPORTANT]
-> **Current Firmware Scope (`v0.1.8`):**
-> - **Working and live-verified on EL15 HW 2.0:** Stage 0 `1,024 KiB` Flash backup, color LCD (`JD9853` / `ST7789V` auto-detect), 16-screen Focus-Ring UI, 9-button keypad, factory-calibrated voltmeter and dual-bank ammeter (OEM Sector `501`), active load regulation (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`) using composite `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502`), live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` protection trips (`0x0FFF0000` hard-OFF), heatsink NTC temperature, `25 kHz` cooling fan PWM, `304 KiB` LittleFS persistent settings and 8 profiles, USB-C CDC SCPI, Bluetooth (`BLE FFF0` + Classic `SPP`) SCPI + optional `atk-xtool` compatibility, on-device Context & SCPI Help, and hands-free SCPI OTA ([README.md](../README.md#L5-L7)).
-> - **Pending:** `DCR` 2-step pulse sequencer (pressing `⏻` on `DCR` shows `DCR pulse pending` — [app/el15_main.c](../app/el15_main.c#L723-L726)), `PA10` buzzer driver, and full `150 W` thermal soak.
-> - **Hardware Revision Note:** `v0.1.8` is live-verified on **HW 2.0 (`LTD2220` ADC)**. **HW 1.x (`SC1641` ADC)** auto-detection is implemented from verified disassembly ([docs/DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md#L10-L15)) and host unit tests, but is **unverified on physical HW 1.x silicon**.
+> **Current Firmware Scope (`v0.1.9`):**
+> - **Working and live-verified on EL15 HW 2.0:** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware version (`HW 2.0`) and factory serial in `*IDN?` and `DIAG`, color LCD (`JD9853` / `ST7789V` auto-detect), 16-screen Focus-Ring UI, 9-button keypad, factory-calibrated voltmeter and dual-bank ammeter (OEM Sector `501`), active load regulation (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, and 2-step `DCR` pulse measurement) using composite `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502`), live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` protection trips (`0x0FFF0000` hard-OFF), heatsink NTC temperature, `4 kHz` cooling fan PWM (`PA9`) and piezo buzzer (`PA10`), `304 KiB` LittleFS persistent settings and 8 profiles, USB-C CDC SCPI, Bluetooth (`BLE FFF0` + Classic `SPP`) SCPI + optional `atk-xtool` compatibility, on-device Context & SCPI Help, and hands-free SCPI OTA ([README.md](../README.md#L5-L7)).
+> - **Pending:** Full `150 W` thermal soak test.
+> - **Hardware Revision Note:** `v0.1.9` is live-verified on **HW 2.0 (`LTD2220` ADC)**. **HW 1.x (`SC1641` ADC)** auto-detection is implemented from verified disassembly ([docs/DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md#L10-L15)) and host unit tests, but is **unverified on physical HW 1.x silicon**.
 
 > [!TIP]
 > **Can You Break (Brick) Your EL15 or Go Back to Stock?**
@@ -277,7 +277,7 @@ Check that `Flash:` reports `1024 KB` and `SRAM:` reports `224 KB`.
    - **What you should see on the EL15 LCD:**
      - The color IPS screen lights up cleanly in landscape orientation on the **`MAIN / STANDBY`** screen (`LOAD:OFF`, live passive voltmeter `0.000 V`, heatsink temperature `~25–30 °C`, `PROF` selector, and bottom `OxP` protection summary).
      - The cooling fan stays **OFF** at idle.
-     - On first boot, the firmware automatically formats the verified empty `304 KiB` LittleFS partition (`0x08062000..0x080ADFFF`) and loads your unit's factory calibration read-only from sectors `501` (`0x080FA800`) and `502` (`0x080FB000`) ([app/el15_main.c](../app/el15_main.c#L1160-L1175)).
+     - On first boot, the firmware automatically formats the verified empty `304 KiB` LittleFS partition (`0x08062000..0x080ADFFF`) and loads your unit's factory calibration and identity read-only from sectors `501` (`0x080FA800`), `502` (`0x080FB000`), and `511` (`0x080FF800`) ([app/el15_main.c](../app/el15_main.c#L1247-L1275)).
 
 ---
 
@@ -334,7 +334,7 @@ Try these two quick checks on the EL15:
    EOF
    ```
    **What you should see:**
-   - `*IDN?` → `ALIENTEK,EL15-OPEN,HW0001,0.1.8`
+   - `*IDN?` → `ALIENTEK,EL15-OPEN,<factory_serial>,0.1.9-HW2.0`
    - `SYST:ERR?` → `0,"No error"`
    - `MEAS:VOLT?` → `0.0000` (with terminals open)
    - `SYST:MEAS:TEMP?` → room/heatsink temperature in `°C` (for example `27.4`)
@@ -345,7 +345,7 @@ Try these two quick checks on the EL15:
 
 ### Step 5.3 — Verify Bluetooth (Optional)
 
-By default, Bluetooth is enabled at boot ([app/el15_main.c](../app/el15_main.c#L1151)):
+By default, Bluetooth is enabled at boot ([app/el15_main.c](../app/el15_main.c#L1238)):
 - **BLE device name:** `EL15_BLE` (GATT service `0xFFF0`, notify `0xFFF1`, write `0xFFF2`)
 - **Classic BT SPP name:** `EL15_SPP`
 - You can toggle Bluetooth ON/OFF on the device under **`MENU → COMM → Bluetooth`** or via SCPI (`SYST:COMM:BLE:ENAB 1|0`).
@@ -413,7 +413,7 @@ Because open firmware never overwrites the stock DFU bootloader (`0x080C8000..0x
 | `No /dev/cu.usbmodem* port found` when running `el15_ota.py` on Linux | Default auto-detect checks macOS `/dev/cu.usbmodem*` paths | Pass your Linux port explicitly: `python3 tools/el15_ota.py -p /dev/ttyACM0 build/el15_open.bin` ([tools/el15_ota.py](../tools/el15_ota.py#L55-L61)). |
 | `Device ID mismatch` in `el15_flash.py` | Connected USB HID device does not have EL15 ID `07 03` | Confirm you are probing an Alientek EL15. Do **not** use `--force` on an unknown device. |
 | Pressing `⏻` shows `Select MODE first` or `SET > OxP LIMIT!` | Active screen is `MAIN` (standby) or setpoint exceeds `OVP`/`OCP`/`OPP` | Select a mode (`MODE → CC/CV/CR/CP/BATT`) and ensure setpoint is within active protection limits. |
-| `SYST:DFU` or `DIAG → ENTER DFU` reboots back into open firmware | Reset requires **`⚙`** held during startup so the Stage-1 boot stub jumps to `0x080C8000` ([app/el15_main.c](../app/el15_main.c#L1415-L1419)) | Hold **`⚙`** while triggering DFU, or simply unplug USB-C, hold **`⚙`**, and plug USB-C back in. |
+| `SYST:DFU` or `DIAG → ENTER DFU` reboots back into open firmware | Reset requires **`⚙`** held during startup so the Stage-1 boot stub jumps to `0x080C8000` ([app/el15_main.c](../app/el15_main.c#L1525-L1529)) | Hold **`⚙`** while triggering DFU, or simply unplug USB-C, hold **`⚙`**, and plug USB-C back in. |
 | Unit seems frozen or OTA failed midway | Interrupted commit or stuck state | Unplug USB-C, hold **`⚙`**, plug USB-C back in → stock DFU (`2E3C:5745`) recovers the unit every time. Re-flash `build/el15_open.atk` via [Phase 4](#phase-4--flash-the-open-firmware-first-time-install). |
 
 ---

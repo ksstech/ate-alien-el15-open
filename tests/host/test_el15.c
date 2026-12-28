@@ -922,6 +922,23 @@ static void test_oem_factory_cal(void)
     assert(bEl15CalTrimFine(2000U, 0.005f, sCal.sDac.fCc1Slope, sCal.sDac.fFineGain, &u16Next));
     assert(u16Next < 2000U && u16Next > 1900U);
     assert(!bEl15CalTrimFine(320U, 0.05f, sCal.sDac.fCc1Slope, sCal.sDac.fFineGain, &u16Next));
+
+    // Sector 511 (0x080FF800) Key 0xF0 unit identity (HW 2.0 + 12-char factory serial)
+    uint8_t au8Sec511[el15CAL_OEM_SEC511_LEN];
+    memset(au8Sec511, 0xFF, sizeof(au8Sec511));
+    au8Sec511[0] = 0xAAU; au8Sec511[1] = 0xAAU;
+    const uint8_t au8IdRec[21] = {
+        0x07U, 0x03U, 0x14U, 0x00U, 0x22U, 0xB1U,
+        '1','2','3','4','5','6','7','8','9','0','1','2',
+        0x19U, 0x02U, 0x14U
+    };
+    for (size_t i = 0U; i < sizeof(au8IdRec); i++) {
+        au8Sec511[2U + i * 2U] = 0xF0U;
+        au8Sec511[3U + i * 2U] = au8IdRec[i];
+    }
+    el15_unit_id_t sId;
+    assert(bEl15CalLoadOemUnitId(&sId, au8Sec511, sizeof(au8Sec511)));
+    assert(sId.bValid && sId.u8HwRev10 == 20U && strcmp(sId.acSerial, "123456789012") == 0);
     printf("[PASS] test_oem_factory_cal\n");
 }
 

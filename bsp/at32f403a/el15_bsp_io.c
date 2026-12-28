@@ -152,6 +152,13 @@ void vEl15BspFanDuty_pct(uint8_t u8Duty_pct)
     TMR1_C2DT = (uint32_t)u8Duty_pct;
 }
 
+void vEl15BspBuzzerSet(uint8_t u8Level)
+{
+    if (u8Level > 4U) u8Level = 4U;
+    // Verified v2_seg1:0x0800340A: TMR1_CH3 (PA10, 4 kHz piezo) duty = level * 3 (0..12%)
+    TMR1_C3DT = (uint32_t)u8Level * 3UL;
+}
+
 uint16_t u16El15BspAdc2Read(void)
 {
     ADC2_OSQ1 = 0UL;       // 1 conversion
@@ -183,12 +190,12 @@ void vEl15BspIoInit(void)
     // Disable JTAG (keep SWD) to release PB3 (v2_seg1:0x08013E86)
     IOMUX_REMAP6 = (IOMUX_REMAP6 & ~(7UL << 16)) | (2UL << 16);
 
-    // PA9 (TMR1_CH2 = cooling fan PWM) + PA10 (TMR1_CH3 = buzzer), v2_seg1:0x08003290..0x080033DC
-    // APB2*2 = 240 MHz: DIV=95 -> 2.5 MHz tick, PR=99 -> 25 kHz PWM; C2DT=0 (fan OFF), C3DT=0 (buzzer OFF)
+    // PA9 (TMR1_CH2 = cooling fan PWM) + PA10 (TMR1_CH3 = 4 kHz piezo buzzer), v2_seg1:0x08003290..0x08003460
+    // APB2*2 = 240 MHz: DIV=599 -> 400 kHz tick, PR=99 -> 4.0 kHz PWM (250 us period); C2DT=0, C3DT=0
     IOMUX_REMAP4 = (IOMUX_REMAP4 & ~0xFUL) | 1UL;
     vGpioCfgPin(GPIOA_BASE, 9U, 0xBU);  // PA9 AF PP 50 MHz (fan PWM)
     vGpioCfgPin(GPIOA_BASE, 10U, 0xBU); // PA10 AF PP 50 MHz (buzzer)
-    TMR1_DIV   = 95UL;
+    TMR1_DIV   = 599UL;
     TMR1_PR    = 99UL;
     TMR1_C2DT  = 0UL;                   // Fan OFF at boot
     TMR1_C3DT  = 0UL;                   // Buzzer OFF at boot

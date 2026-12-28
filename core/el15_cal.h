@@ -17,6 +17,15 @@ extern "C" {
 #define el15CAL_OEM_SEC501_LEN  2048UL
 #define el15CAL_OEM_SEC502_ADDR 0x080FB000UL
 #define el15CAL_OEM_SEC502_LEN  2048UL
+#define el15CAL_OEM_SEC511_ADDR 0x080FF800UL
+#define el15CAL_OEM_SEC511_LEN  2048UL
+
+// Verified OEM unit identity record (Sector 511 0x080FF800, Key 0xF0 / 0x00, 21 B)
+typedef struct {
+    uint8_t u8HwRev10;     // Hardware revision x10 (0x14=20 -> HW 2.0, 0x0A=10 -> HW 1.0)
+    char    acSerial[16];  // 12-char factory ASCII serial number
+    bool    bValid;
+} el15_unit_id_t;
 
 // Verified P1 HARD-OFF dual-DAC code (v2_seg1:0x080098C8): DAC1=0, DAC2=4095 (inverting vernier)
 #define el15DAC_HARD_OFF        0x0FFF0000UL
@@ -68,6 +77,9 @@ bool     bEl15CalLoadOemSector(el15_cal_t *psCal, const uint8_t *pu8Sec501, size
 
 // Parses read-only 2 KiB OEM NV sector 502 buffer (0x080FB000, Key 9, 52 B) into psCal->sDac.
 bool     bEl15CalLoadOemDacSector(el15_cal_t *psCal, const uint8_t *pu8Sec502, size_t xLen);
+
+// Parses read-only 2 KiB OEM NV sector 511 buffer (0x080FF800) for HW revision & serial number.
+bool     bEl15CalLoadOemUnitId(el15_unit_id_t *psId, const uint8_t *pu8Sec511, size_t xLen);
 
 // Evaluates 2-segment piecewise-linear ADC curve (matches v2_seg1:0x08002CDC).
 float    fEl15CalEval(const el15_cal_curve_t *psCurve, float fRaw);

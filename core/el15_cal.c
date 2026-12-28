@@ -157,6 +157,37 @@ bool bEl15CalLoadOemDacSector(el15_cal_t *psCal, const uint8_t *pu8Sec502, size_
     return true;
 }
 
+bool bEl15CalLoadOemUnitId(el15_unit_id_t *psId, const uint8_t *pu8Sec511, size_t xLen)
+{
+    if (!psId) return false;
+    memset(psId, 0, sizeof(*psId));
+    uint8_t au8Raw[21];
+    // Factory identity is stored under key 0xF0 (21 B) and/or key 0x00 (>= 21 B) in sector 511
+    bool bGot = bReadOemKeyBytes(pu8Sec511, xLen, 0xF0U, au8Raw, sizeof(au8Raw));
+    if (!bGot) {
+        bGot = bReadOemKeyBytes(pu8Sec511, xLen, 0x00U, au8Raw, sizeof(au8Raw));
+    }
+    if (!bGot || au8Raw[0] != 0x07U || au8Raw[1] != 0x03U) {
+        return false;
+    }
+    psId->u8HwRev10 = au8Raw[2];
+    size_t xSerLen = 0U;
+    for (size_t i = 0U; i < 12U; i++) {
+        uint8_t ch = au8Raw[6U + i];
+        if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+            psId->acSerial[xSerLen++] = (char)ch;
+        } else {
+            break;
+        }
+    }
+    psId->acSerial[xSerLen] = '\0';
+    if (xSerLen < 6U || psId->u8HwRev10 < 10U || psId->u8HwRev10 > 99U) {
+        return false;
+    }
+    psId->bValid = true;
+    return true;
+}
+
 float fEl15CalEval(const el15_cal_curve_t *psCurve, float fRaw)
 {
     if (!psCurve || !psCurve->bValid) return 0.0f;

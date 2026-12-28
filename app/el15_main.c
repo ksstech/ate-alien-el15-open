@@ -71,6 +71,33 @@ static scpi_asm_t        g_sBtAsm;
 
 void SysTick_Handler(void) { g_u32Ms++; }
 
+static char              g_acIdn[64];
+static char              g_acDynToast[40];
+static uint32_t          g_u32BeepUntil_ms = 0U;
+static bool              g_bBeepActive     = false;
+static bool              g_bFaultPrev      = false;
+static uint8_t           g_u8DcrPhase      = 0U; // 0=idle, 1=I1 pulse, 2=I2 pulse
+static uint32_t          g_u32DcrPhase_ms  = 0U;
+static double            g_dDcrV1Sum = 0.0, g_dDcrI1Sum = 0.0;
+static double            g_dDcrV2Sum = 0.0, g_dDcrI2Sum = 0.0;
+static uint16_t          g_u16DcrN1  = 0U,  g_u16DcrN2  = 0U;
+
+static void vBeepStart(uint32_t u32Dur_ms, uint32_t u32Now_ms)
+{
+    if (g_sCtrl.buzzer_level == 0U || u32Dur_ms == 0U) return;
+    vEl15BspBuzzerSet(g_sCtrl.buzzer_level);
+    g_u32BeepUntil_ms = u32Now_ms + u32Dur_ms;
+    g_bBeepActive     = true;
+}
+
+static void vBeepTick(uint32_t u32Now_ms)
+{
+    if (g_bBeepActive && (int32_t)(u32Now_ms - g_u32BeepUntil_ms) >= 0) {
+        vEl15BspBuzzerSet(0U);
+        g_bBeepActive = false;
+    }
+}
+
 static bool              g_bRegActive    = false;
 static bool              g_bRegCv        = false;
 static bool              g_bReg4W        = false;
@@ -85,14 +112,17 @@ static void vHwGateOff(void)
     g_sCtrl.load_on      = false;
     g_bRegActive         = false;
     g_u8RegFineCnt       = 0U;
+    g_u8DcrPhase         = 0U;
     g_sHwDiag.u32DacDual = el15DAC_HARD_OFF;
 }
+
+static void vShowToast(const char *pcMsg, bool bOk, uint32_t u32Now_ms);
 
 static void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
 {
     if (!g_sCtrl.load_on || el15_safety_is_tripped(&g_sCtrl.safety) ||
         bEl15CtrlHasLimitConflict(&g_sCtrl, NULL)) {
-        if (g_bRegActive || g_sHwDiag.u32DacDual != el15DAC_HARD_OFF) {
+        if (g_bRegActive || g_u8DcrPhase != 0U || g_sHwDiag.u32DacDual != el15DAC_HARD_OFF) {
             vHwGateOff();
         }
         return;
@@ -105,7 +135,58 @@ static void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
     } else if (g_sCtrl.opmode == EL15_OPMODE_BATT) {
         fTarget = (float)g_sCtrl.batt_a;
     } else if (g_sCtrl.opmode == EL15_OPMODE_DCR) {
-        fTarget = 0.0f; // DCR pulse sequencer pending
+        // 2-step DCR pulse sequencer: 250 ms @ I1 + 250 ms @ I2 -> auto-OFF + mOhm result
+        if (g_u8DcrPhase == 0U) {
+            double dI1 = g_sCtrl.dcr_i1_a;
+            double dI2 = g_sCtrl.dcr_i2_a;
+            if (dV < 0.20 || dI1 < 0.05 || dI2 <= dI1 + 0.04 ||
+                dI2 > g_sCtrl.safety.cfg.ocp_a || dI2 > EL15_CURR_MAX) {
+                vHwGateOff();
+                vShowToast("DCR: Check DUT & I1<I2", false, u32Now_ms);
+                return;
+            }
+            g_u8DcrPhase     = 1U;
+            g_u32DcrPhase_ms = u32Now_ms;
+            g_dDcrV1Sum = g_dDcrI1Sum = 0.0; g_u16DcrN1 = 0U;
+            g_dDcrV2Sum = g_dDcrI2Sum = 0.0; g_u16DcrN2 = 0U;
+        }
+        uint32_t u32Dt = u32Now_ms - g_u32DcrPhase_ms;
+        if (g_u8DcrPhase == 1U) {
+            fTarget = (float)g_sCtrl.dcr_i1_a;
+            if (u32Dt >= 200U && u32Dt < 260U) {
+                g_dDcrV1Sum += dV; g_dDcrI1Sum += dI; g_u16DcrN1++;
+            } else if (u32Dt >= 260U) {
+                g_u8DcrPhase     = 2U;
+                g_u32DcrPhase_ms = u32Now_ms;
+                fTarget = (float)g_sCtrl.dcr_i2_a;
+            }
+        } else {
+            fTarget = (float)g_sCtrl.dcr_i2_a;
+            if (u32Dt >= 200U && u32Dt < 260U) {
+                g_dDcrV2Sum += dV; g_dDcrI2Sum += dI; g_u16DcrN2++;
+            } else if (u32Dt >= 260U) {
+                vHwGateOff();
+                if (g_u16DcrN1 > 0U && g_u16DcrN2 > 0U) {
+                    double dV1 = g_dDcrV1Sum / (double)g_u16DcrN1;
+                    double dI1 = g_dDcrI1Sum / (double)g_u16DcrN1;
+                    double dV2 = g_dDcrV2Sum / (double)g_u16DcrN2;
+                    double dI2 = g_dDcrI2Sum / (double)g_u16DcrN2;
+                    double dDi = dI2 - dI1;
+                    if (dDi > 0.02) {
+                        double dR = (dV1 - dV2) / dDi;
+                        if (dR < 0.0) dR = 0.0;
+                        g_sCtrl.meas.dcr_ohm = dR;
+                        if (dR < 1.0) snprintf(g_acDynToast, sizeof(g_acDynToast), "DCR: %.1f mΩ", dR * 1000.0);
+                        else          snprintf(g_acDynToast, sizeof(g_acDynToast), "DCR: %.3f Ω", dR);
+                        vShowToast(g_acDynToast, true, u32Now_ms);
+                        vBeepStart(120U, u32Now_ms);
+                    } else {
+                        vShowToast("DCR: Low ΔI", false, u32Now_ms);
+                    }
+                }
+                return;
+            }
+        }
     } else if (g_sCtrl.func == EL15_FUNC_CURR) {
         fTarget = (float)g_sCtrl.curr_a;
     } else if (g_sCtrl.func == EL15_FUNC_RES) {
@@ -687,6 +768,7 @@ static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
 static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
 {
     g_sHwDiag.i8LastKey = (int8_t)u8Key;
+    vBeepStart(20U, u32Now_ms);
 
     // P1 Safety: Power key ALWAYS forces load OFF if currently active
     if (u8Key == (uint8_t)el15KEY_POWER && g_sCtrl.load_on) {
@@ -721,8 +803,12 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             vHwGateOff();
             vShowToast("Select MODE first", false, u32Now_ms);
         } else if (g_eActiveOpScreen == el15SCR_DCR) {
-            vHwGateOff();
-            vShowToast("DCR pulse pending", false, u32Now_ms);
+            if (el15_ctrl_set_load(&g_sCtrl, true) == 0) {
+                vShowToast("DCR pulsing...", true, u32Now_ms);
+            } else {
+                vHwGateOff();
+                vShowToast("DCR BLOCKED (FAULT)", false, u32Now_ms);
+            }
         } else if (bEl15CtrlHasLimitConflict(&g_sCtrl, &pcConf)) {
             vHwGateOff();
             vShowToast(pcConf ? pcConf : "SET > OxP LIMIT!", false, u32Now_ms);
@@ -896,7 +982,8 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U)      vOpenNumEdit(EDIT_DCR_I1, "Edit I1 Pulse", "A", g_sCtrl.dcr_i1_a, 0.05, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
             else if (u8F == 1U) vOpenNumEdit(EDIT_DCR_I2, "Edit I2 Pulse", "A", g_sCtrl.dcr_i2_a, 0.05, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 4U, 2U);
-            else                vShowToast("DCR LOCKED (DAC CAL PENDING)", false, u32Now_ms);
+            else if (el15_ctrl_set_load(&g_sCtrl, true) == 0) vShowToast("DCR pulsing...", true, u32Now_ms);
+            else                vShowToast("DCR BLOCKED (FAULT)", false, u32Now_ms);
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPush(el15SCR_MODE, 5U);
         }
@@ -1165,6 +1252,22 @@ int main(void)
                                    el15CAL_OEM_SEC502_LEN);
 
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
+
+    // Read-only load of unit HW revision & factory serial from OEM sector 511 (0x080FF800)
+    el15_unit_id_t sUnitId;
+    if (bEl15CalLoadOemUnitId(&sUnitId,
+                              (const uint8_t *)(uintptr_t)el15CAL_OEM_SEC511_ADDR,
+                              el15CAL_OEM_SEC511_LEN)) {
+        g_sCtrl.hw_rev10 = sUnitId.u8HwRev10;
+        strncpy(g_sCtrl.serial, sUnitId.acSerial, sizeof(g_sCtrl.serial) - 1U);
+        g_sCtrl.serial[sizeof(g_sCtrl.serial) - 1U] = '\0';
+    } else {
+        g_sCtrl.hw_rev10 = (g_sAdc.eType == el15ADC_SC1641) ? 10U : 20U;
+    }
+    snprintf(g_acIdn, sizeof(g_acIdn), "ALIENTEK,EL15-OPEN,%s,%s-HW%u.%u",
+             g_sCtrl.serial, EL15_FW_VERSION,
+             (unsigned)(g_sCtrl.hw_rev10 / 10U), (unsigned)(g_sCtrl.hw_rev10 % 10U));
+
     vEl15ProfInit(&g_sProf);
     vEl15DispPwrInit(&g_sDisp, 0U);
     el15_blkdev_t sNzwDev = { xNzwRd, xNzwWr, xNzwEr, NULL, el15FLASH_SECTOR_SZ, el15FLASH_LFS_SECTORS };
@@ -1178,8 +1281,8 @@ int main(void)
     vEl15OtaInit(&g_sOta, &g_sStorage);
     vEl15HistInit(&g_sHist);
     vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
-    vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, (g_sAdc.eType == el15ADC_SC1641) ? 10U : 20U);
-    el15_scpi_init(&g_sCtrl, "ALIENTEK,EL15-OPEN,HW0001," EL15_FW_VERSION);
+    vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, g_sCtrl.hw_rev10);
+    el15_scpi_init(&g_sCtrl, g_acIdn);
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
     vEl15ScpiBindDiag(&g_sHwDiag);
@@ -1351,11 +1454,18 @@ int main(void)
             el15_safety_hb_ctrl(&g_sCtrl.safety, u32Now_ms);
             el15_safety_hb_samp(&g_sCtrl.safety, u32Now_ms);
             vEl15DispPwrTick(&g_sDisp, u32Now_ms);
-            if (el15_safety_is_tripped(&g_sCtrl.safety)) {
+            bool bTripped = el15_safety_is_tripped(&g_sCtrl.safety);
+            if (bTripped) {
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_ALARM, u32Now_ms);
+                if (!g_bFaultPrev) vBeepStart(200U, u32Now_ms);
             }
+            g_bFaultPrev = bTripped;
+            vBeepTick(u32Now_ms);
             vEl15BspBacklightDuty_pct(u8El15DispPwrDuty_pct(&g_sDisp));
             const el15_scpi_env_t *psEnv = psEl15ScpiEnv();
+            if (psEnv && psEnv->u16AdcRate_sps != g_sAdc.u16Rate_sps && g_sAdc.eType != el15ADC_NONE) {
+                (void)eEl15AdcDetectAndInit(&g_sAdc, psEnv->u16AdcRate_sps);
+            }
             uint8_t u8FanPct = (psEnv && psEnv->i8FanPwmOverride >= 0)
                                    ? (uint8_t)psEnv->i8FanPwmOverride
                                    : (uint8_t)(g_sCtrl.meas.fan_speed * 20U);
