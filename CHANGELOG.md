@@ -12,7 +12,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Added oldest-first indexed circular-ring accessors `bEl15HistReadT1()` and `bEl15HistReadT2()` supporting both partially filled and wrapped `3,000`-sample Tier 1 (`200 Hz`) and Tier 2 (`10 Hz`) history buffers.
   - Added zero-SRAM tear-free snapshot command `TRACe:FREEze <ON|OFF|1|0>` / `?` reusing the existing `60 KiB` `g_sHistFreeze` buffer with deterministic mutual exclusion against front-panel `PLOT HOLD` (`-221` when `PLOT HOLD` owns the buffer; front-panel toast `"TRAC:FREEZE active"` while SCPI freeze is active; cleared on `*RST`).
   - Added bounded paged SCPI queries `TRACe:POINts? [<1|2>]` and `TRACe:DATA? [<tier>[,<start>[,<count>]]]` (`T1 <= 32` samples/page at 4 decimals `V,I`; `T2 <= 16` buckets/page at 3 decimals `Vmin,Vmax,Vavg,Imin,Imax,Iavg`), compile-time `_Static_assert` proofs inside `scpiREPLY_MAX = 1,024 B`, zero `%f`, and zero new `libgcc.a` symbols.
-  - Updated BPE on-device SCPI help (`log` topic), `docs/scpi/command-reference.md`, and added `test_trace_data_export()` (`17/17` ASan/UBSan PASS `EL15_PERF=0`, `18/18` PASS `EL15_PERF=1`; live HW 2.0 `DWT->CYCCNT` regression baseline pending post-audit OTA check).
+  - Updated BPE on-device SCPI help (`log` topic), `docs/scpi/command-reference.md`, and added `test_trace_data_export()` (`17/17` ASan/UBSan PASS `EL15_PERF=0`, `18/18` PASS `EL15_PERF=1`).
+  - **Live HW 2.0 `240 MHz` `DWT->CYCCNT` Silicon Regression Baseline (`026f933` vs `8abf8c7`, `arm-none-eabi-gcc 16.2.0`, `EL15_PERF=1`, Load OFF, `0,"No error"`):**
+    - Zero performance regression: `ctrl_200hz = 1.57 µs` avg / `2.03 µs` max (`400` ticks / `2.0 s` on `LOAD` & `SCPI_TOPIC`, `399` on `PLOT`, `380` on `MENU+HELP`); `loop_iter.max` `2.29 ms` (`LOAD`), `2.53 ms` (`PLOT`), `3.98 ms` (`MENU+HELP`), `2.29 ms` (`SCPI_TOPIC`).
+    - Live `TRAC:*` verification (Load OFF, `0,"No error"`): `TRAC:DATA? 1,0,32` executed in **`0.753 ms` (`180,605` cyc)**, `TRAC:DATA? 2,0,16` in **`0.727 ms` (`174,383` cyc)**.
+    - Pinned CI `14.2.rel1` (Run `52391516126`, `8abf8c7`): `el15_dumper.bin = 3,524 B`, `ATK_PROTO=0 = 112,216 B` (`14,760 B` free), `ATK_PROTO=1 = 114,028 B` (`12,948 B` free), `EL15_PERF=1 = 114,920 B`; clean CI `14.2.rel1` `EL15_PERF=0` binary restored via SHA-256-verified OTA and verified on HW 2.0 (`INP? = 0`, `0,"No error"`, `DIAG:PERF? -> -113`).
 
 ---
 
