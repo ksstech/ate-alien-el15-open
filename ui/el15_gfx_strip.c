@@ -38,12 +38,60 @@ void vEl15StripRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W
     }
 }
 
+void vEl15StripDimRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H)
+{
+    if (!psSt || !psSt->pu16Buf || i16W <= 0 || i16H <= 0) return;
+    int16_t x0 = (i16X < 0) ? 0 : i16X;
+    int16_t x1 = (i16X + i16W > psSt->i16W) ? psSt->i16W : (int16_t)(i16X + i16W);
+    int16_t y0 = (i16Y < psSt->i16Sy) ? psSt->i16Sy : i16Y;
+    int16_t y1 = (i16Y + i16H > psSt->i16Sy + psSt->i16Sh) ? (int16_t)(psSt->i16Sy + psSt->i16Sh) : (int16_t)(i16Y + i16H);
+    for (int16_t y = y0; y < y1; y++) {
+        uint16_t *puRow = &psSt->pu16Buf[(int32_t)(y - psSt->i16Sy) * psSt->i16W];
+        for (int16_t x = x0; x < x1; x++) {
+            puRow[x] = (uint16_t)((puRow[x] >> 2) & 0x39E7U); // 25% brightness scrim
+        }
+    }
+}
+
 void vEl15StripVBar(el15_strip_t *psSt, int16_t i16X, int16_t i16Y0, int16_t i16Y1, uint16_t u16Col)
 {
     if (i16Y0 > i16Y1) {
         int16_t t = i16Y0; i16Y0 = i16Y1; i16Y1 = t;
     }
     vEl15StripRect(psSt, i16X, i16Y0, 1, (int16_t)(i16Y1 - i16Y0 + 1), u16Col);
+}
+
+void vEl15StripDashHLine(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, uint16_t u16Col)
+{
+    if (!psSt || i16W <= 0) return;
+    if (i16Y < psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
+    for (int16_t dx = 0; dx < i16W; dx = (int16_t)(dx + 5)) {
+        int16_t seg = (dx + 2 <= i16W) ? 2 : (int16_t)(i16W - dx);
+        vEl15StripRect(psSt, (int16_t)(i16X + dx), i16Y, seg, 1, u16Col);
+    }
+}
+
+void vEl15StripDashVLine(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16H, uint16_t u16Col)
+{
+    if (!psSt || i16H <= 0 || i16X < 0 || i16X >= psSt->i16W) return;
+    for (int16_t dy = 0; dy < i16H; dy = (int16_t)(dy + 5)) {
+        int16_t seg = (dy + 2 <= i16H) ? 2 : (int16_t)(i16H - dy);
+        vEl15StripRect(psSt, i16X, (int16_t)(i16Y + dy), 1, seg, u16Col);
+    }
+}
+
+void vEl15StripTriUp(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col)
+{
+    for (int16_t r = 0; r < i16H; r++) {
+        vEl15StripRect(psSt, (int16_t)(i16Cx - r), (int16_t)(i16TipY + r), (int16_t)(r * 2 + 1), 1, u16Col);
+    }
+}
+
+void vEl15StripTriDown(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col)
+{
+    for (int16_t r = 0; r < i16H; r++) {
+        vEl15StripRect(psSt, (int16_t)(i16Cx - r), (int16_t)(i16TipY - r), (int16_t)(r * 2 + 1), 1, u16Col);
+    }
 }
 
 void vEl15StripLine(el15_strip_t *psSt, int16_t i16X0, int16_t i16Y0, int16_t i16X1, int16_t i16Y1, uint16_t u16Col)
@@ -190,6 +238,7 @@ static inline uint16_t u16Blend2(uint16_t u16Bg, uint16_t u16Fg, uint8_t u8A)
 
 static const el15_aafont_t *psSelectFont(el15_font_e eFont)
 {
+    if (eFont == el15FONT_XL) return &s_sFontXl18x30;
     if (eFont == el15FONT_LG) return &s_sFontLg14x24;
     if (eFont == el15FONT_MD) return &s_sFontMd10x16;
     return &s_sFontSm7x12;
@@ -199,7 +248,7 @@ static uint8_t u8DecodeGlyph(const uint8_t **pp, el15_font_e eFont)
 {
     const uint8_t *p = *pp;
     uint8_t u8Idx = (uint8_t)('?' - 0x20U);
-    if (eFont == el15FONT_LG) {
+    if (eFont == el15FONT_LG || eFont == el15FONT_XL) {
         // Lg14x24 table: "0123456789.- VAWmΩ°C"
         static const char acLg[] = "0123456789.- VAWm";
         if (p[0] == 0xCEU && p[1] == 0xA9U) { *pp += 2; return 17U; } // Ω

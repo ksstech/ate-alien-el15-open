@@ -23,15 +23,21 @@ typedef struct {
 typedef enum {
     el15FONT_SM = 0, // 7x12 anti-aliased Menlo-Bold (pills, labels, lists, footer)
     el15FONT_MD = 1, // 10x16 anti-aliased Menlo-Bold (setpoints, tiles, OxP, titles)
-    el15FONT_LG = 2, // 14x24 anti-aliased Menlo-Bold (hero V/I/W/DCR numerals)
+    el15FONT_LG = 2, // 14x24 anti-aliased Menlo-Bold (medium hero / BATT / edit numerals)
+    el15FONT_XL = 3, // 18x30 anti-aliased Menlo-Bold (ISO 9241-303 XL hero V/I/W/DCR numerals)
 } el15_font_e;
 
 void vEl15StripFill(el15_strip_t *psSt, uint16_t u16Col);
 void vEl15StripRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H, uint16_t u16Col);
+void vEl15StripDimRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H);
 void vEl15StripRectOutline(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H, uint16_t u16Col);
 void vEl15StripRoundRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H, uint16_t u16Col);
 void vEl15StripRoundCard(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, int16_t i16H, uint16_t u16Fill, uint16_t u16Border);
 void vEl15StripVBar(el15_strip_t *psSt, int16_t i16X, int16_t i16Y0, int16_t i16Y1, uint16_t u16Col);
+void vEl15StripDashHLine(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, uint16_t u16Col);
+void vEl15StripDashVLine(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16H, uint16_t u16Col);
+void vEl15StripTriUp(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col);
+void vEl15StripTriDown(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col);
 void vEl15StripLine(el15_strip_t *psSt, int16_t i16X0, int16_t i16Y0, int16_t i16X1, int16_t i16Y1, uint16_t u16Col);
 void vEl15StripText(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, uint8_t u8Scale);
 void vEl15StripBigNum(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, int16_t i16H);

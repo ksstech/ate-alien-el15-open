@@ -16,7 +16,7 @@
 static const el15_help_line_t kIeee[] = {
     H("IEEE 488.2 & STATUS"),
     C("*IDN?"),
-    B("  ALIENTEK,EL15-OPEN,HW0001,<ver>"),
+    B("  ALIENTEK,EL15-OPEN,<ser>,<ver>"),
     C("*RST  /  *CLS"),
     B("  Reset state / Clear err & regs"),
     C("*ESE <0..255> / ?   *ESR?"),
@@ -164,15 +164,15 @@ static const el15_help_line_t kSyn[] = {
 };
 
 static const el15_help_topic_t kTopics[el15HELP_TOPIC_COUNT] = {
-    { "ieee", "IEEE / *",  "*IDN *RST STAT", kIeee, (uint8_t)(sizeof(kIeee) / sizeof(kIeee[0])) },
-    { "load", "LOAD/MODE", "INP CC/CV/BATT", kLoad, (uint8_t)(sizeof(kLoad) / sizeof(kLoad[0])) },
-    { "prot", "PROTECT",   "OVP OCP OPP",    kProt, (uint8_t)(sizeof(kProt) / sizeof(kProt[0])) },
-    { "meas", "MEASURE",   "MEAS & FETCh",   kMeas, (uint8_t)(sizeof(kMeas) / sizeof(kMeas[0])) },
-    { "prof", "PROFILES",  "P0..P7 NVS",     kProf, (uint8_t)(sizeof(kProf) / sizeof(kProf[0])) },
-    { "disp", "DISPLAY",   "BL Saver Plot",  kDisp, (uint8_t)(sizeof(kDisp) / sizeof(kDisp[0])) },
-    { "syst", "SYSTEM",    "BLE Fan Help",   kSyst, (uint8_t)(sizeof(kSyst) / sizeof(kSyst[0])) },
-    { "log",  "LOG/SENS",  "4W SPS Logs",    kLog,  (uint8_t)(sizeof(kLog)  / sizeof(kLog[0]))  },
-    { "syn",  "SYNTAX",    "Errors & DIAG",  kSyn,  (uint8_t)(sizeof(kSyn)  / sizeof(kSyn[0]))  },
+    { "ieee", "IEEE / *",  "*IDN *RST",     kIeee, (uint8_t)(sizeof(kIeee) / sizeof(kIeee[0])) },
+    { "load", "LOAD/MODE", "INP CC/CV",     kLoad, (uint8_t)(sizeof(kLoad) / sizeof(kLoad[0])) },
+    { "prot", "PROTECT",   "OVP OCP OPP",   kProt, (uint8_t)(sizeof(kProt) / sizeof(kProt[0])) },
+    { "meas", "MEASURE",   "MEAS FETCh",    kMeas, (uint8_t)(sizeof(kMeas) / sizeof(kMeas[0])) },
+    { "prof", "PROFILES",  "P0..P7 NVS",    kProf, (uint8_t)(sizeof(kProf) / sizeof(kProf[0])) },
+    { "disp", "DISPLAY",   "BL Saver",      kDisp, (uint8_t)(sizeof(kDisp) / sizeof(kDisp[0])) },
+    { "syst", "SYSTEM",    "BLE Fan",       kSyst, (uint8_t)(sizeof(kSyst) / sizeof(kSyst[0])) },
+    { "log",  "LOG/SENS",  "4W SPS Logs",   kLog,  (uint8_t)(sizeof(kLog)  / sizeof(kLog[0]))  },
+    { "syn",  "SYNTAX",    "Err & DIAG",    kSyn,  (uint8_t)(sizeof(kSyn)  / sizeof(kSyn[0]))  },
 };
 
 static bool bLineVisible(const el15_help_line_t *psL, bool bDiagUnlocked)

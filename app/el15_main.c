@@ -756,7 +756,7 @@ static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
 {
     if (u8Key == (uint8_t)el15KEY_POWER) {
         g_sCtrl.panel_locked = !g_sCtrl.panel_locked;
-        vShowToast(g_sCtrl.panel_locked ? "KEYPAD LOCKED" : "KEYPAD UNLOCKED",
+        vShowToast(g_sCtrl.panel_locked ? "KEYPAD LOCKED - Hold Pwr 1s" : "KEYPAD UNLOCKED",
                    !g_sCtrl.panel_locked, u32Now_ms);
     } else if (u8Key == (uint8_t)el15KEY_HOME && !g_sCtrl.panel_locked) {
         vEl15DispPwrSleepNow(&g_sDisp);
