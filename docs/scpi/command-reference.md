@@ -169,6 +169,9 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `DATA:LOG:EVENt? [<idx>]` | `<ms>,<code>,0x<mask>` / `EMPTY` | Read persisted fault/event record at `<idx>` (or latest when omitted) | `-221`, `-222` |
 | `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted). `<ms>` is relative to boot (no RTC). Samples buffer in static RAM while Load is ON (`0` Flash writes while Load ON; abrupt power loss during an active run discards unflushed RAM samples by P1 design) and flush in one batch when Load turns OFF. `<flg>` bits: `0x01` load ON, `0x02` 4W sense, `0x04` fault, `0x08` run-end summary | `-221`, `-222` |
 | `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L738-L745)) | `-221` |
+| `TRACe:FREEze <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Freeze a tear-free `60 KiB` snapshot of live `Tier 1` + `Tier 2` history into the shared freeze buffer (`0 B` extra SRAM) while live `200 Hz` capture continues. Rejected (`-221`) if front-panel `PLOT HOLD` owns the snapshot buffer or OTA commit is pending; front-panel `PLOT HOLD` is blocked while `TRAC:FREEze` is active; cleared on `*RST` | `-221`, `-224` |
+| `TRACe:POINts? [<1\|2>]` | `<t1>,<t2>,200,10` or `<cnt>` | Query available oldest-first sample counts in the active trace source (frozen snapshot if `TRAC:FREEze ON`, else live ring). No arg returns `<t1_cnt>,<t2_cnt>,<t1_hz>,<t2_hz>`; `1` returns Tier 1 count (`0..3000`); `2` returns Tier 2 count (`0..3000`) | `-221`, `-222` |
+| `TRACe:DATA? [<tier>[,<start>[,<count>]]]` | `<tier>,<start>,<ret>,<total>[\|<samples>]` | Paged oldest-first waveform/history export (`0` `%f`, bounded `< scpiREPLY_MAX`). Defaults: `tier=1`, `start=0`, `count=32` (T1 max `32`) or `16` (T2 max `16`). `start == total` returns `<tier>,<start>,0,<total>` (EOF); `start > total` or invalid `tier`/`count` returns `-222`. **T1 (`200 Hz`):** `<V>,<I>;...` (4 dec, V & A). **T2 (`10 Hz`):** `<Vmin>,<Vmax>,<Vavg>,<Imin>,<Imax>,<Iavg>;...` (3 dec, V & A) | `-221`, `-222` |
 
 ---
 
@@ -182,7 +185,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `-109` | Missing parameter |
 | `-113` | Undefined header |
 | `-200` | Execution error |
-| `-221` | Settings conflict (fault latched, setpoint > `OxP`, `SYST:DIAG` locked, empty slot, Load ON on Flash-mutating commands e.g. `DATA:LOG:CLEar`) |
+| `-221` | Settings conflict (fault latched, setpoint > `OxP`, `SYST:DIAG` locked, empty slot, Load ON on Flash-mutating commands e.g. `DATA:LOG:CLEar`, or `TRAC:FREEze ON` while front-panel `PLOT HOLD` is active) |
 | `-222` | Data out of range |
 | `-223` | Too much data (e.g. BT name > 9 chars) |
 | `-224` | Illegal parameter value / unknown help topic |

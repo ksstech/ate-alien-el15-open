@@ -10,7 +10,7 @@
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
-static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1200U, -1, false };
+static el15_scpi_env_t s_sEnv = { .u16AdcRate_sps = 1200U, .i8FanPwmOverride = -1 };
 static int8_t   s_i8LockOwner    = -1; // -1=NONE, 0=USB, 1=BT
 static bool     s_bDiagActivity  = false;
 static bool     s_bDiagPrev      = false;
@@ -85,6 +85,13 @@ void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_h
     s_sEnv.psProf = psProf;
     s_sEnv.psDisp = psDisp;
     s_sEnv.psHist = psHist;
+}
+
+void vEl15ScpiBindTraceFreeze(el15_hist_t *psHistFreeze, const bool *pbPlotPaused)
+{
+    s_sEnv.psHistFreeze = psHistFreeze;
+    s_sEnv.pbPlotPaused = pbPlotPaused;
+    s_sEnv.bTraceFrozen = false;
 }
 
 void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta)
@@ -162,6 +169,7 @@ static void cb_rst(void)
     s_i8LockOwner           = -1;
     s_sEnv.i8FanPwmOverride = -1;
     s_sEnv.bOtaCommitReq    = false;
+    s_sEnv.bTraceFrozen     = false;
 }
 
 static void cb_cls(void)
@@ -248,6 +256,12 @@ static const scpi_par_t P_PERF_IDX[] = { { "idx", scpiT_INT, scpiPF_OPT, NULL, 0
 #endif
 static const scpi_par_t P_DCR_I[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.05f, EL15_CURR_MAX, 0.5f, NULL } };
 static const scpi_par_t P_LOG_IDX[] = { { "index", scpiT_INT, scpiPF_OPT, NULL, 0, (int32_t)(el15LOG_MAX_SESSION_REC - 1U), 0, NULL } };
+static const scpi_par_t P_TRAC_TIER[] = { { "tier", scpiT_INT, scpiPF_OPT, NULL, 1, 2, 1, NULL } };
+static const scpi_par_t P_TRAC_DATA[] = {
+    { "tier",  scpiT_INT, scpiPF_OPT, NULL, 1, 2, 1, NULL },
+    { "start", scpiT_INT, scpiPF_OPT, NULL, 0, (int32_t)el15HIST_T1_CAP, 0, NULL },
+    { "count", scpiT_INT, scpiPF_OPT, NULL, 1, (int32_t)el15TRAC_T1_PAGE_MAX, 0, NULL },
+};
 
 // ###################################### handlers ###############################################
 
@@ -744,6 +758,108 @@ static int xCmdLogClear(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+// C-09: Compile-time proof that max-page Tier 1 (32 samples) and Tier 2 (16 buckets) replies fit in scpiREPLY_MAX
+_Static_assert(16U + el15TRAC_T1_PAGE_MAX * 28U < scpiREPLY_MAX, "TRAC:DATA? T1 max page must fit in scpiREPLY_MAX");
+_Static_assert(16U + el15TRAC_T2_PAGE_MAX * 42U < scpiREPLY_MAX, "TRAC:DATA? T2 max page must fit in scpiREPLY_MAX");
+
+static const el15_hist_t *psTraceSource(void)
+{
+    if (s_sEnv.bTraceFrozen && s_sEnv.psHistFreeze) {
+        return s_sEnv.psHistFreeze;
+    }
+    return s_sEnv.psHist;
+}
+
+static int xCmdTracFreezeSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_sEnv.psHist) return -221;
+    if (psV[0].i != 0) {
+        if (!s_sEnv.psHistFreeze || s_sEnv.bOtaCommitReq ||
+            (s_sEnv.pbPlotPaused && *s_sEnv.pbPlotPaused)) {
+            return -221;
+        }
+        *s_sEnv.psHistFreeze = *s_sEnv.psHist;
+        s_sEnv.bTraceFrozen  = true;
+    } else {
+        s_sEnv.bTraceFrozen = false;
+    }
+    return 0;
+}
+
+static int xCmdTracFreezeQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    vScpiReply(psC, "%d", s_sEnv.bTraceFrozen ? 1 : 0);
+    return 0;
+}
+
+static int xCmdTracPoinQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    const el15_hist_t *psH = psTraceSource();
+    if (!psH) return -221;
+    if (!bScpiGiven(psC, 0)) {
+        vScpiReply(psC, "%lu,%lu,%u,%u",
+                   (unsigned long)psH->u32T1Count, (unsigned long)psH->u32T2Count,
+                   (unsigned)el15HIST_T1_HZ, (unsigned)(el15HIST_T1_HZ / el15HIST_T2_DECIM));
+    } else if (psV[0].i == 1) {
+        vScpiReply(psC, "%lu", (unsigned long)psH->u32T1Count);
+    } else {
+        vScpiReply(psC, "%lu", (unsigned long)psH->u32T2Count);
+    }
+    return 0;
+}
+
+static int xCmdTracDataQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    const el15_hist_t *psH = psTraceSource();
+    if (!psH) return -221;
+
+    uint8_t  u8Tier     = bScpiGiven(psC, 0) ? (uint8_t)psV[0].i : 1U;
+    uint32_t u32Start   = bScpiGiven(psC, 1) ? (uint32_t)psV[1].i : 0U;
+    uint32_t u32MaxPage = (u8Tier == 1U) ? el15TRAC_T1_PAGE_MAX : el15TRAC_T2_PAGE_MAX;
+    uint32_t u32Count   = bScpiGiven(psC, 2) ? (uint32_t)psV[2].i : u32MaxPage;
+    if (u32Count < 1U || u32Count > u32MaxPage) return -222;
+
+    uint32_t u32Total = (u8Tier == 1U) ? psH->u32T1Count : psH->u32T2Count;
+    if (u32Start > u32Total) return -222;
+
+    uint32_t u32Ret = u32Total - u32Start;
+    if (u32Ret > u32Count) u32Ret = u32Count;
+    if (u32Ret == 0U) {
+        vScpiReply(psC, "%u,%lu,0,%lu", (unsigned)u8Tier, (unsigned long)u32Start, (unsigned long)u32Total);
+        return 0;
+    }
+
+    vScpiReply(psC, "%u,%lu,%lu,%lu|",
+               (unsigned)u8Tier, (unsigned long)u32Start, (unsigned long)u32Ret, (unsigned long)u32Total);
+    for (uint32_t k = 0U; k < u32Ret; k++) {
+        const char *pcSep = (k > 0U) ? ";" : "";
+        if (u8Tier == 1U) {
+            el15_hist_t1_t s1;
+            if (!bEl15HistReadT1(psH, u32Start + k, &s1)) break;
+            char acV[16], acI[16];
+            vFmtSignedFixed(acV, sizeof(acV), s1.i32Volt_100uV, 10000UL, 4U);
+            vFmtSignedFixed(acI, sizeof(acI), s1.i32Curr_100uA, 10000UL, 4U);
+            vScpiReplyAdd(psC, "%s%s,%s", pcSep, acV, acI);
+        } else {
+            el15_hist_t2_t s2;
+            if (!bEl15HistReadT2(psH, u32Start + k, &s2)) break;
+            vScpiReplyAdd(psC, "%s%u.%03u,%u.%03u,%u.%03u,%u.%03u,%u.%03u,%u.%03u",
+                          pcSep,
+                          (unsigned)(s2.u16VMin_mV / 1000U), (unsigned)(s2.u16VMin_mV % 1000U),
+                          (unsigned)(s2.u16VMax_mV / 1000U), (unsigned)(s2.u16VMax_mV % 1000U),
+                          (unsigned)(s2.u16VAvg_mV / 1000U), (unsigned)(s2.u16VAvg_mV % 1000U),
+                          (unsigned)(s2.u16IMin_mA / 1000U), (unsigned)(s2.u16IMin_mA % 1000U),
+                          (unsigned)(s2.u16IMax_mA / 1000U), (unsigned)(s2.u16IMax_mA % 1000U),
+                          (unsigned)(s2.u16IAvg_mA / 1000U), (unsigned)(s2.u16IAvg_mA % 1000U));
+        }
+    }
+    return 0;
+}
+
 static int xCmdOtaBeg(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
@@ -1187,6 +1303,9 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("DATA:LOG:EVENt",                         0, NULL,      0, NULL,            P_LOG_IDX, 1, xCmdLogEvtQry, "Read event [idx]"),
     EL15_CMD("DATA:LOG:SESSion",                       0, NULL,      0, NULL,            P_LOG_IDX, 1, xCmdLogSessQry,"Read session [idx]"),
     EL15_CMD("DATA:LOG:CLEar",                         0, NULL,      0, xCmdLogClear,    NULL, 0, NULL,            "Clear logs"),
+    EL15_CMD("TRACe:FREEze",                           0, P_BOOL,    1, xCmdTracFreezeSet, NULL, 0, xCmdTracFreezeQry, "Freeze history snapshot"),
+    EL15_CMD("TRACe:POINts",                           0, NULL,      0, NULL,            P_TRAC_TIER, 1, xCmdTracPoinQry, "History counts [1|2]"),
+    EL15_CMD("TRACe:DATA",                             0, NULL,      0, NULL,            P_TRAC_DATA, 3, xCmdTracDataQry, "Paged trace [tier[,start[,cnt]]]"),
     EL15_CMD("SYSTem:OTA:BEGin",                       0, P_OTA_BEG, 2, xCmdOtaBeg,      NULL, 0, NULL,            "OTA begin (USB+DIAG)"),
     EL15_CMD("SYSTem:OTA:DATA",                        0, P_HEXSTR,  1, xCmdOtaData,     NULL, 0, NULL,            "OTA hex chunk (USB)"),
     EL15_CMD("SYSTem:OTA:POSition",                    0, NULL,      0, NULL,            NULL, 0, xCmdOtaPosQry,   "OTA offset (USB)"),

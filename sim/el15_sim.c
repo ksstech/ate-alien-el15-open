@@ -17,6 +17,7 @@ static el15_ctrl_t       g_ctrl;
 static el15_prof_store_t g_prof;
 static el15_disp_pwr_t   g_disp;
 static el15_hist_t       g_hist;
+static el15_hist_t       g_hist_freeze;
 static el15_storage_t    g_storage;
 static el15_ota_t        g_ota;
 static uint8_t           g_nor_mem[64U * 2048U];
@@ -81,6 +82,7 @@ int main(int argc, char **argv)
     vEl15OtaInit(&g_ota, &g_storage);
     el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,SIM0001,0.1.0");
     vEl15ScpiBindEnv(&g_prof, &g_disp, &g_hist);
+    vEl15ScpiBindTraceFreeze(&g_hist_freeze, NULL);
     vEl15ScpiBindStorage(&g_storage, &g_ota);
     sim_step_physics(12.0, 0.0);
 

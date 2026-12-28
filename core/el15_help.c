@@ -19,7 +19,7 @@ static const el15_help_topic_t kTopics[el15HELP_TOPIC_COUNT] = {
     { "prof", "PROFILES",  "P0..P7 NVS",  4U, 13U },
     { "disp", "DISPLAY",   "BL Saver",    5U, 12U },
     { "syst", "SYSTEM",    "BLE Fan",     6U, 16U },
-    { "log",  "LOG/SENS",  "4W SPS Logs", 7U, 13U },
+    { "log",  "LOG/SENS",  "4W SPS Logs", 7U, 19U },
     { "syn",  "SYNTAX",    "Err & DIAG",  8U, 17U },
 };
 

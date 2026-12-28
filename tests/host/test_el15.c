@@ -1579,7 +1579,7 @@ static void test_group_a_accuracy_and_migration(void)
             }
         }
     }
-    assert(u32ScpiHash == 0xBD7FC6C1UL);
+    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x35C7B9D1UL);
     assert(u32ScpiLinesOn > u32ScpiLinesOff); // DIAG commands hidden when DIAG OFF
 
     uint32_t u32FocusHash = 2166136261UL;
@@ -1598,7 +1598,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == 0x0686663CUL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x0686663CUL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -2097,6 +2097,148 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
     printf("[PASS] test_ui_strip_sliced_parity_and_preemption (16 screens + HELP + TopBar + P1 fault preempt)\n");
 }
 
+static void test_trace_data_export(void)
+{
+    static el15_hist_t sLive;
+    static el15_hist_t sFreeze;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+    bool bPlotPaused = false;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sLive);
+    vEl15HistInit(&sFreeze);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.2.0-HW2.0") == 0);
+    vEl15ScpiBindEnv(&sP, &sDp, &sLive);
+    vEl15ScpiBindTraceFreeze(&sFreeze, &bPlotPaused);
+
+    // 1. Empty ring behavior
+    assert(strcmp(exec_scpi("TRAC:FREE?"), "0") == 0);
+    assert(strcmp(exec_scpi("TRAC:POIN?"), "0,0,200,10") == 0);
+    assert(strcmp(exec_scpi("TRAC:POIN? 1"), "0") == 0);
+    assert(strcmp(exec_scpi("TRAC:POIN? 2"), "0") == 0);
+    assert(strcmp(exec_scpi("TRAC:DATA?"), "1,0,0,0") == 0);
+    assert(strcmp(exec_scpi("TRAC:DATA? 2,0,16"), "2,0,0,0") == 0);
+    assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
+
+    // 2. Partially filled ring (< 3000): verify oldest-first ordering for T1 & T2
+    for (uint32_t k = 0U; k < 45U; k++) {
+        // Volt = (10000 + k*100) * 0.1 mV = 1.0000 V + k*0.0100 V; Curr = (500 + k*10) * 0.1 mA
+        vEl15HistPush(&sLive, (int32_t)(10000U + k * 100U), (int32_t)(500U + k * 10U));
+    }
+    el15_hist_t1_t s1;
+    el15_hist_t2_t s2;
+    assert(bEl15HistReadT1(&sLive, 0U, &s1) && s1.i32Volt_100uV == 10000 && s1.i32Curr_100uA == 500);
+    assert(bEl15HistReadT1(&sLive, 44U, &s1) && s1.i32Volt_100uV == 14400 && s1.i32Curr_100uA == 940);
+    assert(!bEl15HistReadT1(&sLive, 45U, &s1));
+    assert(bEl15HistReadT2(&sLive, 0U, &s2) && s2.u16VMin_mV == 1000U && s2.u16VMax_mV == 1190U);
+    assert(bEl15HistReadT2(&sLive, 1U, &s2) && s2.u16VMin_mV == 1200U && s2.u16VMax_mV == 1390U);
+    assert(!bEl15HistReadT2(&sLive, 2U, &s2));
+
+    assert(strcmp(exec_scpi("TRAC:POIN?"), "45,2,200,10") == 0);
+    assert(strcmp(exec_scpi("TRAC:DATA? 1,0,2"), "1,0,2,45|1.0000,0.0500;1.0100,0.0510") == 0);
+    assert(strcmp(exec_scpi("TRAC:DATA? 2,0,2"),
+                  "2,0,2,2|1.000,1.190,1.095,0.050,0.069,0.060;1.200,1.390,1.295,0.070,0.089,0.080") == 0);
+
+    // 3. Wrapped Tier 1 (> 3000 pushes -> 3050 total): oldest sample must be push #50
+    for (uint32_t k = 45U; k < 3050U; k++) {
+        vEl15HistPush(&sLive, (int32_t)(10000U + k * 100U), (int32_t)(500U + k * 10U));
+    }
+    assert(sLive.u32T1Count == 3000U && sLive.u32T2Count == 152U);
+    assert(bEl15HistReadT1(&sLive, 0U, &s1) && s1.i32Volt_100uV == (int32_t)(10000U + 50U * 100U));
+    assert(bEl15HistReadT1(&sLive, 2999U, &s1) && s1.i32Volt_100uV == (int32_t)(10000U + 3049U * 100U));
+    assert(!bEl15HistReadT1(&sLive, 3000U, &s1));
+
+    // 4. TRAC:FREEze ON mutual exclusion with front-panel PLOT HOLD, isolation while live advances, and OFF
+    int iCode = 0; char acMsg[64];
+    bPlotPaused = true;
+    exec_scpi("TRAC:FREE ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert(strcmp(exec_scpi("TRAC:FREE?"), "0") == 0);
+    bPlotPaused = false;
+
+    exec_scpi("TRAC:FREE ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    assert(strcmp(exec_scpi("TRAC:FREE?"), "1") == 0);
+    assert(strcmp(exec_scpi("TRAC:POIN?"), "3000,152,200,10") == 0);
+
+    // Push 100 new distinct samples into live ring while frozen -> frozen snapshot must stay unchanged
+    for (uint32_t k = 0U; k < 100U; k++) {
+        vEl15HistPush(&sLive, 600000, 125000);
+    }
+    assert(strcmp(exec_scpi("TRAC:POIN?"), "3000,152,200,10") == 0);
+    assert(strncmp(exec_scpi("TRAC:DATA? 1,0,1"), "1,0,1,3000|1.5000,0.1000", 24) == 0);
+
+    // Turning freeze OFF immediately exposes live ring (T2 grew to 157, newest T1 is 60.0000,12.5000)
+    exec_scpi("TRAC:FREE OFF");
+    assert(strcmp(exec_scpi("TRAC:FREE?"), "0") == 0);
+    assert(strcmp(exec_scpi("TRAC:POIN? 2"), "157") == 0);
+    assert(strcmp(exec_scpi("TRAC:DATA? 1,2999,1"), "1,2999,1,3000|60.0000,12.5000") == 0);
+
+    // 5. Wrapped Tier 2 (> 60,000 pushes -> 3000 T2 buckets) & max-width full pages < scpiREPLY_MAX
+    vEl15HistInit(&sLive);
+    for (uint32_t k = 0U; k < 60200U; k++) {
+        int32_t v = (int32_t)(590000 + (k % 100U) * 100); // ~59.0000 .. 59.9900 V
+        int32_t i = (int32_t)(120000 + (k % 50U) * 100);  // ~12.0000 .. 12.4900 A
+        vEl15HistPush(&sLive, v, i);
+    }
+    assert(sLive.u32T1Count == 3000U && sLive.u32T2Count == 3000U);
+    assert(bEl15HistReadT2(&sLive, 0U, &s2) && s2.u16VMin_mV == 59000U && s2.u16VMax_mV == 59190U);
+    assert(bEl15HistReadT2(&sLive, 2999U, &s2) && s2.u16VMin_mV == 59800U && s2.u16VMax_mV == 59990U);
+    assert(!bEl15HistReadT2(&sLive, 3000U, &s2));
+
+    const char *pcT1Full = exec_scpi("TRAC:DATA? 1,0,32");
+    size_t xT1Len = strlen(pcT1Full);
+    assert(strncmp(pcT1Full, "1,0,32,3000|", 12) == 0 && xT1Len < scpiREPLY_MAX - 16U);
+    int iT1Semi = 0;
+    for (const char *p = pcT1Full; *p; p++) { if (*p == ';') iT1Semi++; }
+    assert(iT1Semi == 31);
+
+    const char *pcT2Full = exec_scpi("TRAC:DATA? 2,0,16");
+    size_t xT2Len = strlen(pcT2Full);
+    assert(strncmp(pcT2Full, "2,0,16,3000|", 12) == 0 && xT2Len < scpiREPLY_MAX - 16U);
+    int iT2Semi = 0;
+    for (const char *p = pcT2Full; *p; p++) { if (*p == ';') iT2Semi++; }
+    assert(iT2Semi == 15);
+
+    // EOF boundary (start == total) returns ret=0 with no error; *RST clears freeze
+    assert(strcmp(exec_scpi("TRAC:DATA? 1,3000,32"), "1,3000,0,3000") == 0);
+    assert(strcmp(exec_scpi("TRAC:DATA? 2,3000,16"), "2,3000,0,3000") == 0);
+    exec_scpi("TRAC:FREE ON");
+    assert(strcmp(exec_scpi("TRAC:FREE?"), "1") == 0);
+    exec_scpi("*RST");
+    assert(strcmp(exec_scpi("TRAC:FREE?"), "0") == 0);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+
+    // 6. Error handling (-222 on invalid tier / count / start > total)
+    const char *apcBad[] = {
+        "TRAC:POIN? 0",
+        "TRAC:POIN? 3",
+        "TRAC:DATA? 0,0,1",
+        "TRAC:DATA? 3,0,1",
+        "TRAC:DATA? 1,0,0",
+        "TRAC:DATA? 1,0,33",
+        "TRAC:DATA? 2,0,17",
+        "TRAC:DATA? 1,3001,1",
+    };
+    for (size_t k = 0U; k < sizeof(apcBad) / sizeof(apcBad[0]); k++) {
+        exec_scpi("*CLS");
+        (void)exec_scpi(apcBad[k]);
+        assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+    }
+    exec_scpi("*CLS");
+    // Also verify start > total on partial ring (total=10, start=11 -> -222)
+    vEl15HistInit(&sLive);
+    for (uint32_t k = 0U; k < 10U; k++) vEl15HistPush(&sLive, 120000, 10000);
+    (void)exec_scpi("TRAC:DATA? 1,11,1");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+
+    printf("[PASS] test_trace_data_export (T1 max-page=%zu B, T2 max-page=%zu B, wrapped T1/T2 + freeze)\n",
+           xT1Len, xT2Len);
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -2176,6 +2318,7 @@ int main(void)
     test_group_a_accuracy_and_migration();
     test_session_log_producer();
     test_ui_strip_sliced_parity_and_preemption();
+    test_trace_data_export();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif

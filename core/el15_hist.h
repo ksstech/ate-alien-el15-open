@@ -80,6 +80,9 @@ uint32_t        u32El15HistMaxAge_ms(const el15_hist_t *psH);
 void            vEl15HistQuerySpanCol(const el15_hist_t *psH, uint32_t u32RightAge_ms,
                                       uint32_t u32Win_ms, uint16_t u16Col, uint16_t u16Cols,
                                       el15_hist_col_t *psOut);
+// Oldest-first indexed sample readouts (u32OldestIdx == 0 is oldest recorded sample).
+bool            bEl15HistReadT1(const el15_hist_t *psH, uint32_t u32OldestIdx, el15_hist_t1_t *psOut);
+bool            bEl15HistReadT2(const el15_hist_t *psH, uint32_t u32OldestIdx, el15_hist_t2_t *psOut);
 
 #ifdef __cplusplus
 }

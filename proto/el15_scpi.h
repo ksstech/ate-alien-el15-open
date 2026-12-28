@@ -34,11 +34,16 @@ typedef void (*el15_diag_key_fn)(uint8_t u8Code, void *pvUd);
 typedef void (*el15_diag_scr_fn)(uint8_t u8Screen, void *pvUd);
 typedef bool (*el15_persist_fn)(void *pvUd);
 
+#define el15TRAC_T1_PAGE_MAX 32U
+#define el15TRAC_T2_PAGE_MAX 16U
+
 typedef struct {
     el15_ctrl_t          *psCtrl;
     el15_prof_store_t    *psProf;
     el15_disp_pwr_t      *psDisp;
     el15_hist_t          *psHist;
+    el15_hist_t          *psHistFreeze;
+    const bool           *pbPlotPaused;
     el15_storage_t       *psStorage;
     el15_ota_t           *psOta;
     const el15_hw_diag_t *psDiag;
@@ -51,11 +56,13 @@ typedef struct {
     uint16_t              u16AdcRate_sps;
     int8_t                i8FanPwmOverride; // -1=AUTO thermal, 0..100=manual test PWM %
     bool                  bOtaCommitReq;
+    bool                  bTraceFrozen;
 } el15_scpi_env_t;
 
 // Backward-compatible init (optional prof/disp/hist/storage/ota/diag attached via Bind helpers)
 int  el15_scpi_init(el15_ctrl_t *ctrl, const char *idn);
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist);
+void vEl15ScpiBindTraceFreeze(el15_hist_t *psHistFreeze, const bool *pbPlotPaused);
 void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta);
 void vEl15ScpiBindDiag(const el15_hw_diag_t *psDiag);
 void vEl15ScpiBindKeyCb(el15_diag_key_fn pfCb, void *pvUd);

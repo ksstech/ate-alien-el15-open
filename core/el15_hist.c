@@ -198,3 +198,25 @@ void vEl15HistQueryCol(const el15_hist_t *psH, uint16_t u16Col, uint16_t u16Cols
     }
     vEl15HistQuerySpanCol(psH, 0U, (uint32_t)psH->eWindow_s * 1000U, u16Col, u16Cols, psOut);
 }
+
+bool bEl15HistReadT1(const el15_hist_t *psH, uint32_t u32OldestIdx, el15_hist_t1_t *psOut)
+{
+    if (!psH || !psOut || u32OldestIdx >= psH->u32T1Count) {
+        return false;
+    }
+    uint32_t u32Start = (psH->u32T1Count < el15HIST_T1_CAP) ? 0U : psH->u32T1Head;
+    uint32_t u32Idx   = (u32Start + u32OldestIdx) % el15HIST_T1_CAP;
+    *psOut = psH->asT1[u32Idx];
+    return true;
+}
+
+bool bEl15HistReadT2(const el15_hist_t *psH, uint32_t u32OldestIdx, el15_hist_t2_t *psOut)
+{
+    if (!psH || !psOut || u32OldestIdx >= psH->u32T2Count) {
+        return false;
+    }
+    uint32_t u32Start = (psH->u32T2Count < el15HIST_T2_CAP) ? 0U : psH->u32T2Head;
+    uint32_t u32Idx   = (u32Start + u32OldestIdx) % el15HIST_T2_CAP;
+    *psOut = psH->asT2[u32Idx];
+    return true;
+}

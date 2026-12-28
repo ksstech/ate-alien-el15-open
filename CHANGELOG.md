@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **SCPI Waveform & History Trace Export (`C-09`, `core/el15_hist.{h,c}`, `proto/el15_scpi.{h,c}`, `app/el15_main.c`, `sim/el15_sim.c`, `tools/gen_help_bpe.py`, `core/el15_help_data.h`, `docs/scpi/command-reference.md`, `tests/host/test_el15.c`):**
+  - Added oldest-first indexed circular-ring accessors `bEl15HistReadT1()` and `bEl15HistReadT2()` supporting both partially filled and wrapped `3,000`-sample Tier 1 (`200 Hz`) and Tier 2 (`10 Hz`) history buffers.
+  - Added zero-SRAM tear-free snapshot command `TRACe:FREEze <ON|OFF|1|0>` / `?` reusing the existing `60 KiB` `g_sHistFreeze` buffer with deterministic mutual exclusion against front-panel `PLOT HOLD` (`-221` when `PLOT HOLD` owns the buffer; front-panel toast `"TRAC:FREEZE active"` while SCPI freeze is active; cleared on `*RST`).
+  - Added bounded paged SCPI queries `TRACe:POINts? [<1|2>]` and `TRACe:DATA? [<tier>[,<start>[,<count>]]]` (`T1 <= 32` samples/page at 4 decimals `V,I`; `T2 <= 16` buckets/page at 3 decimals `Vmin,Vmax,Vavg,Imin,Imax,Iavg`), compile-time `_Static_assert` proofs inside `scpiREPLY_MAX = 1,024 B`, zero `%f`, and zero new `libgcc.a` symbols.
+  - Updated BPE on-device SCPI help (`log` topic), `docs/scpi/command-reference.md`, and added `test_trace_data_export()` (`17/17` ASan/UBSan PASS `EL15_PERF=0`, `18/18` PASS `EL15_PERF=1`; live HW 2.0 `DWT->CYCCNT` regression baseline pending post-audit OTA check).
+
 ---
 
 ## [0.2.0] - 2026-12-28

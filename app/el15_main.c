@@ -1115,6 +1115,11 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
         else if (u8Key == (uint8_t)el15KEY_OK)    { ePk = el15PKEY_OK; }
         else if (u8Key == (uint8_t)el15KEY_LEFT)  { ePk = el15PKEY_LEFT;  u8Step = 8U; }
         else if (u8Key == (uint8_t)el15KEY_RIGHT) { ePk = el15PKEY_RIGHT; u8Step = 8U; }
+        if (!g_sPlot.bPaused && psEl15ScpiEnv()->bTraceFrozen &&
+            (ePk == el15PKEY_OK || ePk == el15PKEY_LEFT)) {
+            vShowToast("TRAC:FREEZE active", false, u32Now_ms);
+            break;
+        }
         if (eEl15PlotHandleKey(&g_sPlot, &g_sHist, ePk, u8Step) == el15PLOT_ACT_EXIT_SCREEN) {
             vNavPop(g_eActiveOpScreen);
         }
@@ -1475,6 +1480,7 @@ int main(void)
     vEl15AtkInit(&g_sAtk, &g_sCtrl, xBtWrite, NULL, g_sCtrl.hw_rev10);
     el15_scpi_init(&g_sCtrl, g_acIdn);
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
+    vEl15ScpiBindTraceFreeze(&g_sHistFreeze, &g_sPlot.bPaused);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
     vEl15ScpiBindDiag(&g_sHwDiag);
     vEl15ScpiBindKeyCb(vDiagInjectKey, NULL);
