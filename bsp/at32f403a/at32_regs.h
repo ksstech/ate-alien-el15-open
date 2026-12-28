@@ -111,6 +111,7 @@
 #define DAC_CTRL            REG32(DAC_BASE + 0x00UL)
 #define DAC_D1DTH12R        REG32(DAC_BASE + 0x08UL)
 #define DAC_D2DTH12R        REG32(DAC_BASE + 0x14UL)
+#define DAC_D12RD           REG32(DAC_BASE + 0x20UL) // Dual 12-bit right-aligned: [11:0]=CH1, [27:16]=CH2
 
 #define ADC2_BASE           0x40012800UL
 #define ADC2_STS            REG32(ADC2_BASE + 0x00UL)

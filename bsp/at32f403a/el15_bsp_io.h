@@ -27,11 +27,21 @@ typedef enum {
 // Initializes GPIO clocks, safe gate-OFF DAC state, 9 keypad inputs, PA1 sense, and TMR3_CH4 BL.
 void vEl15BspIoInit(void);
 
-// Sets DAC_OUT1 (PA4) and DAC_OUT2 (PA5) 12-bit outputs (0..4095). Safe zero on fault.
-void vEl15BspDacSet(uint16_t u16Ch1, uint16_t u16Ch2);
-void vEl15BspGateForceOff(void);
+// Sets DAC_OUT1 (PA4 coarse) and DAC_OUT2 (PA5 inverting fine vernier) 12-bit outputs.
+void     vEl15BspDacSet(uint16_t u16Ch1, uint16_t u16Ch2);
+void     vEl15BspDacSetDual(uint32_t u32Dual);
+void     vEl15BspDacSetFine(uint16_t u16Ch2);
+uint16_t u16El15BspDacGetFine(void);
+void     vEl15BspGateForceOff(void);
 
-// Switches PA1 4-wire XT30 remote sense relay/mux.
+// Power-stage control & sense pins (verified v2_seg1:0x0800984C..0x08009BF0)
+void vEl15BspSetBank2(bool bEn);        // PA1: 0=Bank 1 (<=1.2A), 1=Dual-Bank (>1.2A / CV)
+bool bEl15BspGetBank2(void);            // Reads PA1 output latch
+void vEl15BspSetCvLoop(bool bCv);       // PA2: 0=CC loop, 1=CV loop
+bool bEl15BspPolarityOkPin(void);       // PB9: 1=normal polarity, 0 when V>1V=reverse fault
+void vEl15BspAuxPowerPwm_pct(uint8_t u8Duty_pct); // PB3 TMR2_CH2 100 Hz load-power PWM
+
+// Switches 2W/4W software sense hook (PA1 is Bank-2 enable, not 4W relay).
 void vEl15BspSetRemoteSense(bool bExt);
 
 // Sets PC9 TMR3_CH4 LCD backlight PWM duty (0..100 % at 1 kHz).

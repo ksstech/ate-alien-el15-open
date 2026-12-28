@@ -15,6 +15,12 @@ extern "C" {
 
 #define el15CAL_OEM_SEC501_ADDR 0x080FA800UL
 #define el15CAL_OEM_SEC501_LEN  2048UL
+#define el15CAL_OEM_SEC502_ADDR 0x080FB000UL
+#define el15CAL_OEM_SEC502_LEN  2048UL
+
+// Verified P1 HARD-OFF dual-DAC code (v2_seg1:0x080098C8): DAC1=0, DAC2=4095 (inverting vernier)
+#define el15DAC_HARD_OFF        0x0FFF0000UL
+#define el15DAC_BANK2_THRESH_A  1.2f
 
 typedef struct {
     float fX[3]; // Raw 24-bit ADC counts at 3 factory calibration points
@@ -26,23 +32,54 @@ typedef struct {
     bool  bValid;
 } el15_cal_curve_t;
 
+// Verified 13-float OEM DAC calibration record (Sector 502 0x080FB000, Key 9, 52 B)
+typedef struct {
+    float fFineGain;   // [0]  DAC2 inverting vernier gain (~-18.9 counts per DAC1 count)
+    float fCc1Low_A;   // [1]  Single-bank CC low cal point (@ DAC1=330)
+    float fCc1High_A;  // [2]  Single-bank CC high cal point (@ DAC1=3360)
+    float fCc1Slope;   // [3]  Single-bank CC slope (counts/A)
+    float fCc2Low_A;   // [4]  Dual-bank CC low cal point (@ DAC1=330)
+    float fCc2High_A;  // [5]  Dual-bank CC high cal point (@ DAC1=3360)
+    float fCc2Slope;   // [6]  Dual-bank CC slope (counts/A)
+    float fCv2wLow_V;  // [7]  2-Wire CV low cal point (@ DAC1=330)
+    float fCv2wHigh_V; // [8]  2-Wire CV high cal point (@ DAC1=3360)
+    float fCv2wSlope;  // [9]  2-Wire CV slope (counts/V)
+    float fCv4wLow_V;  // [10] 4-Wire CV low cal point (@ DAC1=330)
+    float fCv4wHigh_V; // [11] 4-Wire CV high cal point (@ DAC1=3360)
+    float fCv4wSlope;  // [12] 4-Wire CV slope (counts/V)
+    bool  bValid;
+} el15_dac_cal_t;
+
 typedef struct {
     el15_cal_curve_t sV2Wire; // Key 1: AIN1 local 2-wire voltage (V)
     el15_cal_curve_t sV4Wire; // Key 3: AIN1 remote 4-wire voltage (V)
     el15_cal_curve_t sIBank1; // Key 5: AIN2 MOSFET bank 1 current (A)
     el15_cal_curve_t sIBank2; // Key 6: AIN3 MOSFET bank 2 current (A)
+    el15_dac_cal_t   sDac;    // Sector 502 Key 9: composite coarse/vernier DAC curves
     bool             bLoadedFromOem;
+    bool             bDacLoadedFromOem;
 } el15_cal_t;
 
-// Loads nominal fallback curves (safe if OEM sector 501 is blank or on host).
-void  vEl15CalInitDefaults(el15_cal_t *psCal);
+// Loads nominal fallback curves (safe if OEM sector 501/502 is blank or on host).
+void     vEl15CalInitDefaults(el15_cal_t *psCal);
 
 // Parses read-only 2 KiB OEM NV sector 501 buffer (0x080FA800) into psCal.
-// Returns true if all 4 factory calibration curves (keys 1, 3, 5, 6) are valid.
-bool  bEl15CalLoadOemSector(el15_cal_t *psCal, const uint8_t *pu8Sec501, size_t xLen);
+bool     bEl15CalLoadOemSector(el15_cal_t *psCal, const uint8_t *pu8Sec501, size_t xLen);
 
-// Evaluates 2-segment piecewise-linear curve (matches v2_seg1:0x08002CDC).
-float fEl15CalEval(const el15_cal_curve_t *psCurve, float fRaw);
+// Parses read-only 2 KiB OEM NV sector 502 buffer (0x080FB000, Key 9, 52 B) into psCal->sDac.
+bool     bEl15CalLoadOemDacSector(el15_cal_t *psCal, const uint8_t *pu8Sec502, size_t xLen);
+
+// Evaluates 2-segment piecewise-linear ADC curve (matches v2_seg1:0x08002CDC).
+float    fEl15CalEval(const el15_cal_curve_t *psCurve, float fRaw);
+
+// Computes packed dual-DAC code (DAC1 | DAC2<<16) for CC or CV (v2_seg1:0x08003754..0x0800392A).
+uint32_t u32El15CalCcDac(const el15_cal_t *psCal, float fCurr_A, bool *pbBank2);
+uint32_t u32El15CalCvDac(const el15_cal_t *psCal, float fVolt_V, bool bSense4W);
+
+// Applies closed-loop fine vernier DAC2 trim (v2_seg1:0x080098F4, 0x0800998C).
+// Returns true if *pu16NextFine stays within [300..3900], false if both DACs must be re-centered.
+bool     bEl15CalTrimFine(uint16_t u16CurFine, float fErr, float fSlope, float fFineGain,
+                          uint16_t *pu16NextFine);
 
 #ifdef __cplusplus
 }

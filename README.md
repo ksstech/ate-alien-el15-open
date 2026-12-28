@@ -1,16 +1,16 @@
 # Alientek EL15 Open Firmware (`ate-alien-el15-open`)
 
-Open-source **C11** firmware (`v0.1.7`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
+Open-source **C11** firmware (`v0.1.8`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
 
-> **Current Hardware Bring-Up Status (`v0.1.7`, HW 2.0 Silicon Verified):**
-> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, JD9853/ST7789V LCD auto-detect, 2-bit AA 16-screen Focus-Ring UI, 9-button keypad (short/long-press + auto-repeat), Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 9-category SCPI Help Matrix, live factory-calibrated `LTD2220` voltmeter/ammeter + `PA6` NTC temperature, `PA9` `TMR1_CH2` fan PWM, LittleFS persistent settings/profiles (`0x08062000..0x080ADFFF`), dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
-> - **P1 Safety Gate (Active Load Pending):** `DAC_OUT1/2` (`PA4`/`PA5`), `PA1` (bank-2 enable), and `PA2` (`CC/CV` mux) remain forced OFF (`0`) until bench DUT active-load calibration and hardware protection trip tests are completed.
+> **Current Hardware Bring-Up Status (`v0.1.8`, HW 2.0 Silicon Verified):**
+> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, JD9853/ST7789V LCD auto-detect, 2-bit AA 16-screen Focus-Ring UI, 9-button keypad, Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 9-category SCPI Help Matrix, factory-calibrated `LTD2220` voltmeter/dual-bank ammeter (OEM Sector `501`), **active load sinking (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`) using composite ~16-bit `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502` + `200 ms` closed-loop vernier trim)**, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` polarity protection trips (`0x0FFF0000` hard-OFF), `PA6` NTC temperature, `PA9` `TMR1_CH2` fan PWM, `304 KiB` LittleFS persistence, dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
+> - **Pending:** `DCR` 2-step pulse sequencer, `PA10` buzzer driver, full `150 W` thermal soak, and physical **HW 1.x (`SC1641`)** silicon verification.
 
 ## Priorities (Strict Order)
 1. **P1. Safety** — Default-OFF gate, latched hard-limit fault supervisor, `OxP` vs setpoint conflict lock, health-gated hardware watchdog, Stage 0 verified `1,024 KiB` Flash backup before first custom flash.
 2. **P2. Reliability and consistency** — Zero heap, exact-gap SPSC `el15_rx_ring` (no spliced SCPI lines), CRC32 `*SAV`/`*RCL` & LittleFS settings/profiles, boot-locked `SYST:DIAG` / `SYST:DFU` / `SYST:OTA`.
 3. **P3. Performance** — `240 MHz` Cortex-M4F + FPU + direct XMC 8-bit 8080 parallel LCD + `200 Hz` 24-bit ADC transient capture (`5/15/30/60/300 s` non-clearing plot ring).
-4. **P4. Efficiency** — Static accurately sized memory (`111.6 KiB` / `124 KiB` ZW Flash, `159.5 KiB` / `224 KiB` SRAM, `0 B` heap), `ksstech/scpi` table engine, Option A zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
+4. **P4. Efficiency** — Static accurately sized memory (`114.3 KiB` / `124 KiB` ZW Flash, `159.6 KiB` / `224 KiB` SRAM, `0 B` heap), `ksstech/scpi` table engine, Option A zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
 5. **P5. Documentation sync** — Maintain accurate, detailed documentation synchronized with all code, functionality, and UI changes.
 
 ## Quick Start

@@ -70,15 +70,59 @@ void vEl15BspDacSet(uint16_t u16Ch1, uint16_t u16Ch2)
 {
     if (u16Ch1 > 4095U) u16Ch1 = 4095U;
     if (u16Ch2 > 4095U) u16Ch2 = 4095U;
-    DAC_D1DTH12R = u16Ch1;
+    DAC_D12RD = ((uint32_t)u16Ch1) | ((uint32_t)u16Ch2 << 16);
+}
+
+void vEl15BspDacSetDual(uint32_t u32Dual)
+{
+    DAC_D12RD = u32Dual & 0x0FFF0FFFUL;
+}
+
+void vEl15BspDacSetFine(uint16_t u16Ch2)
+{
+    if (u16Ch2 > 4095U) u16Ch2 = 4095U;
     DAC_D2DTH12R = u16Ch2;
+}
+
+uint16_t u16El15BspDacGetFine(void)
+{
+    return (uint16_t)(DAC_D2DTH12R & 0x0FFFUL);
 }
 
 void vEl15BspGateForceOff(void)
 {
-    // P1: Zero both DAC outputs immediately
-    DAC_D1DTH12R = 0UL;
-    DAC_D2DTH12R = 0UL;
+    // P1 (v2_seg1:0x080098C8): PA1=0, PA2=0, DAC1=0, DAC2=4095 (inverting vernier max-OFF), PB3=0
+    GPIO_CLR(GPIOA_BASE) = (1UL << 1) | (1UL << 2);
+    DAC_D12RD = 0x0FFF0000UL;
+    TMR2_C2DT = 0UL;
+}
+
+void vEl15BspSetBank2(bool bEn)
+{
+    if (bEn) GPIO_SCR(GPIOA_BASE) = (1UL << 1);
+    else     GPIO_CLR(GPIOA_BASE) = (1UL << 1);
+}
+
+bool bEl15BspGetBank2(void)
+{
+    return (GPIO_ODT(GPIOA_BASE) & (1UL << 1)) != 0UL;
+}
+
+void vEl15BspSetCvLoop(bool bCv)
+{
+    if (bCv) GPIO_SCR(GPIOA_BASE) = (1UL << 2);
+    else     GPIO_CLR(GPIOA_BASE) = (1UL << 2);
+}
+
+bool bEl15BspPolarityOkPin(void)
+{
+    return (GPIO_IDT(GPIOB_BASE) & (1UL << 9)) != 0UL;
+}
+
+void vEl15BspAuxPowerPwm_pct(uint8_t u8Duty_pct)
+{
+    if (u8Duty_pct > 100U) u8Duty_pct = 100U;
+    TMR2_C2DT = (uint32_t)u8Duty_pct;
 }
 
 void vEl15BspSetRemoteSense(bool bExt)
@@ -166,12 +210,14 @@ void vEl15BspIoInit(void)
     TMR2_SWEVT = (1UL << 0);
     TMR2_CTRL1 = (1UL << 7) | (1UL << 0);   // PRBEN | TMREN
 
-    // PA4, PA5 analog for DAC_OUT1/2; force 0 before enabling DAC (P1)
+    // PA4 (coarse), PA5 (inverting fine vernier): pre-load HARD-OFF (0, 4095) before enabling DAC (P1)
     vGpioCfgPin(GPIOA_BASE, 4U, 0x0U);
     vGpioCfgPin(GPIOA_BASE, 5U, 0x0U);
-    DAC_D1DTH12R = 0UL;
-    DAC_D2DTH12R = 0UL;
-    DAC_CTRL     = (1UL << 0) | (1UL << 16); // D1EN | D2EN
+    DAC_D12RD = 0x0FFF0000UL;
+    DAC_CTRL  = (1UL << 0) | (1UL << 16); // D1EN | D2EN (output buffers enabled: D1OBDIS=0, D2OBDIS=0)
+
+    // PB9 reverse-polarity / fault sense input (floating, verified v2_seg1:0x08009A48)
+    vGpioCfgPin(GPIOB_BASE, 9U, 0x4U);
 
     // PA6 analog input for ADC2_IN6
     vGpioCfgPin(GPIOA_BASE, 6U, 0x0U);

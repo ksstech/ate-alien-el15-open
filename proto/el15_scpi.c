@@ -690,14 +690,15 @@ static int xCmdDiagHwQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     if (!s_sEnv.psDiag) {
-        vScpiReply(psC, "0x000000,0,0x000,-1,0,0,0,0");
+        vScpiReply(psC, "0x000000,0,0x000,-1,0,0,0,0,0,0,0x0FFF0000");
         return 0;
     }
     const el15_hw_diag_t *d = s_sEnv.psDiag;
-    vScpiReply(psC, "0x%06X,%u,0x%03X,%d,%u,%ld,%ld,%u",
+    vScpiReply(psC, "0x%06X,%u,0x%03X,%d,%u,%ld,%ld,%u,%ld,%u,0x%08X",
                (unsigned)d->u32LcdId, (unsigned)d->u8AdcType, (unsigned)d->u16KeyMask,
                (int)d->i8LastKey, (unsigned)d->u16Adc2Raw,
-               (long)d->i32AdcCh0, (long)d->i32AdcCh1, (unsigned)d->u8BtPb8);
+               (long)d->i32AdcCh0, (long)d->i32AdcCh1, (unsigned)d->u8BtPb8,
+               (long)d->i32AdcCh2, (unsigned)d->u8PolPb9, (unsigned)d->u32DacDual);
     return 0;
 }
 

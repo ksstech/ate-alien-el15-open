@@ -145,7 +145,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SYSTem:OTA:DATA "<hex>"` | uppercase/lowercase hex | Append staged OTA bytes | `-221` |
 | `SYSTem:OTA:POSition?` / `VERify?` / `STATus?` | bytes / `0\|1` / state | Query staged offset, validate CRC32 + Cortex-M4 vectors, query status | `-221` |
 | `SYSTem:OTA:COMMit` / `ABORt` | — | Commit verified image from SRAM `.ramfunc` (`0x08001000..0x0801FFFF`) & reboot / abort | `-221` |
-| `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8` | Hardware bring-up telemetry | — |
+| `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8,ch2,pb9,dacDual` | Hardware bring-up telemetry (incl. Bank-2 `AIN3`, `PB9` polarity, `DAC_D12RD`) | — |
 
 ---
 

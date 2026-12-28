@@ -47,7 +47,7 @@ static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
 static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
 static uint32_t          g_u32ToastUntil_ms = 0U;
-static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U };
+static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U, 0, 1U, el15DAC_HARD_OFF };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
 // Hierarchical navigation stack (strict 1-level-up Back restoring exact parent screen & focus)
@@ -71,10 +71,139 @@ static scpi_asm_t        g_sBtAsm;
 
 void SysTick_Handler(void) { g_u32Ms++; }
 
+static bool              g_bRegActive    = false;
+static bool              g_bRegCv        = false;
+static bool              g_bReg4W        = false;
+static bool              g_bRegBank2     = false;
+static float             g_fRegTarget    = 0.0f;
+static uint32_t          g_u32RegTrim_ms = 0U;
+static uint8_t           g_u8RegFineCnt  = 0U;
+
 static void vHwGateOff(void)
 {
     vEl15BspGateForceOff();
-    g_sCtrl.load_on = false;
+    g_sCtrl.load_on      = false;
+    g_bRegActive         = false;
+    g_u8RegFineCnt       = 0U;
+    g_sHwDiag.u32DacDual = el15DAC_HARD_OFF;
+}
+
+static void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
+{
+    if (!g_sCtrl.load_on || el15_safety_is_tripped(&g_sCtrl.safety) ||
+        bEl15CtrlHasLimitConflict(&g_sCtrl, NULL)) {
+        if (g_bRegActive || g_sHwDiag.u32DacDual != el15DAC_HARD_OFF) {
+            vHwGateOff();
+        }
+        return;
+    }
+
+    bool bCv = (g_sCtrl.opmode == EL15_OPMODE_FIXED && g_sCtrl.func == EL15_FUNC_VOLT);
+    float fTarget = 0.0f;
+    if (bCv) {
+        fTarget = (float)g_sCtrl.volt_v;
+    } else if (g_sCtrl.opmode == EL15_OPMODE_BATT) {
+        fTarget = (float)g_sCtrl.batt_a;
+    } else if (g_sCtrl.opmode == EL15_OPMODE_DCR) {
+        fTarget = 0.0f; // DCR pulse sequencer pending
+    } else if (g_sCtrl.func == EL15_FUNC_CURR) {
+        fTarget = (float)g_sCtrl.curr_a;
+    } else if (g_sCtrl.func == EL15_FUNC_RES) {
+        fTarget = (dV > 0.05 && g_sCtrl.res_ohm >= 0.1) ? (float)(dV / g_sCtrl.res_ohm) : 0.0f;
+    } else {
+        fTarget = (dV > 0.1 && g_sCtrl.pow_w > 0.0) ? (float)(g_sCtrl.pow_w / dV) : 0.0f;
+    }
+
+    if (!bCv) {
+        double dMaxI = (g_sCtrl.safety.cfg.ocp_a < EL15_CURR_MAX) ? g_sCtrl.safety.cfg.ocp_a : EL15_CURR_MAX;
+        if (dV > 0.1 && (g_sCtrl.safety.cfg.opp_w / dV) < dMaxI) {
+            dMaxI = g_sCtrl.safety.cfg.opp_w / dV;
+        }
+        if (fTarget < 0.0f) fTarget = 0.0f;
+        if ((double)fTarget > dMaxI) fTarget = (float)dMaxI;
+    }
+
+    float fDiff = fTarget - g_fRegTarget;
+    if (fDiff < 0.0f) fDiff = -fDiff;
+    bool bNeedApply = !g_bRegActive || (bCv != g_bRegCv) ||
+                      (g_sCtrl.remote_sense != g_bReg4W) || (fDiff > 1e-4f);
+
+    if (bNeedApply) {
+        bool bBank2 = false;
+        uint32_t u32Dual = el15DAC_HARD_OFF;
+        if (bCv) {
+            bBank2  = true;
+            u32Dual = u32El15CalCvDac(&g_sCal, fTarget, g_sCtrl.remote_sense);
+        } else if (fTarget > 0.0f) {
+            u32Dual = u32El15CalCcDac(&g_sCal, fTarget, &bBank2);
+        }
+        // P1: Force HARD-OFF before toggling PA2 CC/CV analog loop mux
+        if (g_bRegActive && (bCv != g_bRegCv)) {
+            vEl15BspDacSetDual(el15DAC_HARD_OFF);
+        }
+        vEl15BspSetCvLoop(bCv);
+        vEl15BspSetBank2(bBank2);
+        vEl15BspDacSetDual(u32Dual);
+        g_sHwDiag.u32DacDual = u32Dual;
+        g_bRegActive         = true;
+        g_bRegCv             = bCv;
+        g_bReg4W             = g_sCtrl.remote_sense;
+        g_bRegBank2          = bBank2;
+        g_fRegTarget         = fTarget;
+        g_u32RegTrim_ms      = u32Now_ms;
+        g_u8RegFineCnt       = 0U;
+    } else if (fTarget > 0.0f && (u32Now_ms - g_u32RegTrim_ms) >= 200U) {
+        // Closed-loop vernier DAC2 trim (v2_seg2:0x0802A94C CC, 0x0802AB54 CV)
+        // Guard against wind-up on open terminals (CC: V >= 0.05 V; CV: I >= 5 mA)
+        g_u32RegTrim_ms = u32Now_ms;
+        bool bCanTrim = bCv ? (dI >= 0.005) : (dV >= 0.05);
+        if (bCanTrim) {
+            float fErr   = bCv ? (fTarget - (float)dV) : (fTarget - (float)dI);
+            float fAbsE  = (fErr < 0.0f) ? -fErr : fErr;
+            float fHi    = bCv ? 0.004f  : 0.003f;
+            float fLo    = bCv ? 0.0005f : 0.0003f;
+            float fStepE = 0.0f;
+            if (fAbsE > fHi) {
+                fStepE = fErr;
+                g_u8RegFineCnt = 0U;
+            } else if (fAbsE > fLo) {
+                g_u8RegFineCnt++;
+                if (g_u8RegFineCnt >= 4U) {
+                    fStepE = fErr * 0.6f;
+                    g_u8RegFineCnt = 0U;
+                }
+            } else {
+                g_u8RegFineCnt = 0U;
+            }
+
+            if (fStepE != 0.0f) {
+                float fSlope = bCv ? (g_bReg4W ? g_sCal.sDac.fCv4wSlope : g_sCal.sDac.fCv2wSlope)
+                                   : (g_bRegBank2 ? g_sCal.sDac.fCc2Slope : g_sCal.sDac.fCc1Slope);
+                uint16_t u16Cur  = u16El15BspDacGetFine();
+                uint16_t u16Next = u16Cur;
+                if (bEl15CalTrimFine(u16Cur, fStepE, fSlope, g_sCal.sDac.fFineGain, &u16Next)) {
+                    vEl15BspDacSetFine(u16Next);
+                    g_sHwDiag.u32DacDual = (g_sHwDiag.u32DacDual & 0x0FFFUL) | ((uint32_t)u16Next << 16);
+                } else {
+                    // Vernier near rail: re-center coarse+fine DACs cleanly
+                    bool bBank2 = g_bRegBank2;
+                    uint32_t u32Dual = bCv ? u32El15CalCvDac(&g_sCal, fTarget, g_bReg4W)
+                                           : u32El15CalCcDac(&g_sCal, fTarget, &bBank2);
+                    vEl15BspSetBank2(bBank2);
+                    vEl15BspDacSetDual(u32Dual);
+                    g_bRegBank2          = bBank2;
+                    g_sHwDiag.u32DacDual = u32Dual;
+                }
+            }
+        }
+    }
+
+    // PB3 TMR2_CH2 100 Hz load-power proportional PWM (v2_seg1:0x08004186)
+    double dP = dV * dI;
+    int32_t i32Aux = (int32_t)(15.0 + (dP / 150.0) * 100.0);
+    if (i32Aux < 0) i32Aux = 0;
+    if (i32Aux > 100) i32Aux = 100;
+    vEl15BspAuxPowerPwm_pct((uint8_t)i32Aux);
 }
 
 static void vHwWdtInit(void)
@@ -587,14 +716,21 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
     }
 
     if (u8Key == (uint8_t)el15KEY_POWER) {
-        vHwGateOff();
         const char *pcConf = NULL;
         if (g_eActiveOpScreen == el15SCR_MAIN) {
+            vHwGateOff();
             vShowToast("Select MODE first", false, u32Now_ms);
+        } else if (g_eActiveOpScreen == el15SCR_DCR) {
+            vHwGateOff();
+            vShowToast("DCR pulse pending", false, u32Now_ms);
         } else if (bEl15CtrlHasLimitConflict(&g_sCtrl, &pcConf)) {
+            vHwGateOff();
             vShowToast(pcConf ? pcConf : "SET > OxP LIMIT!", false, u32Now_ms);
+        } else if (el15_ctrl_set_load(&g_sCtrl, true) == 0) {
+            vShowToast("LOAD ON", true, u32Now_ms);
         } else {
-            vShowToast("LOAD LOCKED (DAC CAL PENDING)", false, u32Now_ms);
+            vHwGateOff();
+            vShowToast("LOAD BLOCKED (FAULT)", false, u32Now_ms);
         }
         return;
     }
@@ -1020,10 +1156,13 @@ int main(void)
     g_sHwDiag.u32LcdId  = u32El15LcdXmcGetCachedId();
     g_sHwDiag.u8AdcType = (uint8_t)g_sAdc.eType;
 
-    // Read-only load of unit's factory calibration from OEM NV sector 501 (0x080FA800)
+    // Read-only load of unit's factory calibration from OEM NV sectors 501 (ADC) & 502 (DAC)
     (void)bEl15CalLoadOemSector(&g_sCal,
                                 (const uint8_t *)(uintptr_t)el15CAL_OEM_SEC501_ADDR,
                                 el15CAL_OEM_SEC501_LEN);
+    (void)bEl15CalLoadOemDacSector(&g_sCal,
+                                   (const uint8_t *)(uintptr_t)el15CAL_OEM_SEC502_ADDR,
+                                   el15CAL_OEM_SEC502_LEN);
 
     el15_ctrl_init(&g_sCtrl, vHwGateOff);
     vEl15ProfInit(&g_sProf);
@@ -1092,14 +1231,17 @@ int main(void)
         vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx, NULL,    u32Now_ms);
         vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx,  &g_sAtk, u32Now_ms);
 
-        // Poll 24-bit SPI4 ADC on active-low PE3 DRDY (alternate AIN1 / AIN2)
+        // Poll 24-bit SPI4 ADC on active-low PE3 DRDY (AIN1 V -> AIN2 Bank1 I -> [AIN3 Bank2 I if PA1=1])
         if (g_sAdc.eType != el15ADC_NONE && bEl15BspSpi4Drdy()) {
             int32_t i32Raw = i32El15AdcRead24(&g_sAdc);
             if (u8AdcMuxCh == 0U) {
                 g_sHwDiag.i32AdcCh0 = i32Raw;
                 u8AdcMuxCh = 1U;
-            } else {
+            } else if (u8AdcMuxCh == 1U) {
                 g_sHwDiag.i32AdcCh1 = i32Raw;
+                u8AdcMuxCh = bEl15BspGetBank2() ? 2U : 0U;
+            } else {
+                g_sHwDiag.i32AdcCh2 = i32Raw;
                 u8AdcMuxCh = 0U;
             }
             (void)xEl15AdcSetMux(&g_sAdc, u8AdcMuxCh);
@@ -1178,21 +1320,31 @@ int main(void)
             g_sHwDiag.u16Adc2Raw = (uint16_t)(u32NtcSum >> 2);
             double dTemp_c = dNtcTempFromAdc2(g_sHwDiag.u16Adc2Raw);
 
-            // Live factory-calibrated passive voltmeter & ammeter from LTD2220
+            // Live factory-calibrated voltmeter & dual-bank ammeter (v2_seg1:0x08009C2C)
             double dV = 0.0;
             double dI = 0.0;
             if (g_sAdc.eType != el15ADC_NONE) {
                 const el15_cal_curve_t *psVCurve = g_sCtrl.remote_sense ? &g_sCal.sV4Wire : &g_sCal.sV2Wire;
-                int32_t i32V = (g_sHwDiag.i32AdcCh0 > 0) ? g_sHwDiag.i32AdcCh0 : 0;
-                int32_t i32I = (g_sHwDiag.i32AdcCh1 > 0) ? g_sHwDiag.i32AdcCh1 : 0;
+                int32_t i32V  = (g_sHwDiag.i32AdcCh0 > 0) ? g_sHwDiag.i32AdcCh0 : 0;
+                int32_t i32I1 = (g_sHwDiag.i32AdcCh1 > 0) ? g_sHwDiag.i32AdcCh1 : 0;
+                int32_t i32I2 = (g_sHwDiag.i32AdcCh2 > 0) ? g_sHwDiag.i32AdcCh2 : 0;
                 float fV = fEl15CalEval(psVCurve, (float)i32V);
-                float fI = fEl15CalEval(&g_sCal.sIBank1, (float)i32I);
+                float fI = fEl15CalEval(&g_sCal.sIBank1, (float)i32I1);
+                if (bEl15BspGetBank2()) {
+                    float fI2 = fEl15CalEval(&g_sCal.sIBank2, (float)i32I2);
+                    if (fI2 > 0.0f) fI += fI2;
+                }
                 if (fV < 0.0f) fV = 0.0f;
                 if (fI < 0.0f || (!g_sCtrl.load_on && fI < 0.002f)) fI = 0.0f;
                 dV = (double)fV;
                 dI = (double)fI;
             }
-            (void)el15_ctrl_update_meas(&g_sCtrl, dV, dI, dTemp_c, 0.005, 0U);
+            // PB9 reverse-polarity guard (v2_seg2:0x0802AAC2): V > 1.0 V && PB9 == 0 -> EL15_FLT_REV
+            bool bPolOk = bEl15BspPolarityOkPin();
+            g_sHwDiag.u8PolPb9 = bPolOk ? 1U : 0U;
+            uint16_t u16HwFlt = (dV > 1.0 && !bPolOk) ? EL15_FLT_REV : EL15_FLT_NONE;
+            (void)el15_ctrl_update_meas(&g_sCtrl, dV, dI, dTemp_c, 0.005, u16HwFlt);
+            vActiveLoadRegulateTick(u32Now_ms, dV, dI);
             vEl15HistPush(&g_sHist, (int32_t)(dV * 10000.0 + 0.5), (int32_t)(dI * 10000.0 + 0.5));
 
             vEl15BspSetRemoteSense(g_sCtrl.remote_sense);

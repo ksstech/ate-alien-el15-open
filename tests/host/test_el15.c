@@ -881,6 +881,47 @@ static void test_oem_factory_cal(void)
     memset(au8Sec, 0xFF, sizeof(au8Sec));
     assert(!bEl15CalLoadOemSector(&sCal, au8Sec, sizeof(au8Sec)));
     assert(!sCal.bLoadedFromOem && sCal.sV2Wire.bValid);
+
+    // Sector 502 (0x080FB000) Key 9 (52 B = 13 floats) DAC coarse + inverting fine vernier math
+    uint8_t au8Sec502[el15CAL_OEM_SEC502_LEN];
+    memset(au8Sec502, 0xFF, sizeof(au8Sec502));
+    au8Sec502[0] = 0xAAU;
+    au8Sec502[1] = 0xAAU;
+    const float afDac[13] = {
+        -18.905603f,
+        0.12934f, 5.257259f, 590.882935f,
+        0.25861f, 10.514575f, 295.437805f,
+        1.438737f, 54.987663f, 56.583767f,
+        1.423321f, 54.443275f, 57.148296f
+    };
+    uint8_t au8DacBytes[52];
+    memcpy(au8DacBytes, afDac, sizeof(au8DacBytes));
+    for (size_t i = 0U; i < sizeof(au8DacBytes); i++) {
+        au8Sec502[2U + i * 2U] = 9U;
+        au8Sec502[3U + i * 2U] = au8DacBytes[i];
+    }
+    assert(bEl15CalLoadOemDacSector(&sCal, au8Sec502, sizeof(au8Sec502)));
+    assert(sCal.bDacLoadedFromOem && sCal.sDac.bValid);
+
+    bool bBank2 = true;
+    // I <= 0 -> HARD-OFF (DAC1=0, DAC2=4095)
+    assert(u32El15CalCcDac(&sCal, 0.0f, &bBank2) == el15DAC_HARD_OFF && !bBank2);
+    // Single-bank low cal point -> DAC1=330, DAC2=2000, PA1=0
+    uint32_t u32D = u32El15CalCcDac(&sCal, 0.12934f, &bBank2);
+    assert(!bBank2 && (u32D & 0x0FFFUL) == 330UL && ((u32D >> 16) & 0x0FFFUL) == 2000UL);
+    // Handover above 1.20 A -> PA1=1; dual-bank low/high cal points
+    u32D = u32El15CalCcDac(&sCal, 1.50f, &bBank2);
+    assert(bBank2 && (u32D & 0x0FFFUL) >= 690UL && (u32D & 0x0FFFUL) <= 705UL);
+    // 2W vs 4W CV cal low point -> DAC1=330, DAC2=2000
+    u32D = u32El15CalCvDac(&sCal, 1.438737f, false);
+    assert((u32D & 0x0FFFUL) == 330UL && ((u32D >> 16) & 0x0FFFUL) == 2000UL);
+    u32D = u32El15CalCvDac(&sCal, 1.423321f, true);
+    assert((u32D & 0x0FFFUL) == 330UL && ((u32D >> 16) & 0x0FFFUL) == 2000UL);
+    // Inverting fine vernier trim: +err decreases DAC2; rail excursion returns false
+    uint16_t u16Next = 0U;
+    assert(bEl15CalTrimFine(2000U, 0.005f, sCal.sDac.fCc1Slope, sCal.sDac.fFineGain, &u16Next));
+    assert(u16Next < 2000U && u16Next > 1900U);
+    assert(!bEl15CalTrimFine(320U, 0.05f, sCal.sDac.fCc1Slope, sCal.sDac.fFineGain, &u16Next));
     printf("[PASS] test_oem_factory_cal\n");
 }
 

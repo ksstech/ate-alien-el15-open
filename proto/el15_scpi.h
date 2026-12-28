@@ -24,6 +24,9 @@ typedef struct {
     int32_t  i32AdcCh0;
     int32_t  i32AdcCh1;
     uint8_t  u8BtPb8;
+    int32_t  i32AdcCh2;
+    uint8_t  u8PolPb9;
+    uint32_t u32DacDual;
 } el15_hw_diag_t;
 
 typedef struct {
