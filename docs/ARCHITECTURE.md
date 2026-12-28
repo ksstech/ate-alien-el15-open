@@ -17,20 +17,20 @@
 
 Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `EOPB0 = 0xFE`) and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md), [el15_flash_nzw.h](../bsp/at32f403a/el15_flash_nzw.h)):
 - With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash.
-- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete open firmware (`111,304 B` / `108.7 KiB` with `ATK_PROTO=1`, `109,500 B` / `106.9 KiB` with `ATK_PROTO=0`) fits inside the **`124 KiB` ZW app slot** with **`15,672 B` (`15.3 KiB`) / `17,476 B` (`17.1 KiB`) free** using `-flto=auto`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
+- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete `v0.2.0` open firmware (**pinned CI `14.2.rel1`:** `112,668 B` / `110.0 KiB` with `ATK_PROTO=1`, `110,856 B` / `108.3 KiB` with `ATK_PROTO=0`; **local GCC `16.2`:** `112,228 B` / `110,436 B`) fits inside the **`124 KiB` (`126,976 B`) ZW app slot** with **`14,308 B` (`14.0 KiB`) / `16,120 B` (`15.7 KiB`) free** (CI `14.2.rel1`) using `-flto=auto`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, strip-sliced UI rendering (`P4-RT-01`), and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
 
 | Region | Address Range | Size | Wait States | Owner / Purpose |
 | --- | --- | --- | --- | --- |
 | **Stage-1 Boot Stub** | `0x08000000..0x08000FFF` | `4 KiB` | ZW | **PROTECTED** — Jumps to `0x080C8000` DFU / `0x08001000` app |
-| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` (`108.7 KiB` `ATK=1` / `106.9 KiB` `ATK=0`) | ZW (100% speed) | Real-time safety, control, SCPI, `atk-xtool`, USB-CDC, BT, 16-screen XMC UI, BPE Help, HW 1.x/2.x auto-detect |
-| **Stock `seg2` (Untouched)** | `0x08020000..0x08061FFF` | `264 KiB` | NZW | Preserved untouched (reclaimable if expanded `.rodata` / LittleFS needed) |
+| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` (`110.0 KiB` `ATK=1` / `108.3 KiB` `ATK=0` CI `14.2.rel1`) | ZW (100% speed) | Real-time safety, control, SCPI, `atk-xtool`, USB-CDC, BT, strip-sliced 16-screen XMC UI, BPE Help, RAM session logger, HW 1.x/2.x auto-detect |
+| **Stock `seg2` (Untouched)** | `0x08020000..0x08061FFF` | `264 KiB` | NZW | Preserved untouched (reclaimable if expanded `.rodata` / LittleFS needed; see [GROUP_B_FEASIBILITY.md](GROUP_B_FEASIBILITY.md)) |
 | **LittleFS + OTA Staging + Logs** | `0x08062000..0x080ADFFF` | **`304 KiB`** (`152 × 2 KiB` sectors) | NZW | Verified `0xFF`-empty window for zero-heap `littlefs` (`-DLFS_NO_MALLOC`): `/cfg/settings.bin` (`ELS3` with `ELS2` migration), `/cfg/profiles.bin`, `/log/*`, `/ota/stage.bin` |
 | **OEM NV + Guard Window** | `0x080AE000..0x080C7FFF` | `104 KiB` | NZW | **PROTECTED** — OEM NV (`0x080AF000`) & guard below DFU |
 | **Real USB-HID DFU Bootloader** | `0x080C8000..0x080D0FFF` | `36 KiB` | NZW | **STRICTLY PROTECTED** — Stock USB-HID DFU (`2E3C:5745`) |
-| **OEM Calibration & Unit ID** | `0x080D1000..0x080FFFFF` | `188 KiB` | NZW | **STRICTLY PROTECTED / READ-ONLY** — Factory cal (sector `501` @ `0x080FA800`) + Unit ID (sector `511` @ `0x080FF800`) |
+| **OEM Calibration & Unit ID** | `0x080D1000..0x080FFFFF` | `188 KiB` | NZW | **STRICTLY PROTECTED / READ-ONLY** — Factory ADC cal (sector `501` @ `0x080FA800`), DAC cal (sector `502` @ `0x080FB000`), and Unit ID (sector `511` @ `0x080FF800`) |
 
 **Internal SRAM (`224 KiB` = `229,376 B`, `0x20000000..0x20037FFF`, `0 B` heap):**
-- `.ramfunc` (`780 B` at `0x20000000`) + `.data` (`268 B`) + `.bss` (`150,120 B`) + `8 KiB` guaranteed stack (`._user_stack`, incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta`, `10 KiB` strip buffer, and dedicated `256 B` OTA LittleFS cache) = **`159,360 B` (`155.6 KiB`, `69.5%`) used**, **`70,016 B` (`68.4 KiB`, `30.5%`) free** up to `_estack = 0x20038000`.
+- `.ramfunc` (`780 B` at `0x20000000`) + `.data` (`268 B`) + `.bss` (`164,496 B` incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta`, `10,240 B` strip buffer, `6,168 B` RAM session logger `g_sSessLog`, `20 B` strip-frame state `g_sUiFrame`, dedicated `256 B` OTA LittleFS cache, and `8 KiB` guaranteed stack `._user_stack`) = **`165,544 B` (`161.7 KiB`, `72.2%`) used**, **`63,832 B` (`62.3 KiB`, `27.8%`) free** up to `_estack = 0x20038000` (`EL15_PERF=0`; `+120 B` when `EL15_PERF=1`).
 
 > **P1/P2 Flash Write Rule (AT32F403A AN0023):** AT32F403A has no hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program functions and SRAM OTA commit execute strictly from `.ramfunc` in SRAM with per-sector WDT reload and Load forced OFF.
 
@@ -135,51 +135,51 @@ Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `E
 - **Interrupt-driven / DMA everywhere:** `USART1` (BT) TX/RX DMA + IDLE IRQ, `USBD` endpoint IRQ, `DAC`+`DMA1`+`TMR7` for waveform/LIST/DT generation, `LCD` DMA updates.
 - **Super-loop + prioritized ISR architecture** (or lightweight cooperative tickless scheduler) — avoids RTOS context-switch overhead while keeping hard real-time jitter < 5 µs for safety & control!
 
-### P4 — Efficiency (Accurate Static Sizing)
-- **RAM budget** (of verified `224 KiB` SRAM):
-  - Transport rings (`USB 1 KiB` + `BT 1 KiB` + TX `2 KiB`): **`4 KiB`**
-  - SCPI line buffer + error queues (2 ch) + IEEE state + `*SAV` cache: **`~3 KiB`**
-  - **2-tier non-clearing `5/15/30/60/300 s` history ring:**
-    - Tier 1 (`200 Hz × 15 s`, `3,000 × 8 B` fixed-point `0.1 mV / 0.1 mA`): **`24,000 B` (`23.4 KiB`)**
-    - Tier 2 (`10 Hz × 300 s`, `3,000 × 12 B` `min`/`max`/`avg` envelope): **`36,000 B` (`35.2 KiB`)**
-  - Direct XMC LCD strip buffer (`320 × 16` RGB565, Option A): **`10,240 B` (`10 KiB`)**
-  - LittleFS static cache/lookahead (`-DLFS_NO_MALLOC`): **`~2 KiB`**
-  - Stack (MSP): **`8 KiB`**
-  - **Total static RAM: `~86 KiB` (`38%` of `224 KiB` SRAM)** — zero heap, `>135 KiB` free!
-- **Flash budget** (of `124 KiB` ZW app slot + `872 KiB` NZW):
-  - Core + SCPI + Safety + Control + BSP + USB-CDC + BT + Option A XMC UI: **`~70–100 KiB`** (fits entirely inside `124 KiB` Zero-Wait Flash!).
+### P4 — Efficiency (Verified `v0.2.0` Static Sizing)
+- **SRAM usage** (of verified `224 KiB` = `229,376 B` SRAM, matching Section 0):
+  - Shared `g_uHistOta` union (`60 KiB` live 2-tier history ring + `60 KiB` `PLOT HOLD` freeze snapshot, aliased safely with `124 KiB` SRAM OTA commit buffer while load is OFF): **`126,976 B` (`124.0 KiB`)**
+  - Direct XMC LCD strip buffer (`320 × 16` RGB565, Option A): **`10,240 B` (`10.0 KiB`)**
+  - Guaranteed main stack (`._user_stack`): **`8,192 B` (`8.0 KiB`)**
+  - P1-safe RAM session log producer (`g_sSessLog`, `256 × 24 B` records + header): **`6,168 B` (`6.0 KiB`)**
+  - Transport rings (`USB` + `BT`), SCPI contexts (`2` channels, `16`-deep error queues), LittleFS static buffers (`-DLFS_NO_MALLOC`), dedicated `256 B` OTA cache, `.ramfunc` (`780 B`), `.data` (`268 B`), UI state (`g_sUiFrame = 20 B`), and control/profile/cal structs: **`13,968 B` (`13.6 KiB`)**
+  - **Total verified static SRAM (`EL15_PERF=0`):** **`165,544 B` (`161.7 KiB`, `72.2%`)** — zero heap, **`63,832 B` (`62.3 KiB`) free** (`+120 B` when `EL15_PERF=1`).
+- **Flash usage** (of `124 KiB` = `126,976 B` ZW app slot, matching Section 0):
+  - **Pinned CI `14.2.rel1` (`EL15_PERF=0`):** **`112,668 B` (`110.0 KiB`, `14.0 KiB` free)** with `ATK_PROTO=1`, **`110,856 B` (`108.3 KiB`, `15.7 KiB` free)** with `ATK_PROTO=0` (`113,504 B` with `EL15_PERF=1`; `el15_dumper.bin = 3,524 B`).
+  - **Local GCC `16.2` (`EL15_PERF=0`):** **`112,228 B` (`109.6 KiB`, `14.4 KiB` free)** with `ATK_PROTO=1`, **`110,436 B` (`107.8 KiB`, `16.2 KiB` free)** with `ATK_PROTO=0`.
 
 ---
 
 ## 4. Repository Structure (Flat — No Extra `firmware/` Level)
 
-Because this repository's primary deliverable is the EL15 firmware itself (no bundled Pi gateway daemon or desktop app), adding an extra `firmware/` directory would only add unnecessary nesting and longer paths. Keep the layout flat at the repo root:
+Because this repository's primary deliverable is the EL15 firmware itself, keeping the layout flat at the repo root minimizes nesting and path length:
 
 ```text
 ate-alien-el15-open/
-├── CMakeLists.txt           # Dual-target: host simulator/tests + AT32F403A ELF/BIN/ATK
-├── docs/
-│   ├── RESEARCH.md          # Official specs, .atk format, DFU protocol
-│   ├── HARDWARE_MAP.md      # Static AT32F403A peripheral/IRQ/AT-cmd map
-│   └── ARCHITECTURE.md      # This document
-├── core/                    # Pure C11: el15_safety, el15_ctrl, el15_cal, el15_rx_ring
+├── Makefile                 # Dual-target: ASan/UBSan host tests/sim/bench + AT32F403A ELF/BIN/ATK
+├── app/                     # Bare-metal firmware entrypoint & super-loop (el15_main.c)
+├── core/                    # Pure C11: el15_{safety,ctrl,cal,rx_ring,profile,disp_pwr,hist,
+│                            #           adc_drv,storage,sess_log,perf,ota,help}
 ├── proto/                   # el15_scpi (built on third_party/scpi) + el15_atk_proto
-├── ui/                      # el15_ui (zero-LVGL direct XMC strip renderer + 2-bit AA fonts)
-├── bsp/at32f403a/           # AT32F403A HAL + linker script (0x08001000)
-├── dumper/                  # Minimal read-only flash/option-byte dumper (Stage 0)
-├── sim/                     # Host-native simulator (TCP:5025 + fault injection)
+├── ui/                      # el15_ui + el15_gfx_strip + el15_plot_ctrl + 2-bit AA fonts
+├── bsp/at32f403a/           # AT32F403A HAL, USBD-CDC, XMC LCD, NZW .ramfunc Flash, linker script
+├── dumper/                  # Minimal read-only Stage 0 Flash/option-byte dumper
+├── sim/                     # Host-native SCPI-RAW simulator (TCP:5025)
+├── web/                     # Optional companion browser UI & local WebSocket-to-SCPI bridge
 ├── third_party/             # Pinned scpi (MIT) and littlefs (BSD-3-Clause)
-├── tests/host/              # ASan/UBSan C test suite
+├── tests/host/              # ASan/UBSan C test suite (test_el15.c) & metrology benchmark (bench_el15.c)
+├── docs/                    # Architecture, hardware map, conversion guide, calibration, SCPI ref,
+│                            # GUI guide, Group B feasibility study (GROUP_B_FEASIBILITY.md), screenshots
 └── tools/
     ├── atk_tool.py          # Inspect / unpack / pack .atk containers
     ├── el15_flash.py        # Cross-platform USB-HID DFU flasher (AF 10..AF 15)
     ├── el15_backup.py       # Cross-platform Stage 0 CRC32/SHA-256 flash backup
     ├── el15_ota.py          # Cross-platform hands-free USB-CDC SCPI OTA updater
+    ├── el15_perf_ab.py      # On-target Cortex-M4 DWT->CYCCNT benchmark & A/B compare tool
     ├── el15_ui_capture.py   # Automated 27-screen SCPI + camera screenshot capture
-    └── gen_help_bpe.py      # Deterministic 120-rule lossless BPE help compressor
+    ├── gen_fonts.swift      # 2-bit AA AvenirNext + keycap icon font generator
+    ├── gen_help_bpe.py      # Deterministic 120-rule lossless BPE help compressor
+    └── gen_ui_mockups.py    # 320x170 SVG mockup gallery generator
 ```
-
-> **Note:** A `firmware/` wrapper would only be warranted if a separate host application, gateway service, or web UI were later added to this repository.
 
 ---
 
@@ -202,9 +202,5 @@ No custom application firmware may be flashed until a verified backup of the dev
 
 ---
 
-## 6. Next Milestones (Hardware-Independent)
-1. **Scaffold flat CMake project** (`core/`, `proto/`, `transport/`, `ui/`, `dumper/`, `sim/`, `tests/host/`) compiling cleanly on macOS with ASan/UBSan.
-2. **Integrate `z-comp/scpi`, `printfx`, and `t3_rx_ring` port** with passing host unit & SCPI conformance tests (including fault-injection safety tests).
-3. **Complete static pinout/ADC/DAC/LCD disassembly** of `v2_seg1.bin` to populate `bsp/at32f403a/el15_pins.h` (including confirming MOSFET gate-OFF safe pin state for `dumper/`).
-4. **Build `dumper/` + `tools/el15_backup.py`** (AT32F403A cross-build → `.atk`) and verify dump protocol against a host mock.
-5. **Hardware bring-up (when EL15 returns):** Probe `AF 10` → flash `dumper/` → capture & verify backup (bootloader + option bytes + UID + all upper flash/calibration) → only then flash minimal gate-OFF custom firmware!
+## 6. Living Backlog & Roadmap
+For completed bring-up milestones, verified hardware gates, and planned post-`v0.2.0` features (`TRACe:DATA?`, `TRANsient:*`, `LIST:*` / `SOURce:TIMer`, optional Ed25519 OTA signing, and `150 W` / HW 1.x checks), see [docs/TODO.md](TODO.md).

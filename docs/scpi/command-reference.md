@@ -168,7 +168,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
 | `DATA:LOG:EVENt? [<idx>]` | `<ms>,<code>,0x<mask>` / `EMPTY` | Read persisted fault/event record at `<idx>` (or latest when omitted) | `-221`, `-222` |
 | `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted). `<ms>` is relative to boot (no RTC). Samples buffer in static RAM while Load is ON (`0` Flash writes while Load ON; abrupt power loss during an active run discards unflushed RAM samples by P1 design) and flush in one batch when Load turns OFF. `<flg>` bits: `0x01` load ON, `0x02` 4W sense, `0x04` fault, `0x08` run-end summary | `-221`, `-222` |
-| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` | `-221` |
+| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L738-L745)) | `-221` |
 
 ---
 
@@ -182,7 +182,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `-109` | Missing parameter |
 | `-113` | Undefined header |
 | `-200` | Execution error |
-| `-221` | Settings conflict (fault latched, setpoint > `OxP`, `SYST:DIAG` locked, empty slot) |
+| `-221` | Settings conflict (fault latched, setpoint > `OxP`, `SYST:DIAG` locked, empty slot, Load ON on Flash-mutating commands e.g. `DATA:LOG:CLEar`) |
 | `-222` | Data out of range |
 | `-223` | Too much data (e.g. BT name > 9 chars) |
 | `-224` | Illegal parameter value / unknown help topic |

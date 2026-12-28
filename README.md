@@ -6,10 +6,10 @@
 [![Release](https://img.shields.io/github/v/release/ksstech/ate-alien-el15-open?display_name=tag)](https://github.com/ksstech/ate-alien-el15-open/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 
-Open-source **C11** firmware (`v0.1.16`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
+Open-source **C11** firmware (`v0.2.0`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
 
-> **Current Hardware Bring-Up Status (`v0.1.16`, Two Independent HW 2.0 Units Verified — `JD9853` & `ST7789V`):**
-> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware revision (`HW 2.0`) & factory serial in `*IDN?` and `DIAG`, **both `JD9853` (`0x985300`) and `ST7789V` (`0x858552`)** LCD auto-detect, microscope-calibrated 16-screen high-legibility Focus-Ring UI (`Sm7x12` removed; proportional-advance hollow-zero `Md10x16` minimum font across all 16 screens, `22/125/20 px` bar/body/footer layout, `10×16` physical keycap icons `▲▼◀▶↩⚙⌂⏻`, tabular-digit tight-decimal `Lg14x24` + `XL 18×30` hero numerals with metrology-honest 5-digit auto-ranging `0.0000A -> 10.000A`, borderless flat elevated cards, symmetric `3×39 px` `LOAD` grid, WCAG AA crimson `FAULT`), 9-button keypad, Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 9-category SCPI Help Matrix, factory-calibrated `LTD2220` voltmeter/dual-bank ammeter (OEM Sector `501`, adaptive MUX-settling discard at `1200/2000 SPS` matching `40 SPS` accuracy to `<= 0.7 mV`), active load sinking (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, and 2-step `DCR` pulse), **`93 W` sustained dual-bank thermal soak (`3.9000 A`, `0.025%` vs EA-PS 2342-06B, auto fan ramp `0 → 1 → 2 → 3`)**, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` polarity protection trips (`0x0FFF0000` hard-OFF), `PA6` NTC temperature, `PA9` `4 kHz` fan PWM, `PA10` `4 kHz` piezo buzzer, `304 KiB` LittleFS persistence, dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
+> **Current Hardware Bring-Up Status (`v0.2.0`, Two Independent HW 2.0 Units Verified — `JD9853` & `ST7789V`):**
+> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware revision (`HW 2.0`) & factory serial in `*IDN?` and `DIAG`, **both `JD9853` (`0x985300`) and `ST7789V` (`0x858552`)** LCD auto-detect, microscope-calibrated 16-screen high-legibility Focus-Ring UI (`Sm7x12` removed; proportional-advance hollow-zero `Md10x16` minimum font across all 16 screens, `22/125/20 px` bar/body/footer layout, `10×16` physical keycap icons `▲▼◀▶↩⚙⌂⏻`, tabular-digit tight-decimal `Lg14x24` + `XL 18×30` hero numerals with metrology-honest 5-digit auto-ranging `0.0000A -> 10.000A`, borderless flat elevated cards, symmetric `3×39 px` `LOAD` grid, WCAG AA crimson `FAULT`), **non-blocking strip-sliced `200 Hz` UI & immediate P1 fault preemption (`P4-RT-01`)**, **P1-safe RAM-buffered session logging (`G-07`, `0` Flash writes while Load ON)**, **`240 MHz` `DWT->CYCCNT` silicon verification (`ctrl_200hz = 1.58 µs` avg, `LOAD`/`PLOT` `loop_iter.max <= 2.57 ms` at exact `200.0 Hz`)**, 9-button keypad, Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 9-category SCPI Help Matrix, factory-calibrated `LTD2220` voltmeter/dual-bank ammeter (OEM Sector `501`, adaptive MUX-settling discard at `1200/2000 SPS` matching `40 SPS` accuracy to `<= 0.7 mV`), active load sinking (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, and 2-step `DCR` pulse), **`93 W` sustained dual-bank thermal soak (`3.9000 A`, `0.025%` vs EA-PS 2342-06B, auto fan ramp `0 → 1 → 2 → 3`)**, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` polarity protection trips (`0x0FFF0000` hard-OFF), `PA6` NTC temperature, `PA9` `4 kHz` fan PWM, `PA10` `4 kHz` piezo buzzer, `304 KiB` LittleFS persistence, dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
 > - **Pending:** Full `150 W` soak (tested to `93 W` on `100 W` PSU channel) and physical **HW 1.x (`SC1641`)** silicon verification.
 
 ## Live Hardware Screenshots (`320×170` IPS)
@@ -28,19 +28,20 @@ Open-source **C11** firmware (`v0.1.16`) for the **Alientek EL15** (`AT32F403AVG
 1. **P1. Safety** — Default-OFF gate, latched hard-limit fault supervisor, `OxP` vs setpoint conflict lock, health-gated hardware watchdog, Stage 0 verified `1,024 KiB` Flash backup before first custom flash.
 2. **P2. Reliability and consistency** — Zero heap, exact-gap SPSC `el15_rx_ring` (no spliced SCPI lines), CRC32 `*SAV`/`*RCL` & LittleFS settings/profiles, boot-locked `SYST:DIAG` / `SYST:DFU` / `SYST:OTA`.
 3. **P3. Performance** — `240 MHz` Cortex-M4F + FPU + direct XMC 8-bit 8080 parallel LCD + `200 Hz` 24-bit ADC transient capture (`5/15/30/60/300 s` non-clearing plot ring).
-4. **P4. Efficiency** — Static accurately sized memory (`108.7 KiB` / `124 KiB` ZW Flash with `ATK_PROTO=1`, `15.3 KiB` free; `106.9 KiB` with `ATK_PROTO=0`, `17.1 KiB` free; `155.6 KiB` / `224 KiB` SRAM, `0 B` heap, `0 B` soft-FP64), LTO + hardware FP32 + BPE-compressed help, `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
+4. **P4. Efficiency** — Static accurately sized memory (pinned CI `14.2.rel1`: `112,668 B` / `110.0 KiB` of `124 KiB` ZW Flash with `ATK_PROTO=1`, `14.0 KiB` free; `110,856 B` / `108.3 KiB` with `ATK_PROTO=0`, `15.7 KiB` free; local GCC `16.2`: `112,228 B` / `110,436 B`; `165,544 B` / `161.7 KiB` of `224 KiB` SRAM, `62.3 KiB` free, `0 B` heap, `0 B` soft-FP64, `40 B` `libgcc.a`), LTO + hardware FP32 + BPE-compressed help, `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
 5. **P5. Documentation sync** — Maintain accurate, detailed documentation synchronized with all code, functionality, and UI changes.
 
 ## Quick Start
 ```bash
 make all         # Build ASan/UBSan test binary + host SCPI-RAW simulator
-make test        # Run 14 C safety/SCPI/UI/NOR/OTA/metrology tests + Stage 0 1,024 KiB mock backup
+make test        # Run 16 C safety/SCPI/UI/NOR/OTA/metrology tests (17 with EL15_PERF=1) + Stage 0 1,024 KiB mock backup
 make arm-all     # Cross-compile Stage 0 dumper + full EL15 firmware -> build/el15_open.{bin,atk}
 make sim         # Start host SCPI-RAW simulator on 127.0.0.1:5025
 ```
-Optional minimal build without `atk-xtool` binary compatibility:
+Optional build variants (disable `atk-xtool` BT compatibility, or enable the compile-gated Cortex-M4 `DWT->CYCCNT` silicon timing probe):
 ```bash
-make arm-fw ATK_PROTO=0
+make arm-fw ATK_PROTO=0    # Minimal SCPI-only build (-1.8 KiB ZW Flash)
+make arm-fw EL15_PERF=1    # Enable DIAG:PERF? / DIAG:PERF:RES silicon cycle telemetry
 ```
 
 ## Flashing & Hands-Free Updates (macOS, Linux & Windows)
@@ -59,6 +60,7 @@ make arm-fw ATK_PROTO=0
 - [tools/el15_flash.py](tools/el15_flash.py) — Standalone cross-platform USB-HID DFU flasher (`2E3C:5745`, `AF 10`–`AF 15`).
 - [tools/el15_backup.py](tools/el15_backup.py) — Cross-platform Stage 0 CRC32 + SHA-256 verified `1,024 KiB` Flash backup client.
 - [tools/el15_ui_capture.py](tools/el15_ui_capture.py) — Automated hands-free 27-screen SCPI + camera screenshot capture tool.
+- [tools/el15_perf_ab.py](tools/el15_perf_ab.py) — Cross-platform on-target Cortex-M4 `DWT->CYCCNT` silicon benchmark & A/B compare tool (`EL15_PERF=1`).
 - [tools/gen_fonts.swift](tools/gen_fonts.swift) — Regenerate 2-bit anti-aliased auto-fit `AvenirNext-DemiBold` + physical keycap icon font header (`ui/el15_fonts.h`).
 - [tools/gen_help_bpe.py](tools/gen_help_bpe.py) — Deterministic 120-rule lossless BPE generator for SCPI & ISO 9241-13 focus help tables (`core/el15_help_data.h`).
 - [tools/gen_ui_mockups.py](tools/gen_ui_mockups.py) — Regenerate full-color `320×170` SVG mockups + [docs/ui/index.html](docs/ui/index.html).
@@ -76,6 +78,7 @@ Vendored `third_party/scpi/` retains its `MIT` license; `third_party/littlefs/` 
 - [docs/GUI_MENU.md](docs/GUI_MENU.md) — 9-button `320×170` Focus-Ring UI specification + [docs/ui/index.html](docs/ui/index.html)
 - [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Live-verified peripheral, pinout, calibration, and IRQ map
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Flat C architecture, verified Flash/SRAM map, and coding style
+- [docs/GROUP_B_FEASIBILITY.md](docs/GROUP_B_FEASIBILITY.md) — Dual-region ZW (`seg1`) + NZW (`seg2`) Flash expansion feasibility study and backlog trigger threshold
 - [docs/DECOMPILED_FIRMWARE.md](docs/DECOMPILED_FIRMWARE.md) — Verified disassembly of `atk_el15_v1.8.atk` (`HW 1.x SC1641` & `HW 2.x LTD2220`)
 - [docs/ASSUMPTION_AUDIT.md](docs/ASSUMPTION_AUDIT.md) — Audit of pre-disassembly assumptions and fixes
 - [docs/RESEARCH.md](docs/RESEARCH.md) — Official specs, `.atk` format, DFU protocol, USB-C power baseline

@@ -1,4 +1,4 @@
-# Calibration Architecture & Bench Verification (`v0.1.16`)
+# Calibration Architecture & Bench Verification (`v0.2.0`)
 
 This document describes how `ate-alien-el15-open` preserves and evaluates the Alientek EL15 factory calibration stored in internal Flash, how the 24-bit ADC and composite 16-bit dual-DAC control loop operate, and the live bench verification results measured across **two independent HW 2.0 units** (`JD9853` `0x985300` and `ST7789V` `0x858552`).
 
@@ -13,14 +13,14 @@ The AT32F403AVGT7 (`1,024 KiB` Flash, `2 KiB` sectors) stores factory calibratio
 
 | OEM Sector | Flash Address | Key(s) | Payload | Purpose | Firmware Implementation |
 | --- | --- | --- | --- | --- | --- |
-| **Sector 501** | `0x080FA800` | `1`, `3`, `5`, `6` | `24 B` each (`6 × float`) | 3-point piecewise-linear **24-bit ADC** calibration (`V2W`, `V4W`, `IBank1`, `IBank2`) | `bEl15CalLoadOemSector()` ([core/el15_cal.c](../core/el15_cal.c#L101-L117)) |
-| **Sector 502** | `0x080FB000` | `9` | `52 B` (`13 × float`) | Composite coarse+vernier **DAC** calibration (`FineGain`, `CC1`, `CC2`, `CV2W`, `CV4W`) | `bEl15CalLoadOemDacSector()` ([core/el15_cal.c](../core/el15_cal.c#L119-L157)) |
-| **Sector 511** | `0x080FF800` | `0xF0` / `0x00` | `21 B` | Unit identity (`07 03`, `HW*10` e.g. `0x14` = `HW 2.0`, 12-char ASCII serial) | `bEl15CalLoadOemUnitId()` ([core/el15_cal.c](../core/el15_cal.c#L159-L185)) |
+| **Sector 501** | `0x080FA800` | `1`, `3`, `5`, `6` | `24 B` each (`6 × float`) | 3-point piecewise-linear **24-bit ADC** calibration (`V2W`, `V4W`, `IBank1`, `IBank2`) | `bEl15CalLoadOemSector()` ([core/el15_cal.c](../core/el15_cal.c#L111-L127)) |
+| **Sector 502** | `0x080FB000` | `9` | `52 B` (`13 × float`) | Composite coarse+vernier **DAC** calibration (`FineGain`, `CC1`, `CC2`, `CV2W`, `CV4W`) | `bEl15CalLoadOemDacSector()` ([core/el15_cal.c](../core/el15_cal.c#L129-L167)) |
+| **Sector 511** | `0x080FF800` | `0xF0` / `0x00` | `21 B` | Unit identity (`07 03`, `HW*10` e.g. `0x14` = `HW 2.0`, 12-char ASCII serial) | `bEl15CalLoadOemUnitId()` ([core/el15_cal.c](../core/el15_cal.c#L169-L198)) |
 
 ### 1.1 Record Validation & Safe Fallbacks
-- Every key-value record is checked for the `0xAA 0xAA` header, exact byte count, finite IEEE-754 floats (`isfinite()`), non-zero segment spans, negative inverting vernier gain (`-200.0 <= fFineGain <= -1.0`), and positive DAC slopes ([core/el15_cal.c](../core/el15_cal.c#L8-L156)).
+- Every key-value record is checked for the `0xAA 0xAA` header, exact byte count, finite IEEE-754 floats (`isfinite()`), non-zero segment spans, negative inverting vernier gain (`-200.0 <= fFineGain <= -1.0`), and positive DAC slopes ([core/el15_cal.c](../core/el15_cal.c#L8-L167)).
 - If a sector is blank (for example on the host simulator or an uncalibrated board), `vEl15CalInitDefaults()` supplies nominal HW 2.0 curves without crashing or producing `NaN` ([core/el15_cal.c](../core/el15_cal.c#L38-L65)).
-- Sector `511` populates `*IDN?` and the `DIAG` screen with the unit's real hardware revision and factory serial (example anonymized format: `ALIENTEK,EL15-OPEN,000000000001,0.1.10-HW2.0`) ([app/el15_main.c](../app/el15_main.c#L1175-L1189)).
+- Sector `511` populates `*IDN?` and the `DIAG` screen with the unit's real hardware revision and factory serial (example anonymized format: `ALIENTEK,EL15-OPEN,000000000001,0.2.0-HW2.0`) ([app/el15_main.c](../app/el15_main.c#L1431-L1458)).
 
 ---
 
@@ -29,25 +29,25 @@ The AT32F403AVGT7 (`1,024 KiB` Flash, `2 KiB` sectors) stores factory calibratio
 ### 2.1 Piecewise-Linear ADC Evaluation (Sector `501`)
 Each of the four ADC channels (`V2W` Key `1`, `V4W` Key `3`, `IBank1` Key `5`, `IBank2` Key `6`) stores three factory points $(x_0, y_0)$, $(x_1, y_1)$, $(x_2, y_2)$, where $x_i$ is raw signed 24-bit ADC counts and $y_i$ is engineering units (`V` or `A`).
 
-At boot, `bCurvePrecompute()` computes two exact linear segments matching stock `v2_seg1:0x080036C8` ([core/el15_cal.c](../core/el15_cal.c#L19-L24)):
+At boot, `bCurvePrecompute()` computes two exact linear segments matching stock `v2_seg1:0x080036C8` ([core/el15_cal.c](../core/el15_cal.c#L20-L25)):
 
 $$m_0 = \frac{y_1 - y_0}{x_1 - x_0}, \quad b_0 = y_0 - m_0 x_0$$
 
 $$m_1 = \frac{y_2 - y_1}{x_2 - x_1}, \quad b_1 = y_1 - m_1 x_1$$
 
-During runtime, `fEl15CalEval()` selects segment `0` when $x_{\text{raw}} < x_1$ and segment `1` when $x_{\text{raw}} \ge x_1$ ([core/el15_cal.c](../core/el15_cal.c#L187-L195)):
+During runtime, `fEl15CalEval()` selects segment `0` when $x_{\text{raw}} < x_1$ and segment `1` when $x_{\text{raw}} \ge x_1$ ([core/el15_cal.c](../core/el15_cal.c#L200-L208)):
 
 $$y(x_{\text{raw}}) = \begin{cases} b_0 + m_0 x_{\text{raw}}, & x_{\text{raw}} < x_1 \\ b_1 + m_1 x_{\text{raw}}, & x_{\text{raw}} \ge x_1 \end{cases}$$
 
 ### 2.2 Dual-Bank Shunt Current Summing
-The EL15 uses two parallel MOSFET power banks with independent shunt amplifiers connected to `LTD2220` inputs `AIN2` (Bank 1) and `AIN3` (Bank 2), plus voltage sensing on `AIN1` ([core/el15_adc_drv.c](../core/el15_adc_drv.c#L103-L115), [app/el15_main.c](../app/el15_main.c#L1254-L1273)):
+The EL15 uses two parallel MOSFET power banks with independent shunt amplifiers connected to `LTD2220` inputs `AIN2` (Bank 1) and `AIN3` (Bank 2), plus voltage sensing on `AIN1` ([core/el15_adc_drv.c](../core/el15_adc_drv.c#L123-L133), [app/el15_main.c](../app/el15_main.c#L1685-L1701)):
 - **Single-Bank (`PA1 = 0`, `CC <= 1.20 A`):** ADC cycles 2 channels (`AIN1` → `AIN2`). Total current is $I_{\text{total}} = I_{\text{Bank1}}$.
 - **Dual-Bank (`PA1 = 1`, `CC > 1.20 A` or `CV`):** ADC cycles 3 channels (`AIN1` → `AIN2` → `AIN3`). Total current is $I_{\text{total}} = I_{\text{Bank1}} + \max(0, I_{\text{Bank2}})$.
 
 ### 2.3 Adaptive MUX-Settling Discard (`v0.1.10`)
 Switching the `LTD2220` input MUX from a low-voltage current shunt (`AIN2`/`AIN3`) back to the high-impedance voltage divider (`AIN1`) introduces an RC settling transient of roughly `~1.5 ms`. Without settling discards, running the `LTD2220` in Turbo mode at `660–2000 SPS` integrates the un-settled RC tail and droops `-7.5` to `-8.7 mV` relative to `40 SPS`.
 
-`u8AdcSettleForRate()` ([app/el15_main.c](../app/el15_main.c#L1144-L1151)) discards the exact number of early post-MUX conversions needed to achieve `>= 1.50 ms` settling before reading the clean conversion:
+`u8AdcSettleForRate()` ([app/el15_main.c](../app/el15_main.c#L1378-L1385)) discards the exact number of early post-MUX conversions needed to achieve `>= 1.50 ms` settling before reading the clean conversion:
 
 $$f_{\text{scan}} = \frac{f_{\text{SPS}}}{(\text{discards} + 1) \times N_{\text{ch}}}$$
 
@@ -71,28 +71,28 @@ The default `1200 SPS` (`2` discards) matches the `200 Hz` 2-channel control/his
 The EL15 combines both 12-bit MCU DAC outputs in hardware into a composite ~16-bit reference written atomically via `DAC_D12RD` (`0x40007420`):
 - **`DAC_OUT1` (`PA4`, bits `[11:0]`):** Coarse reference (`200..4000` active; factory low/high calibration points at `330` and `3360`).
 - **`DAC_OUT2` (`PA5`, bits `[27:16]`):** **Inverting** fine vernier (`200..4000` active, centered at `2000`, negative gain $G_{\text{fine}} \approx -18.9$ fine counts per coarse count).
-- **P1 Mandatory Hard-OFF (`el15DAC_HARD_OFF` = `0x0FFF0000`):** Sets `DAC1 = 0` and `DAC2 = 4095` (maximum inverting pull-down), `PA1 = 0`, `PA2 = 0`, and `TMR2_C2DT = 0` ([core/el15_cal.h](../core/el15_cal.h#L31), [app/el15_main.c](../app/el15_main.c#L106-L115)).
+- **P1 Mandatory Hard-OFF (`el15DAC_HARD_OFF` = `0x0FFF0000`):** Sets `DAC1 = 0` and `DAC2 = 4095` (maximum inverting pull-down), `PA1 = 0`, `PA2 = 0`, and `TMR2_C2DT = 0` ([core/el15_cal.h](../core/el15_cal.h#L31), [app/el15_main.c](../app/el15_main.c#L128-L136)).
 
 ### 3.2 Composite DAC Packing & Bank-2 Handover
-Given target value $T$ (`A` in `CC`/`CR`/`CP`/`BATT`/`DCR` or `V` in `CV`), factory low point $T_{\text{low}}$, slope $S$ (`counts/unit`), and fine gain $G_{\text{fine}}$ ([core/el15_cal.c](../core/el15_cal.c#L197-L236)):
+Given target value $T$ (`A` in `CC`/`CR`/`CP`/`BATT`/`DCR` or `V` in `CV`), factory low point $T_{\text{low}}$, slope $S$ (`counts/unit`), and fine gain $G_{\text{fine}}$ ([core/el15_cal.c](../core/el15_cal.c#L210-L252)):
 
 $$C_{\text{real}} = 330.0 + (T - T_{\text{low}}) \cdot S, \qquad C = \operatorname{clamp}(\lfloor C_{\text{real}} \rfloor, 200, 4000)$$
 
 $$F = \operatorname{clamp}(\lfloor 2000.0 + (C_{\text{real}} - C) \cdot G_{\text{fine}} \rfloor, 200, 4000)$$
 
 - **CC Handover (`el15DAC_BANK2_THRESH_A = 1.2 A`):** Requests `<= 1.20 A` use single-bank coefficients (`cal[1..3]`, `PA1 = 0`); requests `> 1.20 A` enable Bank 2 (`cal[4..6]`, `PA1 = 1`).
-- **CV Loop (`PA2 = 1`):** Always enables both banks (`PA1 = 1`) and selects 2-wire (`cal[7..9]`) or 4-wire (`cal[10..12]`) curves. Before toggling `PA2` between CC and CV analog loops, firmware forces `DAC_D12RD = 0x0FFF0000` for P1 transient safety ([app/el15_main.c](../app/el15_main.c#L218-L221)).
+- **CV Loop (`PA2 = 1`):** Always enables both banks (`PA1 = 1`) and selects 2-wire (`cal[7..9]`) or 4-wire (`cal[10..12]`) curves. Before toggling `PA2` between CC and CV analog loops, firmware forces `DAC_D12RD = 0x0FFF0000` for P1 transient safety ([app/el15_main.c](../app/el15_main.c#L242-L246)).
 
 ### 3.3 `200 ms` Closed-Loop Vernier Trim & Anti-Windup
-While load regulation is active, `vActiveLoadRegulateTick()` trims `DAC_OUT2` every `200 ms` ([app/el15_main.c](../app/el15_main.c#L232-L275), [core/el15_cal.c](../core/el15_cal.c#L238-L255)):
+While load regulation is active, `vActiveLoadRegulateTick()` trims `DAC_OUT2` every `200 ms` ([app/el15_main.c](../app/el15_main.c#L257-L297), [core/el15_cal.c](../core/el15_cal.c#L254-L270)):
 - **Open-terminal anti-windup guard:** Trims only when `V >= 0.05 V` (CC/CR/CP/BATT) or `I >= 5 mA` (CV) so an unloaded input never winds the vernier into saturation.
 - **Deadband & step:** Large error (`|e| > 3 mA` CC or `> 4 mV` CV) applies a full vernier step immediately; fine error (`0.3..3 mA` CC or `0.5..4 mV` CV) integrates for 4 consecutive cycles (`800 ms`) and applies `0.6 × e`.
 - **Rail re-centering:** If the vernier approaches its limits (`< 300` or `> 3900`), both `DAC_OUT1` and `DAC_OUT2` are re-centered cleanly around `2000`.
 
 ### 3.4 Safety Interlocks
-- **Reverse Polarity (`PB9`):** Floating hardware sense pin reads `0` at `0 V` and `1` when forward DUT voltage `>= 1 V` is present. Any condition with `V > 1.0 V && PB9 == 0` trips latched `EL15_FLT_REV` and snaps `DAC_D12RD = 0x0FFF0000` ([app/el15_main.c](../app/el15_main.c#L1336-L1340)).
+- **Reverse Polarity (`PB9`):** Floating hardware sense pin reads `0` at `0 V` and `1` when forward DUT voltage `>= 1 V` is present. Any condition with `V > 1.0 V && PB9 == 0` trips latched `EL15_FLT_REV` and snaps `DAC_D12RD = 0x0FFF0000` ([app/el15_main.c](../app/el15_main.c#L1703-L1706)).
 - **Latched Protection Limits:** `OVP`, `OCP`, `OPP`, `OTP` (`PA6` NTC `10 kΩ, B = 3950`), and optional `UVP` execute in the `200 Hz` control loop and immediately call `vHwGateOff()`.
-- **Auxiliary Power PWM (`PB3`, `TMR2_CH2`, `100 Hz`):** Scales proportionally with dissipated power (`15 + (P / 150) * 100 %`, clamped `0..100 %`), forced to `0 %` when load is OFF ([app/el15_main.c](../app/el15_main.c#L278-L283)).
+- **Auxiliary Power PWM (`PB3`, `TMR2_CH2`, `100 Hz`):** Scales proportionally with dissipated power (`15 + (P / 150) * 100 %`, clamped `0..100 %`), forced to `0 %` when load is OFF ([app/el15_main.c](../app/el15_main.c#L299-L304)).
 
 ---
 
@@ -187,5 +187,5 @@ To verify that the open firmware generalizes cleanly across individual productio
 ## 6. Pending Hardware Verification Scope
 The following items are not yet verified on physical hardware (**unverified**):
 1. **Full `150 W` Thermal Soak:** Verified to `93.6 W` (`EA-PS 2342-06B CH1` `100 W` channel limit); `150 W` continuous soak requires a `> 150 W` bench supply.
-2. **HW 1.x (`SC1641` / AD7793-compatible ADC) Silicon:** Auto-detection and `SC1641` register programming ([core/el15_adc_drv.c](../core/el15_adc_drv.c#L78-L96)) are verified against `v1_seg1.bin` disassembly and host unit tests (`tests/host/test_el15.c`), but have not yet been run on physical HW 1.x hardware.
+2. **HW 1.x (`SC1641` / AD7793-compatible ADC) Silicon:** Auto-detection and `SC1641` register programming ([core/el15_adc_drv.c](../core/el15_adc_drv.c#L92-L118)) are verified against `v1_seg1.bin` disassembly and host unit tests (`tests/host/test_el15.c`), but have not yet been run on physical HW 1.x hardware.
 3. **4-Wire Kelvin Remote Sense (`XT30`):** Calibration curve loading (Sector `501` Key `3` and Sector `502` `cal[10..12]`) and `VOLT:SENS EXT` switching are verified in code and host tests; high-current lead-drop compensation on physical `XT30` sense leads is pending dedicated bench logging.

@@ -219,7 +219,7 @@ class _MockEl15Port:
         _ = (timeout, multiline)
         up = cmd.strip().upper()
         if up == "*IDN?":
-            return f"ALIENTEK,EL15-OPEN,MOCK00000001,0.1.16-HW2.0-MOCK-{self.label}"
+            return f"ALIENTEK,EL15-OPEN,MOCK00000001,0.2.0-HW2.0-MOCK-{self.label}"
         if up == "SYST:ERR?":
             return '0,"No error"'
         if up.startswith("DIAG:PERF?"):

@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] - 2026-12-28
+
 ### Added
 - **Non-Blocking Strip-Sliced UI Rendering & P1 Fault Preemption (`P4-RT-01`, `ui/el15_ui.{h,c}`, `app/el15_main.c`, `tests/host/test_el15.c`, `docs/TODO.md`):**
   - Added zero-heap strip-slice iterator (`el15_ui_frame_ctx_t`, `vEl15UiFrameBegin()`, `bEl15UiFrameStep()`) and refactored `vEl15UiRenderFrame()` and `vEl15UiRenderTopBarOnly()` onto it with zero duplication (`-336 B` ZW Flash saved to `112,232 B` `ATK_PROTO=1` / `14,744 B` free, `+16 B` SRAM, `libgcc.a = 40 B`).

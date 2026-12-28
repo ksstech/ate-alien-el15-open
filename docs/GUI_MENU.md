@@ -17,7 +17,7 @@
 
 ---
 
-## 1. Persistent Top Status Bar (320 × 20 px)
+## 1. Persistent Top Status Bar (320 × 22 px, `y = 0..21`)
 Shown on every screen:
 ```text
 ┌────────────────────────────────────────────────────────────────┐
@@ -70,7 +70,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 ```
 - **Left column (large hero digits):** Live `V`, `I`, `W`, `Ω` (5-digit `V`/`I`).
 - **Right column:** Active setpoint, active protection summary, elapsed time, `Ah`/`Wh`.
-- **Bottom hint bar (16 px):** Context-sensitive soft-key hints.
+- **Bottom hint bar (20 px, `y = 150..169`):** Context-sensitive soft-key hints.
 
 ### B. `MODE` Submenu (With Persisted NVS Profile Banner)
 - **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` on `MAIN` cycles saved valid NVS profiles `P0..P7`; `OK` activates with Load forced OFF first for P1 safety).
@@ -101,7 +101,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 ### E. `COMM` Submenu
 - `USB-CDC SCPI`: `ON` (always active on USB-C data)
 - `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`)
-- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `1,840 B` Flash / `56 B` RAM)
+- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,812 B` CI `14.2.rel1` / `1,792 B` local] / `56 B` RAM)
 - `BT Mode`: `DUAL (BLE + SPP)` / `BLE Only` / `SPP Only`
 - `BT Name`: editable up to 9 chars (`SYST:COMM:BLE:NAME`, default `EL15`)
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety option)
@@ -118,7 +118,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - `Factory Reset (*RST)`: Confirmation dialog
 
 ### G. `DIAG / INFO` Submenu
-- `Model / FW / HW`: `EL15-OPEN v0.1.16`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
+- `Model / FW / HW`: `EL15-OPEN v0.2.0`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
 - `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`)
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask

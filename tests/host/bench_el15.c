@@ -211,7 +211,7 @@ int main(int argc, char **argv)
     }
 
     // 4. SCPI dispatch & formatting (10,000 / 2,000 iters each)
-    el15_scpi_init(&ctrl, "ALIENTEK,EL15-OPEN,BENCH001,0.1.16-HW2.0");
+    el15_scpi_init(&ctrl, "ALIENTEK,EL15-OPEN,BENCH001,0.2.0-HW2.0");
     vEl15ScpiBindEnv(&prof, &disp, &hist);
     static scpi_t sctx;
     memset(&sctx, 0, sizeof(sctx));
