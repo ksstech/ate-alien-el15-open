@@ -35,6 +35,9 @@ void vEl15DispPwrTick(el15_disp_pwr_t *psD, uint32_t u32Now_ms)
     if (!psD || psD->eState == el15DISP_SLEEP) {
         return;
     }
+    if ((int32_t)(u32Now_ms - psD->u32LastAct_ms) < 0) {
+        return;
+    }
     uint32_t u32Idle_ms = u32Now_ms - psD->u32LastAct_ms;
     if (psD->u32SleepDelay_ms > 0U && u32Idle_ms >= psD->u32SleepDelay_ms) {
         psD->eState = el15DISP_SLEEP;

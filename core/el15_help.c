@@ -154,6 +154,7 @@ static const el15_help_line_t kSyn[] = {
     C("-224 Bad val   -363 Input overrun"),
     H_ON("DIAG UNLOCKED (SYST:DIAG ON)"),
     C_ON("DIAG:HW?  (LCD,ADC,keys,NTC,BT)"),
+    C_ON("DIAG:KEY <0..8/10..18>  DIAG:FAUL"),
     C_ON("SYST:OTA:BEG <sz>,\"<crc32>\""),
     C_ON("SYST:OTA:DATA \"<hex>\" / POS?"),
     C_ON("SYST:OTA:VER? / STAT? / COMM / ABOR"),

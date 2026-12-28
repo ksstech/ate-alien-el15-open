@@ -138,14 +138,17 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SYSTem:BOOT:MODE <MAIN\|CC\|CV\|CR\|CP\|BATT\|DCR>` / `?` | screen tag | Power-up screen (Load always boots OFF) | `-224` |
 | `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`) | `-224` |
 | `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `<= 9` chars | Set/query Bluetooth broadcast name | `-223` |
-| `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual cooling-fan PWM test override (`PA9` `TMR1_CH2`, `25 kHz`) | `-222` |
-| `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile unlock for `SYST:OTA:*` and `SYST:DFU` (re-locks on `*RST`/boot) | `-224` |
+| `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual cooling-fan PWM test override (`PA9` `TMR1_CH2`, `4 kHz`) | `-222` |
+| `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile unlock for `SYST:OTA:*`, `SYST:DFU`, and `DIAG:*` test hooks (re-locks on `*RST`/boot) | `-224` |
 | `SYSTem:DFU` | — | Reboot into stock DFU (`2E3C:5745`); requires `SYST:DIAG ON` | `-221` |
 | `SYSTem:OTA:BEGin <size>,"<crc32>"` | `16..126976 B` | Begin staging `/ota/stage.bin` in LittleFS; requires `SYST:DIAG ON` + Load OFF | `-221`, `-222` |
 | `SYSTem:OTA:DATA "<hex>"` | uppercase/lowercase hex | Append staged OTA bytes | `-221` |
 | `SYSTem:OTA:POSition?` / `VERify?` / `STATus?` | bytes / `0\|1` / state | Query staged offset, validate CRC32 + Cortex-M4 vectors, query status | `-221` |
 | `SYSTem:OTA:COMMit` / `ABORt` | — | Commit verified image from SRAM `.ramfunc` (`0x08001000..0x0801FFFF`) & reboot / abort | `-221` |
 | `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8,ch2,pb9,dacDual` | Hardware bring-up telemetry (incl. Bank-2 `AIN3`, `PB9` polarity, `DAC_D12RD`) | — |
+| `DIAGnostic:KEY <0..8\|10..18>` | `0..8` short / `10..18` 1 s hold | Inject virtual front-panel key press for automated UI verification (`SYST:DIAG ON`) | `-221`, `-222` |
+| `DIAGnostic:SCReen <0..15>` | `el15_screen_e` index | Jump directly to UI screen `0..15` (`SYST:DIAG ON`) | `-221`, `-222` |
+| `DIAGnostic:FAULt <0..255>` | fault bitmask (`0` = clear) | Force Load OFF and simulate latched fault modal safely (`SYST:DIAG ON`) | `-221`, `-222` |
 
 ---
 

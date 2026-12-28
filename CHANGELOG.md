@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Automated Hands-Free UI Capture (`v0.1.11`, `DIAG:KEY`, `DIAG:SCR`, `DIAG:FAUL`, `tools/el15_ui_capture.py`) & P2 Display Sleep Underflow Fix (`core/el15_disp_pwr.c`):**
+  - Added boot-locked (`SYST:DIAG ON` gated, `-221` otherwise) SCPI UI automation hooks (`DIAGnostic:KEY <0..8|10..18>`, `DIAGnostic:SCReen <0..15>`, `DIAGnostic:FAULt <0..255>` forcing Load OFF first) and immediate dirty-frame redraw in `app/el15_main.c`.
+  - Fixed a P2 unsigned-underflow race in `vEl15DispPwrTick()` (`core/el15_disp_pwr.c`) where a mid-loop SCPI wake updating `u32LastAct_ms` ahead of the cached `u32Now_ms` wrapped `u32Now_ms - u32LastAct_ms` to `0xFFFFFFFF` and triggered immediate LCD sleep; added regression unit test in `tests/host/test_el15.c`.
+  - Added `tools/el15_ui_capture.py` to cycle all 16 UI screens and all modal overlays/popovers hands-free via USB-CDC SCPI + `ffmpeg` camera capture (`12/12` ASan/UBSan tests + live HW 2.0 `27`-shot microscope capture verified with `0,"No error"`).
 - **Public-Release Calibration & Bench Verification Documentation (`docs/CALIBRATION_AND_VERIFICATION.md`, `README.md`, `docs/TODO.md`):**
   - Added complete sanitized calibration and bench metrology reference documenting read-only OEM NV Sectors `501`/`502`/`511`, piecewise-linear 24-bit ADC math, composite ~16-bit coarse+vernier DAC control, adaptive MUX-settling discard (`40..2000 SPS` 2-ch/3-ch scan-rate table), live Keysight 34465A voltage linearity (`5–40 V`), active-load `CC`/`CR`/`CP`/`CV`/`DCR` accuracy, `93 W` sustained soak, and hardware protection trips.
   - Audited all tracked repository files to verify zero private paths, LAN IPs, hostnames, MAC addresses, credentials, or unit/instrument serial numbers prior to public release.

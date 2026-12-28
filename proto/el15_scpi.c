@@ -9,7 +9,7 @@
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
-static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1200U, 0U, -1, false };
+static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1200U, 0U, -1, false };
 
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist)
 {
@@ -28,6 +28,18 @@ void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta)
 void vEl15ScpiBindDiag(const el15_hw_diag_t *psDiag)
 {
     s_sEnv.psDiag = psDiag;
+}
+
+void vEl15ScpiBindKeyCb(el15_diag_key_fn pfCb, void *pvUd)
+{
+    s_sEnv.pfDiagKey   = pfCb;
+    s_sEnv.pvDiagKeyUd = pvUd;
+}
+
+void vEl15ScpiBindScrCb(el15_diag_scr_fn pfCb, void *pvUd)
+{
+    s_sEnv.pfDiagScr   = pfCb;
+    s_sEnv.pvDiagScrUd = pvUd;
 }
 
 const el15_scpi_env_t *psEl15ScpiEnv(void)
@@ -120,6 +132,9 @@ static const scpi_par_t P_OTA_BEG[] = {
 };
 static const scpi_par_t P_HEXSTR[]  = { { "hex", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1, NULL } };
+static const scpi_par_t P_DKEY[]    = { { "code", scpiT_INT, 0, NULL, 0, 18, 0, NULL } };
+static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 15, 0, NULL } };
+static const scpi_par_t P_DFLT[]    = { { "mask", scpiT_INT, 0, NULL, 0, 255, 0, NULL } };
 
 // ###################################### handlers ###############################################
 
@@ -702,6 +717,42 @@ static int xCmdDiagHwQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static int xCmdDiagKeySet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_ctrl || !s_ctrl->diag_unlocked) return -221;
+    int32_t i32Code = psV[0].i;
+    if (i32Code == 9) return -222;
+    if (s_sEnv.pfDiagKey) {
+        s_sEnv.pfDiagKey((uint8_t)i32Code, s_sEnv.pvDiagKeyUd);
+    }
+    return 0;
+}
+
+static int xCmdDiagScrSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_ctrl || !s_ctrl->diag_unlocked) return -221;
+    if (s_sEnv.pfDiagScr) {
+        s_sEnv.pfDiagScr((uint8_t)psV[0].i, s_sEnv.pvDiagScrUd);
+    }
+    return 0;
+}
+
+static int xCmdDiagFltSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)n;
+    if (!s_ctrl || !s_ctrl->diag_unlocked) return -221;
+    uint16_t u16Mask = (uint16_t)psV[0].i;
+    if (u16Mask == 0U) {
+        el15_safety_clear(&s_ctrl->safety);
+    } else {
+        (void)el15_ctrl_set_load(s_ctrl, false); // P1: always force load OFF before fault latch
+        s_ctrl->safety.latched_faults |= u16Mask;
+    }
+    return 0;
+}
+
 // ###################################### table ##################################################
 
 static const scpi_cmd_t s_el15_cmds[] = {
@@ -792,6 +843,9 @@ static const scpi_cmd_t s_el15_cmds[] = {
     { "SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,      NULL, 0, NULL,             "Abort and remove staged OTA file" },
     { "SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,     NULL, 0, NULL,             "Commit verified OTA via SRAM flash routine" },
     { "DIAGnostic:HW",                          0, NULL,      0, NULL,              NULL, 0, xCmdDiagHwQry,    "Hardware bring-up telemetry (LCD,ADC,keys,BT)" },
+    { "DIAGnostic:KEY",                         0, P_DKEY,    1, xCmdDiagKeySet,    NULL, 0, NULL,             "Inject virtual key 0..8 short / 10..18 long (DIAG ON)" },
+    { "DIAGnostic:SCReen",                      0, P_DSCR,    1, xCmdDiagScrSet,    NULL, 0, NULL,             "Jump directly to UI screen 0..15 (DIAG ON)" },
+    { "DIAGnostic:FAULt",                       0, P_DFLT,    1, xCmdDiagFltSet,    NULL, 0, NULL,             "Simulate fault mask 0..255 with Load OFF (DIAG ON)" },
 };
 
 static size_t xEl15CmdCount(void)

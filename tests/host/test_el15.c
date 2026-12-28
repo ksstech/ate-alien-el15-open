@@ -682,6 +682,33 @@ static void test_littlefs_storage_and_scpi_ota(void)
     exec_scpi("SYST:OTA:COMM");
     assert(psEl15ScpiEnv()->bOtaCommitReq == true);
 
+    // Unsigned-underflow guard: stale u32Now_ms < u32LastAct_ms must NEVER trigger sleep
+    el15_disp_pwr_t sDpGuard;
+    vEl15DispPwrInit(&sDpGuard, 1000U);
+    vEl15DispPwrTick(&sDpGuard, 999U);
+    assert(sDpGuard.eState == el15DISP_ACTIVE);
+
+    // 4. Boot-locked DIAG:KEY, DIAG:SCR and DIAG:FAUL (require SYST:DIAG ON)
+    exec_scpi("*CLS");
+    exec_scpi("SYST:DIAG OFF");
+    exec_scpi("DIAG:KEY 0");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "-221,", 5) == 0);
+    exec_scpi("DIAG:SCR 0");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "-221,", 5) == 0);
+    exec_scpi("DIAG:FAUL 1");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "-221,", 5) == 0);
+    exec_scpi("SYST:DIAG ON");
+    exec_scpi("DIAG:SCR 0");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
+    exec_scpi("DIAG:FAUL 1");
+    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U && !g_ctrl.load_on);
+    exec_scpi("DIAG:FAUL 0");
+    assert(!el15_safety_is_tripped(&g_ctrl.safety));
+    exec_scpi("DIAG:KEY 9");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "-222,", 5) == 0);
+    exec_scpi("DIAG:KEY 4");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
+
     vEl15StorageUnmount(&sSt);
     printf("[PASS] test_littlefs_storage_and_scpi_ota\n");
 }

@@ -47,6 +47,7 @@ static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
 static el15_ui_state_t   g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
 static uint32_t          g_u32ToastUntil_ms = 0U;
+static bool              g_bUiDirty         = false;
 static el15_hw_diag_t    g_sHwDiag = { 0U, 0U, 0U, -1, 0U, 0, 0, 0U, 0, 1U, el15DAC_HARD_OFF };
 static uint16_t          g_au16Strip[el15LCD_W * el15STRIP_H]; // 10 KiB Option A strip buffer
 
@@ -1228,6 +1229,34 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
     }
 }
 
+static void vDiagInjectKey(uint8_t u8Code, void *pvUd)
+{
+    (void)pvUd;
+    uint32_t u32Now_ms = g_u32Ms;
+    if (u8Code < (uint8_t)el15KEY_COUNT) {
+        vHandleKeyAction(u8Code, u32Now_ms);
+    } else if (u8Code >= 10U && (uint8_t)(u8Code - 10U) < (uint8_t)el15KEY_COUNT) {
+        vHandleLongPress((uint8_t)(u8Code - 10U), u32Now_ms);
+    }
+    g_bUiDirty = true;
+}
+
+static void vDiagSetScreen(uint8_t u8Scr, void *pvUd)
+{
+    (void)pvUd;
+    if (u8Scr > (uint8_t)el15SCR_SCPI_TOPIC) return;
+    (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_KEY, g_u32Ms);
+    g_sUi.sEdit.bActive     = false;
+    g_sUi.sTextEdit.bActive = false;
+    g_sUi.u8HelpPage        = 0U;
+    g_sUi.pcToast           = NULL;
+    g_u8NavDepth            = 0U;
+    g_sUi.eScreen           = (el15_screen_e)u8Scr;
+    g_sUi.u8Focus           = 0U;
+    g_sUi.u8SubAction       = 0U;
+    g_bUiDirty              = true;
+}
+
 static uint8_t u8AdcSettleForRate(uint16_t u16Rate_sps)
 {
     // Discard early MUX-switch conversions (~1.5 ms RC settle on AIN1 divider before integrating)
@@ -1295,6 +1324,8 @@ int main(void)
     vEl15ScpiBindEnv(&g_sProf, &g_sDisp, &g_sHist);
     vEl15ScpiBindStorage(&g_sStorage, &g_sOta);
     vEl15ScpiBindDiag(&g_sHwDiag);
+    vEl15ScpiBindKeyCb(vDiagInjectKey, NULL);
+    vEl15ScpiBindScrCb(vDiagSetScreen, NULL);
 
     vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp, g_au16Strip, vFlushLcdStrip, NULL);
 
@@ -1488,7 +1519,8 @@ int main(void)
             vEl15BspFanDuty_pct(u8FanPct);
         }
 
-        if ((u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake
+        if (g_bUiDirty || (u32Now_ms - u32LastUi_ms) >= 100U) { // 10 Hz strip UI refresh when awake
+            g_bUiDirty   = false;
             u32LastUi_ms = u32Now_ms;
             if (g_sUi.pcToast && (int32_t)(u32Now_ms - g_u32ToastUntil_ms) >= 0) {
                 g_sUi.pcToast = NULL;
