@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Phase 3 Group B Feasibility Study (`P3-3`, `docs/GROUP_B_FEASIBILITY.md`, `docs/TODO.md`):**
+  - Added read-only engineering feasibility analysis of a dual-region ZW (`seg1` `0x08001000`, `124 KiB`) + NZW (`seg2` `0x08020000`, `<= 264 KiB`) Flash split backed by Thumb-2 disassembly of the archived Stage-1 stub (`0x08000000`) and both HW 2.0 `36 KiB` DFU bootloaders (`0x080C8000..0x080D0FFF`), `build/el15_open.elf`/`.map` hot/cold sizing (`~56 KiB` named cold candidates), Bank 1/2 erase-stall analysis, `seg2`-first OTA/safe-mode design, and quantified backlog trigger threshold (**hold Group B until `< 4 KiB` free ZW Flash**).
 - **Phase 2 Group A ZW Flash Optimization, Metrology Hardening & Strict Profiling (`A0..A4` + `G-01..G-06` — `-13,016 B` ZW Flash, `0 B` Soft-FP64, `15.3 KiB` Free):**
   - **`A0` (`tests/host/test_el15.c`):** Fixed `R2-03` BT `panel_lock` test bitmask (`0x01U`) and added `clear_alarm` (`0x02U`) lease-block assertion.
   - **`A1` (`Makefile`):** Enabled `-flto=auto -fno-jump-tables` across application sources while compiling `startup_at32f403a.c`, `el15_flash_nzw.c`, and `el15_libc_min.c` non-LTO (`-2,716 B` ZW Flash); verified `g_sEl15ImgHdr` at `0x08001184`, register-only naked `Default_Handler` (`TMR2_C2DT = 0`, `DAC_D12RD = 0x0FFF0000`, `GPIOA_CLR = 6`), all 4 `.ramfunc` helpers at `0x2000xxxx` with zero Flash calls, and zero compiler/RWX warnings.
