@@ -1201,9 +1201,19 @@ static void test_audit_regressions(void)
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkOn, 1U, 50U);
         assert(!g_ctrl.load_on); // Load ON blocked!
 
-        uint8_t u8AtkLock = 0x08U;
+        uint8_t u8AtkLock = 0x01U; // bit0 = panel_lock
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkLock, 1U, 60U);
         assert(!g_ctrl.panel_locked); // Panel lock blocked!
+
+        // bit1 = clear_alarm must also be blocked while USB holds SYST:LOCK
+        el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U);
+        el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+        assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+        uint8_t u8AtkClr = 0x02U;
+        vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkClr, 1U, 65U);
+        assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+        exec_scpi_ch(0, "*CLS");
+        assert(!el15_safety_is_tripped(&g_ctrl.safety));
 
         // USB turns load ON; BT binary 0x09 pure emergency Load OFF (0x00) MUST still succeed
         exec_scpi_ch(0, "INP ON");
