@@ -17,12 +17,12 @@
 
 Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `EOPB0 = 0xFE`) and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md), [el15_flash_nzw.h](../bsp/at32f403a/el15_flash_nzw.h)):
 - With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash.
-- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete open firmware (`110,688 B` / `108.1 KiB` with `ATK_PROTO=1`, `108,900 B` / `106.3 KiB` with `ATK_PROTO=0`) fits inside the **`124 KiB` ZW app slot** with **`16,288 B` (`15.9 KiB`) / `18,076 B` (`17.7 KiB`) free** using `-flto=auto`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
+- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete open firmware (`111,304 B` / `108.7 KiB` with `ATK_PROTO=1`, `109,500 B` / `106.9 KiB` with `ATK_PROTO=0`) fits inside the **`124 KiB` ZW app slot** with **`15,672 B` (`15.3 KiB`) / `17,476 B` (`17.1 KiB`) free** using `-flto=auto`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
 
 | Region | Address Range | Size | Wait States | Owner / Purpose |
 | --- | --- | --- | --- | --- |
 | **Stage-1 Boot Stub** | `0x08000000..0x08000FFF` | `4 KiB` | ZW | **PROTECTED** — Jumps to `0x080C8000` DFU / `0x08001000` app |
-| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` (`108.1 KiB` `ATK=1` / `106.3 KiB` `ATK=0`) | ZW (100% speed) | Real-time safety, control, SCPI, `atk-xtool`, USB-CDC, BT, 16-screen XMC UI, BPE Help, HW 1.x/2.x auto-detect |
+| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` (`108.7 KiB` `ATK=1` / `106.9 KiB` `ATK=0`) | ZW (100% speed) | Real-time safety, control, SCPI, `atk-xtool`, USB-CDC, BT, 16-screen XMC UI, BPE Help, HW 1.x/2.x auto-detect |
 | **Stock `seg2` (Untouched)** | `0x08020000..0x08061FFF` | `264 KiB` | NZW | Preserved untouched (reclaimable if expanded `.rodata` / LittleFS needed) |
 | **LittleFS + OTA Staging + Logs** | `0x08062000..0x080ADFFF` | **`304 KiB`** (`152 × 2 KiB` sectors) | NZW | Verified `0xFF`-empty window for zero-heap `littlefs` (`-DLFS_NO_MALLOC`): `/cfg/settings.bin` (`ELS3` with `ELS2` migration), `/cfg/profiles.bin`, `/log/*`, `/ota/stage.bin` |
 | **OEM NV + Guard Window** | `0x080AE000..0x080C7FFF` | `104 KiB` | NZW | **PROTECTED** — OEM NV (`0x080AF000`) & guard below DFU |
@@ -30,7 +30,7 @@ Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `E
 | **OEM Calibration & Unit ID** | `0x080D1000..0x080FFFFF` | `188 KiB` | NZW | **STRICTLY PROTECTED / READ-ONLY** — Factory cal (sector `501` @ `0x080FA800`) + Unit ID (sector `511` @ `0x080FF800`) |
 
 **Internal SRAM (`224 KiB` = `229,376 B`, `0x20000000..0x20037FFF`, `0 B` heap):**
-- `.ramfunc` (`780 B` at `0x20000000`) + `.data` (`268 B`) + `.bss` (`150,096 B`) + `8 KiB` guaranteed stack (`._user_stack`, incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta`, `10 KiB` strip buffer, and dedicated `256 B` OTA LittleFS cache) = **`159,336 B` (`155.6 KiB`, `69.5%`) used**, **`70,040 B` (`68.4 KiB`, `30.5%`) free** up to `_estack = 0x20038000`.
+- `.ramfunc` (`780 B` at `0x20000000`) + `.data` (`268 B`) + `.bss` (`150,120 B`) + `8 KiB` guaranteed stack (`._user_stack`, incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta`, `10 KiB` strip buffer, and dedicated `256 B` OTA LittleFS cache) = **`159,360 B` (`155.6 KiB`, `69.5%`) used**, **`70,016 B` (`68.4 KiB`, `30.5%`) free** up to `_estack = 0x20038000`.
 
 > **P1/P2 Flash Write Rule (AT32F403A AN0023):** AT32F403A has no hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program functions and SRAM OTA commit execute strictly from `.ramfunc` in SRAM with per-sector WDT reload and Load forced OFF.
 

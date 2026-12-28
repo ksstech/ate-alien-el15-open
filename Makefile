@@ -43,15 +43,21 @@ CORE_SRCS := \
 	proto/el15_atk_proto.c \
 	proto/el15_scpi.c
 
-.PHONY: all test sim arm-dumper arm-fw arm-all clean
+.PHONY: all test bench sim arm-dumper arm-fw arm-all clean
 
 all: build/test_el15 build/el15_sim
 
 build:
 	mkdir -p build
 
-build/test_el15: $(CORE_SRCS) tests/host/test_el15.c | build
-	$(CC) $(CFLAGS) $(SANFLAG) $(CORE_SRCS) tests/host/test_el15.c -o $@ $(LDFLAGS)
+build/el15_libc_host.o: bsp/at32f403a/el15_libc_min.c | build
+	$(CC) $(CFLAGS) $(SANFLAG) -DEL15_HOST_TEST_LIBC -c $< -o $@
+
+build/test_el15: $(CORE_SRCS) tests/host/test_el15.c build/el15_libc_host.o | build
+	$(CC) $(CFLAGS) $(SANFLAG) $(CORE_SRCS) tests/host/test_el15.c build/el15_libc_host.o -o $@ $(LDFLAGS)
+
+build/el15_bench: $(CORE_SRCS) tests/host/bench_el15.c | build
+	$(CC) $(CFLAGS) $(CORE_SRCS) tests/host/bench_el15.c -o $@ $(LDFLAGS)
 
 build/el15_sim: $(CORE_SRCS) sim/el15_sim.c | build
 	$(CC) $(CFLAGS) $(CORE_SRCS) sim/el15_sim.c -o $@ $(LDFLAGS)
@@ -59,6 +65,9 @@ build/el15_sim: $(CORE_SRCS) sim/el15_sim.c | build
 test: build/test_el15
 	./build/test_el15
 	python3 tools/el15_backup.py --mock -o build/mock_backup
+
+bench: build/el15_bench
+	./build/el15_bench "HEAD"
 
 sim: build/el15_sim
 	./build/el15_sim 5025

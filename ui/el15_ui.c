@@ -1078,7 +1078,7 @@ static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const
         uint8_t u8Idx = (uint8_t)(u8Top + r);
         if (u8Idx >= u8Total) break;
         uint8_t u8Sty = el15HSTY_BODY;
-        char acLn[64];
+        char acLn[el15HELP_LINE_BUF_SZ];
         if (xEl15HelpVisibleLine(u8Topic, bDiag, u8Idx, &u8Sty, acLn, sizeof(acLn)) == 0U) break;
         uint16_t u16Col = (u8Sty == el15HSTY_HEAD) ? COL_WARN
                         : ((u8Sty == el15HSTY_CODE) ? COL_CYAN : COL_MUTED);
@@ -1265,7 +1265,7 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
 
     // A3: Zero-SRAM BPE decode directly into stack buffer (<= 224 B stack, 0 B static SRAM)
     uint8_t u8Card = (psUi->u8HelpPage == 1U) ? u8FocusHelpCardIdx(eScr, psUi) : 53U;
-    char acCard[224];
+    char acCard[el15HELP_CARD_BUF_SZ];
     const char *pcBody = "";
     (void)xEl15HelpFocusCard(u8Card, acCard, sizeof(acCard), &pcBody);
 

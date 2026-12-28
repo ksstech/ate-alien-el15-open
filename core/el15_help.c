@@ -6,6 +6,10 @@
 
 #include <stddef.h>
 
+// G-04: Compile-time guarantee that caller decode buffers fit every BPE line & focus card + NUL
+_Static_assert(el15HELP_LINE_BUF_SZ > el15HELP_MAX_LINE_LEN, "el15HELP_LINE_BUF_SZ too small");
+_Static_assert(el15HELP_CARD_BUF_SZ > el15HELP_MAX_CARD_LEN, "el15HELP_CARD_BUF_SZ too small");
+
 static const el15_help_topic_t kTopics[el15HELP_TOPIC_COUNT] = {
     { "ieee", "IEEE / *",  "*IDN *RST",   0U, 14U },
     { "load", "LOAD/MODE", "INP CC/CV",   1U, 15U },

@@ -346,21 +346,22 @@ static int xSplitPar(char * p, char ** apT, bool * abQ, int nMax, int * pn) {
 }
 
 // SI prefix + base unit, e.g. "MV", "UA", "KHZ", "MS" (milli) or "MHZ"/"MOHM" (mega, SCPI-99 7.7.3). -131 if unknown.
-static int xSuffix(const char * pcSfx, const char * pcUnit, float * pMul) {
+// Returns signed decimal exponent so negative prefixes divide by exact IEEE-754 powers of ten (G-01).
+static int xSuffix(const char * pcSfx, const char * pcUnit, int8_t * piExp) {
 	size_t ls = strlen(pcSfx), lu = pcUnit ? strlen(pcUnit) : 0;
 	if (pcUnit == NULL || ls < lu || strcasecmp(pcSfx + ls - lu, pcUnit) != 0) return -131;
 	size_t lp = ls - lu;
-	if (lp == 0) { *pMul = 1.0f; return 0; }
+	if (lp == 0) { *piExp = 0; return 0; }
 	if (lp == 2 && strncasecmp(pcSfx, "MA", 2) == 0 && (strcasecmp(pcUnit, "HZ") == 0 || strcasecmp(pcUnit, "OHM") == 0)) {
-		*pMul = 1e6f; return 0;							// "MAHZ" mega-hertz (SCPI spelling), rare
+		*piExp = 6; return 0;							// "MAHZ" mega-hertz (SCPI spelling), rare
 	}
 	if (lp != 1) return -131;
 	switch (toupper((unsigned char) pcSfx[0])) {
-	case 'N': *pMul = 1e-9f; return 0;
-	case 'U': *pMul = 1e-6f; return 0;
-	case 'M': *pMul = (strcasecmp(pcUnit, "HZ") == 0 || strcasecmp(pcUnit, "OHM") == 0) ? 1e6f : 1e-3f; return 0;
-	case 'K': *pMul = 1e3f; return 0;
-	case 'G': *pMul = 1e9f; return 0;
+	case 'N': *piExp = -9; return 0;
+	case 'U': *piExp = -6; return 0;
+	case 'M': *piExp = (strcasecmp(pcUnit, "HZ") == 0 || strcasecmp(pcUnit, "OHM") == 0) ? 6 : -3; return 0;
+	case 'K': *piExp = 3; return 0;
+	case 'G': *piExp = 9; return 0;
 	default:  return -131;
 	}
 }
@@ -376,10 +377,18 @@ static int xNumber(const scpi_par_t * d, const char * t, float * pv) {
 	if (End == t || !isfinite(v)) return -104;
 	while (*End == ' ' || *End == '\t') ++End;
 	if (*End) {
-		float Mul;
-		int e = xSuffix(End, d->pcUnit, &Mul);
+		int8_t iExp = 0;
+		int e = xSuffix(End, d->pcUnit, &iExp);
 		if (e) return e;
-		v *= Mul;
+		switch (iExp) {
+		case -9: v /= 1e9f; break;
+		case -6: v /= 1e6f; break;
+		case -3: v /= 1e3f; break;
+		case  3: v *= 1e3f; break;
+		case  6: v *= 1e6f; break;
+		case  9: v *= 1e9f; break;
+		default: break;
+		}
 		if (!isfinite(v)) return -104;
 	}
 	if (d->Min < d->Max && (v < d->Min || v > d->Max)) return -222;
@@ -430,6 +439,8 @@ static int xValue(const scpi_par_t * d, const char * t, bool bQuoted, scpi_val_t
 	case scpiT_INT:
 		if (bQuoted) return -104;
 		if ((e = xNumber(d, t, &r))) return e;
+		// G-05: FP32 integer parsing is exact for |r| <= 2^24 (16,777,216); guard against UB
+		if (fabsf(r) > 16777216.0f) return -222;
 		v->i = (int32_t) lroundf(r);
 		return 0;
 	case scpiT_REAL:

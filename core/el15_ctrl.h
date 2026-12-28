@@ -61,10 +61,17 @@ typedef struct {
     float    wh;
     float    elapsed_s;
     float    dcr_ohm;
-    uint64_t charge_pAs;    // A2: 1e-12 A*s integer integrator (zero stall over 100h+ @ 200Hz)
-    uint64_t energy_100pWs; // A2: 1e-10 W*s integer integrator (zero stall over 100h+ @ 200Hz)
-    uint64_t elapsed_us;    // A2: Microsecond integer timer
-    uint8_t  fan_speed;     // 0..5
+    uint32_t u32Charge_Ah;        // G-03: Exact integer whole Ah
+    uint32_t u32Charge_uAh;       // G-03: Exact integer fractional uAh (0..999,999)
+    uint64_t u64ChargeRem_pAs;    // A2/G-02: Sub-uAh remainder (< 3,600,000,000 pAs)
+    uint32_t u32Energy_Wh;        // G-03: Exact integer whole Wh
+    uint32_t u32Energy_uWh;       // G-03: Exact integer fractional uWh (0..999,999)
+    uint64_t u64EnergyRem_100pWs; // A2/G-02: Sub-uWh remainder (< 36,000,000 x 100 pWs)
+    uint32_t u32Elapsed_s;        // G-03: Exact integer elapsed seconds
+    uint32_t u32Elapsed_us;       // G-03: Exact integer elapsed microseconds (0..999,999)
+    float    fIResid_uA;          // G-02: Error-feedback carry (zero quantization bias)
+    float    fPResid_100uW;       // G-02: Error-feedback carry (zero quantization bias)
+    uint8_t  fan_speed;           // 0..5
 } el15_meas_t;
 
 typedef struct {

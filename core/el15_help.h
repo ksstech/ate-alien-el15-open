@@ -12,6 +12,8 @@ extern "C" {
 #endif
 
 #define el15HELP_TOPIC_COUNT 9U
+#define el15HELP_LINE_BUF_SZ 64U  // Verified > el15HELP_MAX_LINE_LEN via _Static_assert
+#define el15HELP_CARD_BUF_SZ 224U // Verified > el15HELP_MAX_CARD_LEN via _Static_assert
 
 typedef enum {
     el15HSTY_HEAD = 0, // Section heading (amber)

@@ -329,7 +329,7 @@ static int cmd_curr_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (voi
 static int cmd_volt_set(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->volt_v = v[0].d; return 0; }
 static int cmd_volt_qry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->volt_v, 5U); return 0; }
 static int cmd_res_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->res_ohm = v[0].d; return 0; }
-static int cmd_res_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->res_ohm, 4U); return 0; }
+static int cmd_res_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->res_ohm, (s_ctrl->res_ohm >= 1000.0f) ? 2U : 3U); return 0; }
 static int cmd_pow_set(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->pow_w = v[0].d; return 0; }
 static int cmd_pow_qry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->pow_w, 4U); return 0; }
 static int cmd_dcr_i1_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->dcr_i1_a = v[0].d; return 0; }
@@ -371,9 +371,24 @@ static int cmd_meas_v(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n;
 static int cmd_meas_i(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_i, 5U); return 0; }
 static int cmd_meas_p(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_p, 5U); return 0; }
 static int cmd_meas_r(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.meas_r, 4U); return 0; }
-static int cmd_meas_ah(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.ah, 6U); return 0; }
-static int cmd_meas_wh(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.wh, 6U); return 0; }
-static int cmd_meas_et(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.elapsed_s, 2U); return 0; }
+static int cmd_meas_ah(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%lu.%06lu", (unsigned long)s_ctrl->meas.u32Charge_Ah, (unsigned long)s_ctrl->meas.u32Charge_uAh);
+    return 0;
+}
+static int cmd_meas_wh(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%lu.%06lu", (unsigned long)s_ctrl->meas.u32Energy_Wh, (unsigned long)s_ctrl->meas.u32Energy_uWh);
+    return 0;
+}
+static int cmd_meas_et(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%lu.%02lu", (unsigned long)s_ctrl->meas.u32Elapsed_s, (unsigned long)(s_ctrl->meas.u32Elapsed_us / 10000UL));
+    return 0;
+}
 static int cmd_meas_dcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.dcr_ohm, 5U); return 0; }
 static int cmd_temp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->meas.temp_c, 2U); return 0; }
 static int cmd_fan_qry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)s_ctrl->meas.fan_speed); return 0; }
@@ -680,6 +695,17 @@ static int xCmdLogEvtQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static void vFmtSignedFixed(char *pcBuf, size_t xCap, int32_t i32Val, uint32_t u32Div, uint8_t u8Dec)
+{
+    uint32_t u32Abs = (i32Val < 0) ? (0U - (uint32_t)i32Val) : (uint32_t)i32Val;
+    const char *pcSgn = (i32Val < 0) ? "-" : "";
+    if (u8Dec == 4U) {
+        (void)snprintf(pcBuf, xCap, "%s%lu.%04lu", pcSgn, (unsigned long)(u32Abs / u32Div), (unsigned long)(u32Abs % u32Div));
+    } else {
+        (void)snprintf(pcBuf, xCap, "%s%lu.%02lu", pcSgn, (unsigned long)(u32Abs / u32Div), (unsigned long)(u32Abs % u32Div));
+    }
+}
+
 static int xCmdLogSessQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
@@ -693,14 +719,15 @@ static int xCmdLogSessQry(scpi_t *psC, const scpi_val_t *psV, int n)
     if (u32Idx >= u32Cnt) return -222;
     el15_sess_rec_t sRec;
     if (xEl15StorageReadSession(s_sEnv.psStorage, u32Idx, &sRec) != 0) return -200;
-    char acV[16], acI[16], acAh[16], acWh[16], acT[16];
-    xEl15FmtF(acV,  sizeof(acV),  (float)sRec.i32Volt_100uV * 1e-4f, 4U, NULL);
-    xEl15FmtF(acI,  sizeof(acI),  (float)sRec.i32Curr_100uA * 1e-4f, 4U, NULL);
-    xEl15FmtF(acAh, sizeof(acAh), (float)sRec.u32Ah_uAh * 1e-6f,     6U, NULL);
-    xEl15FmtF(acWh, sizeof(acWh), (float)sRec.u32Wh_uWh * 1e-6f,     6U, NULL);
-    xEl15FmtF(acT,  sizeof(acT),  (float)sRec.i16Temp_cC * 1e-2f,    2U, NULL);
-    vScpiReply(psC, "%lu,%s,%s,%s,%s,%s,0x%02X",
-               (unsigned long)sRec.u32Time_ms, acV, acI, acAh, acWh, acT, (unsigned)sRec.u8Flags);
+    char acV[16], acI[16], acT[16];
+    vFmtSignedFixed(acV, sizeof(acV), sRec.i32Volt_100uV, 10000UL, 4U);
+    vFmtSignedFixed(acI, sizeof(acI), sRec.i32Curr_100uA, 10000UL, 4U);
+    vFmtSignedFixed(acT, sizeof(acT), (int32_t)sRec.i16Temp_cC, 100UL, 2U);
+    vScpiReply(psC, "%lu,%s,%s,%lu.%06lu,%lu.%06lu,%s,0x%02X",
+               (unsigned long)sRec.u32Time_ms, acV, acI,
+               (unsigned long)(sRec.u32Ah_uAh / 1000000UL), (unsigned long)(sRec.u32Ah_uAh % 1000000UL),
+               (unsigned long)(sRec.u32Wh_uWh / 1000000UL), (unsigned long)(sRec.u32Wh_uWh % 1000000UL),
+               acT, (unsigned)sRec.u8Flags);
     return 0;
 }
 
@@ -914,7 +941,7 @@ static int xCmdHelpTopicQry(scpi_t *psC, const scpi_val_t *psV, int n)
     uint8_t u8Ret = 0U;
     if (i32Start < (int32_t)u8Total) {
         for (uint8_t l = (uint8_t)i32Start; l < u8Total; l++) {
-            char acLn[64];
+            char acLn[el15HELP_LINE_BUF_SZ];
             size_t xLen = xEl15HelpVisibleLine((uint8_t)iIdx, bDiag, l, NULL, acLn, sizeof(acLn));
             if (xLen == 0U) break;
             if (xPos + 1U + xLen >= sizeof(acLines)) {

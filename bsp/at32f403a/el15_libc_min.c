@@ -6,6 +6,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef EL15_HOST_TEST_LIBC
+#include <ctype.h>
+#define strtof    fEl15TargetStrtof
+#define vsnprintf iEl15TargetVsnprintf
+#define snprintf  iEl15TargetSnprintf
+#else
+
 void *memset(void *dst, int c, size_t n)
 {
     uint8_t *p = (uint8_t *)dst;
@@ -132,6 +139,7 @@ int isalpha(int c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
 int isalnum(int c) { return isalpha(c) || isdigit(c); }
 int isupper(int c) { return c >= 'A' && c <= 'Z'; }
 int islower(int c) { return c >= 'a' && c <= 'z'; }
+#endif // !EL15_HOST_TEST_LIBC
 
 // A2: Hardware single-precision float parser (eliminates soft-FP64 libgcc helpers)
 float strtof(const char *s, char **endptr)
@@ -183,6 +191,7 @@ float strtof(const char *s, char **endptr)
     return neg ? -val : val;
 }
 
+#ifndef EL15_HOST_TEST_LIBC
 long strtol(const char *s, char **endptr, int base)
 {
     const char *p = s;
@@ -208,6 +217,7 @@ long strtol(const char *s, char **endptr, int base)
     if (endptr) *endptr = (char *)(has ? p : s);
     return neg ? -v : v;
 }
+#endif // !EL15_HOST_TEST_LIBC
 
 static void vPutChar(char *buf, size_t cap, size_t *pos, char ch)
 {
@@ -264,6 +274,10 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
             while (*s && (prec < 0 || n < prec)) { vPutChar(buf, cap, &pos, *s++); n++; }
         } else if (*f == 'c') {
             vPutChar(buf, cap, &pos, (char)va_arg(ap, int));
+        } else if (*f == 'f' || *f == 'F' || *f == 'g' || *f == 'G' || *f == 'e' || *f == 'E') {
+            // G-04: Consume promoted double so trailing args stay aligned; use xEl15FmtF() instead
+            (void)va_arg(ap, double);
+            vPutChar(buf, cap, &pos, '?');
         } else if (*f == '%') {
             vPutChar(buf, cap, &pos, '%');
         }

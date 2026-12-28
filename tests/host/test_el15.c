@@ -22,6 +22,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+// G-04: Target freestanding libc functions compiled into host test binary (EL15_HOST_TEST_LIBC)
+extern float fEl15TargetStrtof(const char *s, char **endptr);
+extern int   iEl15TargetSnprintf(char *buf, size_t cap, const char *fmt, ...);
+
 static int g_gate_off_calls = 0;
 static el15_ctrl_t g_ctrl;
 static char g_reply[16384];
@@ -1366,39 +1370,79 @@ static void test_group_a_accuracy_and_migration(void)
     assert((u32Rec >> 16) >= 1950UL && (u32Rec >> 16) <= 2050UL);
 
     // 3. Long-duration 100-hour Ah / Wh integration at 200 Hz (72,000,000 ticks, dt = 0.005 s)
-    // Case A: 50 mA / 3.7 V; Case B: 10.0 A / 48.0 V (synthetic 480 W endurance check)
-    const uint32_t u32Ticks100h = 72000000UL;
-    const struct { float fV; float fI; long double ldAh; long double ldWh; } akCases[2] = {
-        {  3.7f,  0.05f,    5.0L,    18.5L },
-        { 48.0f, 10.00f, 1000.0L, 48000.0L },
+    // Plus G-02 non-round / low-current battery cases (10h @ 200 Hz) and sweep (1 mA..12 A)
+    const struct { float fV; float fI; uint32_t u32Ticks; } akIntCases[] = {
+        {  3.70000f,  0.050000f, 72000000UL }, // 100h low-current nominal
+        { 48.00000f, 10.000000f, 72000000UL }, // 100h high-power synthetic endurance
+        {  3.71234f,  0.0123456f, 7200000UL }, // 10h non-round fractional uA/uW (G-02)
+        {  1.21000f,  0.005100f,  7200000UL }, // 10h NiMH 5.1 mA (G-02)
+        {  3.60000f,  0.002100f,  7200000UL }, // 10h 2.1 mA micro-drain (G-02)
+        {  0.95000f,  0.001000f,  7200000UL }, // 10h 1.0 mA cell floor (G-02)
+        { 12.34500f,  1.234560f,  7200000UL }, // 10h mid-range non-round (G-02)
+        {  0.95000f, 10.555000f,  7200000UL }, // 10h high-current low-V (G-02)
+        { 12.34567f, 12.000000f,  7200000UL }, // 10h max rated current (G-02)
     };
     double dMaxAhPpm = 0.0, dMaxWhPpm = 0.0;
-    for (int c = 0; c < 2; c++) {
+    for (size_t c = 0U; c < sizeof(akIntCases) / sizeof(akIntCases[0]); c++) {
         el15_ctrl_t sC;
         el15_ctrl_init(&sC, mock_gate_off);
         sC.safety.cfg.ovp_v = 62.0f;
         sC.safety.cfg.ocp_a = 12.5f;
-        sC.safety.cfg.opp_w = 500.0f; // Synthetic 480 W headroom for Case B
+        sC.safety.cfg.opp_w = 500.0f; // Synthetic 480 W headroom for 48V x 10A case
         sC.load_on = true;
-        uint64_t u64PrevQ = 0ULL, u64PrevE = 0ULL;
-        for (uint32_t t = 0U; t < u32Ticks100h; t++) {
-            if (t == u32Ticks100h - 1U) {
-                u64PrevQ = sC.meas.charge_pAs;
-                u64PrevE = sC.meas.energy_100pWs;
+        uint32_t u32PrevAh = 0U, u32PrevUAh = 0U;
+        uint64_t u64PrevQRem = 0ULL;
+        uint32_t u32N = akIntCases[c].u32Ticks;
+        for (uint32_t t = 0U; t < u32N; t++) {
+            if (t == u32N - 1U) {
+                u32PrevAh = sC.meas.u32Charge_Ah;
+                u32PrevUAh = sC.meas.u32Charge_uAh;
+                u64PrevQRem = sC.meas.u64ChargeRem_pAs;
             }
-            el15_ctrl_update_meas(&sC, akCases[c].fV, akCases[c].fI, 30.0f, 0.005f, 0U);
+            el15_ctrl_update_meas(&sC, akIntCases[c].fV, akIntCases[c].fI, 30.0f, 0.005f, 0U);
         }
         assert(sC.load_on && !el15_safety_is_tripped(&sC.safety));
-        assert(sC.meas.charge_pAs > u64PrevQ && sC.meas.energy_100pWs > u64PrevE); // Zero accumulator stall!
-        double dAhPpm = (double)(fabsl((long double)sC.meas.ah - akCases[c].ldAh) / akCases[c].ldAh * 1.0e6L);
-        double dWhPpm = (double)(fabsl((long double)sC.meas.wh - akCases[c].ldWh) / akCases[c].ldWh * 1.0e6L);
+        assert(sC.meas.u32Charge_Ah > u32PrevAh || sC.meas.u32Charge_uAh > u32PrevUAh ||
+               sC.meas.u64ChargeRem_pAs > u64PrevQRem); // Zero accumulator stall!
+        long double ldT_s = (long double)u32N * 0.005L;
+        long double ldRefAh = (long double)akIntCases[c].fI * ldT_s / 3600.0L;
+        long double ldRefWh = (long double)akIntCases[c].fV * (long double)akIntCases[c].fI * ldT_s / 3600.0L;
+        long double ldGotAh = (long double)sC.meas.u32Charge_Ah +
+                              ((long double)sC.meas.u32Charge_uAh +
+                               (long double)sC.meas.u64ChargeRem_pAs / 3.6e9L) * 1.0e-6L;
+        long double ldGotWh = (long double)sC.meas.u32Energy_Wh +
+                              ((long double)sC.meas.u32Energy_uWh +
+                               (long double)sC.meas.u64EnergyRem_100pWs / 3.6e7L) * 1.0e-6L;
+        double dAhPpm = (double)(fabsl(ldGotAh - ldRefAh) / ldRefAh * 1.0e6L);
+        double dWhPpm = (double)(fabsl(ldGotWh - ldRefWh) / ldRefWh * 1.0e6L);
         if (dAhPpm > dMaxAhPpm) dMaxAhPpm = dAhPpm;
         if (dWhPpm > dMaxWhPpm) dMaxWhPpm = dWhPpm;
         assert(dAhPpm < 10.0 && dWhPpm < 10.0);
-        assert(sC.meas.elapsed_us == 360000000000ULL);
+        assert(sC.meas.u32Elapsed_s == u32N / 200U && sC.meas.u32Elapsed_us == 0U);
     }
 
-    // 4. SCPI Setpoint & Unit Scaling Round-Trip (ranges, SI prefixes, MIN/MAX/DEF)
+    // G-05: Negative / extreme current & NaN dt must never trigger float->uint32 UB
+    {
+        el15_ctrl_t sCl;
+        el15_ctrl_init(&sCl, mock_gate_off);
+        sCl.load_on = true;
+        el15_ctrl_update_meas(&sCl, 0.0f, -1.0e12f, 25.0f, 0.005f, 0U);
+        assert(sCl.meas.u32Charge_Ah == 0U && sCl.meas.u32Charge_uAh == 0U && sCl.meas.u64ChargeRem_pAs == 0ULL);
+        el15_ctrl_update_meas(&sCl, 12.0f, 1.0f, 25.0f, NAN, 0U);
+        assert(sCl.meas.u32Elapsed_s == 0U);
+    }
+
+    // G-03: Exact integer SCPI replies for MEAS:AHO?, WHO?, ETIM? (no FP32 rounding > 2^24)
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    g_ctrl.meas.u32Charge_Ah = 20U; g_ctrl.meas.u32Charge_uAh = 123456U;
+    g_ctrl.meas.u32Energy_Wh = 48000U; g_ctrl.meas.u32Energy_uWh = 987654U;
+    g_ctrl.meas.u32Elapsed_s = 359999U; g_ctrl.meas.u32Elapsed_us = 990000U;
+    assert(strcmp(exec_scpi("MEAS:AHO?"), "20.123456") == 0);
+    assert(strcmp(exec_scpi("MEAS:WHO?"), "48000.987654") == 0);
+    assert(strcmp(exec_scpi("MEAS:ETIM?"), "359999.99") == 0);
+
+    // 4. SCPI Setpoint & Unit Scaling Round-Trip + G-01 SI-prefix MIN/MAX boundaries
     el15_ctrl_init(&g_ctrl, mock_gate_off);
     assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     double dMaxScpiIErr = 0.0, dMaxScpiVErr = 0.0, dMaxScpiRErr = 0.0, dMaxScpiPErr = 0.0;
@@ -1431,6 +1475,8 @@ static void test_group_a_accuracy_and_migration(void)
         if (dErr > dMaxScpiRErr) dMaxScpiRErr = dErr;
         assert(dErr <= 1e-2);
     }
+    exec_scpi("RES 7499.1");
+    assert(strcmp(exec_scpi("RES?"), "7499.10") == 0);
     for (size_t i = 0U; i < sizeof(adP) / sizeof(adP[0]); i++) {
         snprintf(acCmd, sizeof(acCmd), "POW %.3f", adP[i]);
         exec_scpi(acCmd);
@@ -1438,6 +1484,25 @@ static void test_group_a_accuracy_and_migration(void)
         double dErr = fabs(dGot - adP[i]);
         if (dErr > dMaxScpiPErr) dMaxScpiPErr = dErr;
         assert(dErr <= 1e-3);
+    }
+    // G-01: Every scpiPF_MMD REAL parameter at MIN & MAX in base unit and m/u/k SI prefixes
+    const char *akSiBounds[] = {
+        "VOLT 0.1V",       "VOLT 100mV",       "VOLT 60V",          "VOLT 60000mV",
+        "CURR 0A",         "CURR 12A",         "CURR 12000mA",      "CURR 12000000uA",
+        "CURR:PROT 0.1A",  "CURR:PROT 100mA",  "CURR:PROT 12.5A",   "CURR:PROT 12500mA",
+        "VOLT:PROT 0.5V",  "VOLT:PROT 500mV",  "VOLT:PROT 62V",     "VOLT:PROT 62000mV",
+        "POW 0W",          "POW 150W",         "POW 150000mW",
+        "POW:PROT 0.5W",   "POW:PROT 500mW",   "POW:PROT 153W",     "POW:PROT 153000mW",
+        "RES 0.1OHM",      "RES 7500OHM",      "RES 7.5kOhm",
+        "BATT:LEV 0.05A",  "BATT:LEV 50mA",    "BATT:LEV 12000mA",
+        "BATT:CUT 0.1V",   "BATT:CUT 100mV",   "BATT:CUT 60000mV",
+        "DCR:I1 50mA",     "DCR:I1 12000mA",   "DCR:I2 50mA",       "DCR:I2 12000mA",
+        "VOLT:OFF 0mV",    "VOLT:OFF 60000mV",
+    };
+    exec_scpi("*CLS");
+    for (size_t i = 0U; i < sizeof(akSiBounds) / sizeof(akSiBounds[0]); i++) {
+        exec_scpi(akSiBounds[i]);
+        assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
     }
     // SI prefixes + MIN/MAX/DEF
     exec_scpi("VOLT 500mV");   assert(fabs(strtod(exec_scpi("VOLT?"), NULL) - 0.5) <= 1e-3);
@@ -1454,6 +1519,43 @@ static void test_group_a_accuracy_and_migration(void)
     exec_scpi("RES MAX");      assert(fabs(strtod(exec_scpi("RES?"), NULL) - 7500.0) <= 1e-2);
     exec_scpi("RES DEF");      assert(fabs(strtod(exec_scpi("RES?"), NULL) - 7500.0) <= 1e-2);
     exec_scpi("POW MAX");      assert(fabs(strtod(exec_scpi("POW?"), NULL) - 150.0) <= 1e-3);
+
+    // G-05: scpiT_INT rejects values beyond exact FP32 integer ceiling (2^24) cleanly
+    exec_scpi("SYST:DIAG ON");
+    exec_scpi("DIAG:KEY 20000000");
+    assert(strncmp(exec_scpi("SYST:ERR?"), "-222,", 5) == 0);
+    exec_scpi("SYST:DIAG OFF");
+
+    // G-04: Host test of target freestanding el15_libc_min.c strtof & vsnprintf %f guard
+    double dMaxStrtofV = 0.0, dMaxStrtofI = 0.0;
+    for (int k = 0; k <= 1200; k++) {
+        char acNum[24], *pcEnd = NULL;
+        snprintf(acNum, sizeof(acNum), "%.4f", (double)k * 0.01);
+        float fGot = fEl15TargetStrtof(acNum, &pcEnd);
+        assert(pcEnd && *pcEnd == '\0');
+        double dErr = fabs((double)fGot - (double)k * 0.01);
+        if (dErr > dMaxStrtofI) dMaxStrtofI = dErr;
+        assert(dErr <= 2.0e-6);
+    }
+    for (int k = 0; k <= 1200; k++) {
+        char acNum[24], *pcEnd = NULL;
+        snprintf(acNum, sizeof(acNum), "%.3f", (double)k * 0.05);
+        float fGot = fEl15TargetStrtof(acNum, &pcEnd);
+        assert(pcEnd && *pcEnd == '\0');
+        double dErr = fabs((double)fGot - (double)k * 0.05);
+        if (dErr > dMaxStrtofV) dMaxStrtofV = dErr;
+        assert(dErr <= 6.0e-6);
+    }
+    const char *akLits[] = { "0.05", "0.1", "12.0", "12.5", "60.0", "62.0", "150.0", "153.0", "7500.0" };
+    for (size_t i = 0U; i < sizeof(akLits) / sizeof(akLits[0]); i++) {
+        char *e1 = NULL, *e2 = NULL;
+        float fTgt = fEl15TargetStrtof(akLits[i], &e1);
+        float fRef = strtof(akLits[i], &e2);
+        assert(fabsf(fTgt - fRef) <= 1e-6f * fmaxf(1.0f, fabsf(fRef)));
+    }
+    char acFmtGuard[32];
+    (void)iEl15TargetSnprintf(acFmtGuard, sizeof(acFmtGuard), "%s:%.2f:%d", "OK", 1.25, 42);
+    assert(strcmp(acFmtGuard, "OK:?:42") == 0);
 
     // 5. Help Text Fidelity (100% exact FNV-1a match across all 9 SCPI topics DIAG OFF/ON + 54 focus cards)
     uint32_t u32ScpiHash = 2166136261UL;
@@ -1575,15 +1677,24 @@ static void test_group_a_accuracy_and_migration(void)
     assert(lfs_file_write(&sMigSt.sLfs, &sFile, &sV2, sizeof(sV2)) == (lfs_ssize_t)sizeof(sV2));
     assert(lfs_file_close(&sMigSt.sLfs, &sFile) == LFS_ERR_OK);
     assert(xEl15StorageLoadSettings(&sMigSt, &sV3Reload) == -4);
+    // G-03: Verify exact 1-LSB integer formatting in DATA:LOG:SESS? above 2^24 uAh/uWh & negative signed fields
+    el15_sess_rec_t sBigRec = { 9999U, -12345, 20000, 20123456U, 98765432U, -525, 0x05U, 0U };
+    assert(xEl15StorageAppendSession(&sMigSt, sBigRec) == 0);
+    el15_ota_t sMigOta;
+    vEl15OtaInit(&sMigOta, &sMigSt);
+    vEl15ScpiBindStorage(&sMigSt, &sMigOta);
+    assert(strcmp(exec_scpi("DATA:LOG:SESS? 0"),
+                  "9999,-1.2345,2.0000,20.123456,98.765432,-5.25,0x05") == 0);
     vEl15StorageUnmount(&sMigSt);
 
     printf("[PASS] test_group_a_accuracy_and_migration "
-           "(ADC maxV=%.6fV maxI=%.7fA | DAC maxLsb=%d/%d | 100h Ah=%.3fppm Wh=%.3fppm | "
-           "SCPI max=%.6fA/%.5fV/%.4fOhm/%.5fW | Help FNV=0x%08X/0x%08X)\n",
+           "(ADC maxV=%.6fV maxI=%.7fA | DAC maxLsb=%d/%d | 9-case Ah=%.3fppm Wh=%.3fppm | "
+           "SCPI max=%.6fA/%.5fV/%.4fOhm/%.5fW | strtof=%.2fuV/%.2fuA | Help FNV=0x%08X/0x%08X)\n",
            (dMaxV2Err > dMaxV4Err ? dMaxV2Err : dMaxV4Err),
            (dMaxI1Err > dMaxI2Err ? dMaxI1Err : dMaxI2Err),
            iMaxCcLsb, iMaxCvLsb, dMaxAhPpm, dMaxWhPpm,
            dMaxScpiIErr, dMaxScpiVErr, dMaxScpiRErr, dMaxScpiPErr,
+           dMaxStrtofV * 1e6, dMaxStrtofI * 1e6,
            (unsigned)u32ScpiHash, (unsigned)u32FocusHash);
 }
 

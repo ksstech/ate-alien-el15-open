@@ -145,6 +145,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Verify BPE help table reproducibility & forbid %f/%g/%e in firmware
+        run: |
+          python3 tools/gen_help_bpe.py -o /tmp/el15_help_data_ci.h
+          diff -u core/el15_help_data.h /tmp/el15_help_data_ci.h
+          echo "BPE help table matches tools/gen_help_bpe.py output."
+          python3 - <<'EOF'
+          import pathlib, re
+          rx = re.compile(r'"[^"]*%[-+ #0-9.*hlz]*[fFeEgG][^"]*"')
+          hits = []
+          for root in ("app", "bsp", "core", "proto", "ui", "third_party/scpi"):
+              for p in sorted(pathlib.Path(root).rglob("*.c")):
+                  for i, ln in enumerate(p.read_text(errors="replace").splitlines(), 1):
+                      if rx.search(ln):
+                          hits.append(f"{p}:{i}: {ln.strip()}")
+          if hits:
+              raise SystemExit("Forbidden printf float specifier in firmware:\n" + "\n".join(hits))
+          print("Zero %f/%g/%e printf specifiers in firmware sources.")
+          EOF
+
       - name: Verify SPDX headers on project source files
         run: |
           MISSING=$(for f in $(git ls-files '*.c' '*.h' '*.py' '*.swift' | grep -v '^third_party/' | grep -v 'inc_freestanding'); do

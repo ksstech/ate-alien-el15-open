@@ -25,12 +25,36 @@ static uint32_t slot_crc(const el15_state_slot_t *s)
     return el15_crc32(s, offsetof(el15_state_slot_t, crc32));
 }
 
-// Pure hardware FP32 conversion from uint64_t without libgcc __aeabi_ul2f / __udivmoddi4
-static inline float fU64ToFloat(uint64_t u64Val)
+// Exact binary shift-subtract drain: splits 64-bit sub-unit remainder into (whole, micro)
+// without pulling libgcc __udivmoddi4 / __aeabi_uldivmod (G-02, G-03).
+static void vAccumMicro(uint32_t *pu32Whole, uint32_t *pu32Micro,
+                        uint64_t *pu64Rem, uint64_t u64Add, uint32_t u32Unit)
 {
-    uint32_t u32Hi = (uint32_t)(u64Val >> 32);
-    uint32_t u32Lo = (uint32_t)u64Val;
-    return (float)u32Hi * 4294967296.0f + (float)u32Lo;
+    uint64_t u64R = *pu64Rem + u64Add;
+    uint32_t u32Inc = 0U;
+    if (u64R >= (uint64_t)u32Unit) {
+        uint64_t u64Step = (uint64_t)u32Unit;
+        uint32_t u32Bit  = 1U;
+        while (u32Bit < 0x40000000U && (u64Step << 1) <= u64R) {
+            u64Step <<= 1;
+            u32Bit  <<= 1;
+        }
+        while (u32Bit > 0U) {
+            if (u64R >= u64Step) {
+                u64R   -= u64Step;
+                u32Inc += u32Bit;
+            }
+            u64Step >>= 1;
+            u32Bit  >>= 1;
+        }
+    }
+    *pu64Rem = u64R;
+    uint32_t u32M = *pu32Micro + u32Inc;
+    while (u32M >= 1000000UL) {
+        u32M -= 1000000UL;
+        (*pu32Whole)++;
+    }
+    *pu32Micro = u32M;
 }
 
 size_t xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const char *pcSuffix)
@@ -82,12 +106,19 @@ size_t xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const char
 void vEl15CtrlResetCounters(el15_ctrl_t *c)
 {
     if (!c) return;
-    c->meas.charge_pAs    = 0ULL;
-    c->meas.energy_100pWs = 0ULL;
-    c->meas.elapsed_us    = 0ULL;
-    c->meas.ah            = 0.0f;
-    c->meas.wh            = 0.0f;
-    c->meas.elapsed_s     = 0.0f;
+    c->meas.u32Charge_Ah        = 0U;
+    c->meas.u32Charge_uAh       = 0U;
+    c->meas.u64ChargeRem_pAs    = 0ULL;
+    c->meas.u32Energy_Wh        = 0U;
+    c->meas.u32Energy_uWh       = 0U;
+    c->meas.u64EnergyRem_100pWs = 0ULL;
+    c->meas.u32Elapsed_s        = 0U;
+    c->meas.u32Elapsed_us       = 0U;
+    c->meas.fIResid_uA          = 0.0f;
+    c->meas.fPResid_100uW       = 0.0f;
+    c->meas.ah                  = 0.0f;
+    c->meas.wh                  = 0.0f;
+    c->meas.elapsed_s           = 0.0f;
 }
 
 void el15_ctrl_reset(el15_ctrl_t *c)
@@ -326,17 +357,40 @@ uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, float v, float i,
         c->meas.fan_speed = sp;
     }
 
-    if (c->load_on && dt_s > 0.0f && isfinite(v) && isfinite(i)) {
-        // A2: 64-bit integer fixed-point Ah/Wh/time integration (zero FP32 stall over 100h+ @ 200Hz)
-        uint32_t u32Dt_us   = (uint32_t)(dt_s * 1000000.0f + 0.5f);
-        uint32_t u32I_uA    = (uint32_t)(fabsf(i) * 1000000.0f + 0.5f);
-        uint32_t u32P_100uW = (uint32_t)(fabsf(v * i) * 10000.0f + 0.5f);
-        c->meas.elapsed_us    += (uint64_t)u32Dt_us;
-        c->meas.charge_pAs    += (uint64_t)u32I_uA * (uint64_t)u32Dt_us;
-        c->meas.energy_100pWs += (uint64_t)u32P_100uW * (uint64_t)u32Dt_us;
-        c->meas.elapsed_s      = fU64ToFloat(c->meas.elapsed_us) * 1e-6f;
-        c->meas.ah             = fU64ToFloat(c->meas.charge_pAs) * (1.0f / 3.6e15f);
-        c->meas.wh             = fU64ToFloat(c->meas.energy_100pWs) * (1.0f / 3.6e13f);
+    if (c->load_on && dt_s > 0.0f && isfinite(dt_s) && isfinite(v) && isfinite(i)) {
+        // A2/G-02/G-03/G-05: Clamped, error-feedback 64-bit integer Ah/Wh/time integrators
+        float fDt = (dt_s > 1.0f) ? 1.0f : dt_s;
+        float fI  = (i > 0.0f) ? i : 0.0f;
+        if (fI > EL15_HW_CURR_MAX) fI = EL15_HW_CURR_MAX;
+        float fP  = fabsf(v) * fI;
+        if (fP > (EL15_HW_VOLT_MAX * EL15_HW_CURR_MAX)) {
+            fP = EL15_HW_VOLT_MAX * EL15_HW_CURR_MAX;
+        }
+        uint32_t u32Dt_us = (uint32_t)(fDt * 1000000.0f + 0.5f);
+        float fQ = fI * 1000000.0f + c->meas.fIResid_uA;
+        if (fQ < 0.0f) fQ = 0.0f;
+        uint32_t u32I_uA = (uint32_t)fQ;
+        c->meas.fIResid_uA = fQ - (float)u32I_uA;
+        float fE = fP * 10000.0f + c->meas.fPResid_100uW;
+        if (fE < 0.0f) fE = 0.0f;
+        uint32_t u32P_100uW = (uint32_t)fE;
+        c->meas.fPResid_100uW = fE - (float)u32P_100uW;
+
+        c->meas.u32Elapsed_us += u32Dt_us;
+        while (c->meas.u32Elapsed_us >= 1000000UL) {
+            c->meas.u32Elapsed_us -= 1000000UL;
+            c->meas.u32Elapsed_s++;
+        }
+        vAccumMicro(&c->meas.u32Charge_Ah, &c->meas.u32Charge_uAh, &c->meas.u64ChargeRem_pAs,
+                    (uint64_t)u32I_uA * (uint64_t)u32Dt_us, 3600000000UL);
+        vAccumMicro(&c->meas.u32Energy_Wh, &c->meas.u32Energy_uWh, &c->meas.u64EnergyRem_100pWs,
+                    (uint64_t)u32P_100uW * (uint64_t)u32Dt_us, 36000000UL);
+
+        c->meas.elapsed_s = (float)c->meas.u32Elapsed_s + (float)c->meas.u32Elapsed_us * 1e-6f;
+        c->meas.ah = (float)c->meas.u32Charge_Ah +
+                     ((float)c->meas.u32Charge_uAh + (float)(uint32_t)c->meas.u64ChargeRem_pAs * (1.0f / 3.6e9f)) * 1e-6f;
+        c->meas.wh = (float)c->meas.u32Energy_Wh +
+                     ((float)c->meas.u32Energy_uWh + (float)(uint32_t)c->meas.u64EnergyRem_100pWs * (1.0f / 3.6e7f)) * 1e-6f;
         if (c->opmode == EL15_OPMODE_BATT && v <= c->batt_cutoff_v) {
             c->load_on             = false;
             c->load_started_remote = false;
