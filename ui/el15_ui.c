@@ -154,7 +154,7 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
     vEl15StripTextRightAa(psSt, 316, 3, acTmp, COL_TEXT, el15FONT_MD);
 }
 
-// Physical-symbol keycap footer (20 px, Md10x16 proportional, balanced across full width)
+// Physical-symbol keycap footer (20 px, Md10x16 proportional, evenly spaced & centered)
 static void vDrawFooterKeys(el15_strip_t *psSt,
                             const char *pcK0, const char *pcL0,
                             const char *pcK1, const char *pcL1,
@@ -173,21 +173,23 @@ static void vDrawFooterKeys(el15_strip_t *psSt,
         if (!apcK[i] || !apcK[i][0]) continue;
         ai16Kw[i] = i16El15StripMeasureAa(apcK[i], el15FONT_MD);
         ai16Lw[i] = (apcL[i] && apcL[i][0]) ? i16El15StripMeasureAa(apcL[i], el15FONT_MD) : 0;
-        i16SumW = (int16_t)(i16SumW + ai16Kw[i] + (ai16Lw[i] > 0 ? (3 + ai16Lw[i]) : 0));
+        i16SumW = (int16_t)(i16SumW + ai16Kw[i] + (ai16Lw[i] > 0 ? (5 + ai16Lw[i]) : 0));
         iCount++;
     }
-    int16_t i16Gap = 10;
+    int16_t i16Gap = 12;
     if (iCount > 1) {
         i16Gap = (int16_t)((308 - i16SumW) / (iCount - 1));
         if (i16Gap < 6)  i16Gap = 6;
-        if (i16Gap > 24) i16Gap = 24;
+        if (i16Gap > 52) i16Gap = 52;
     }
+    int16_t i16Span = (int16_t)(i16SumW + (iCount > 1 ? i16Gap * (iCount - 1) : 0));
+    int16_t x = (int16_t)((320 - i16Span) / 2);
+    if (x < 4) x = 4;
 
-    int16_t x = 6;
     for (int i = 0; i < 4; i++) {
         if (!apcK[i] || !apcK[i][0]) continue;
         vEl15StripTextAa(psSt, x, 152, apcK[i], COL_KEY, el15FONT_MD);
-        x = (int16_t)(x + ai16Kw[i] + 3);
+        x = (int16_t)(x + ai16Kw[i] + 5);
         if (ai16Lw[i] > 0) {
             vEl15StripTextAa(psSt, x, 152, apcL[i], COL_FOOTER, el15FONT_MD);
             x = (int16_t)(x + ai16Lw[i] + i16Gap);
@@ -429,7 +431,7 @@ static void vRenderDcr(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el
     vEl15StripTextCenterAa(psSt, 266, 96, "PULSE", (u8F == 2U) ? COL_SEL : COL_MUTED, el15FONT_MD);
     vEl15StripTextCenterAa(psSt, 266, 121, "RUN ▶", COL_WARN, el15FONT_MD);
 
-    static const char *const apcOk[3] = { "Edit I1", "Edit I2", "Run Pulse" };
+    static const char *const apcOk[3] = { "Edit (I1)", "Edit (I2)", "Run Pulse" };
     vDrawFooterKeys(psSt, "◀▶", "Focus", "OK", apcOk[u8F], "↩", "Mode", NULL, NULL);
 }
 

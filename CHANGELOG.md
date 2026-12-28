@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Footer Spacing & `DCR` Label Polish (`0.1.16`, `ui/el15_ui.c`, `core/el15_config.h`):**
+  - Updated `DCR` footer action label to `"Edit (I1)"` / `"Edit (I2)"` and centered all 2–4 item footers with a `5 px` key-to-label gap and up to `52 px` inter-item spacing (`120,268 B` / `124 KiB` ZW Flash, `159,720 B` SRAM, `0 B` heap, `12/12` ASan/UBSan tests, verified live on `0.1.16-HW2.0` under the microscope with `0,"No error"`).
 - **Metrology-Honest 5-Digit Auto-Range (`0.0000A -> 10.000A`) & Tight-Decimal Hero Numerals (`0.1.15`, `tools/gen_fonts.swift`, `ui/el15_fonts.h`, `ui/el15_ui.c`, `core/el15_config.h`):**
   - Verified live `LTD2220` raw ADC noise at `1200 SPS` (`I`: `0.78 µA/LSB`, `σ = 61.7 µA`; `V`: `8.13 µV/LSB`, `σ = 981 µV`): upgraded live current formatting on `LOAD`, `BATT`, and `PLOT HOLD` to **4 decimal places below `10 A` (`0.0000A`)** auto-ranging to **3 decimals at `>= 10 A` (`10.000A`)**, while keeping honest `3`-decimal voltage (`0.000V..60.000V`) and `3/2`-decimal power (`0.000W..99.999W` → `100.00W`) in right-flush Layout B.
   - Added tabular-digit + tight-decimal proportional metrics (`+80 B` Flash, `0 B` SRAM) to `Lg14x24` (`13 px` digits, `6 px` `.`) and `Xl18x30` (`16 px` digits, `7 px` `.`), centered `Digit-Edit Popover` glyphs inside their selection cells, verified `12/12` ASan/UBSan tests, OTA-flashed (`120,244 B` / `124 KiB` ZW Flash, `0,"No error"`), and verified live under the microscope.
