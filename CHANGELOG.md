@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **GitHub Actions CI & Tagged Release Workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `README.md`):**
+  - Added CI workflow running host ASan/UBSan tests (`make test`), ARM Cortex-M4F builds (`el15_dumper`, `ATK_PROTO=0`, `ATK_PROTO=1`) with hard `124 KiB` ZW Flash size gate and DFU `--dry-run`, native `windows-latest` Python tool verification (`hidapi` + `pyserial`), and SPDX/Markdown link hygiene checks.
+  - Added tagged release workflow (`v*`) publishing checksummed `.atk`/`.bin` binaries (`SHA256SUMS.txt`) to GitHub Releases, plus CI, Release, and AGPLv3 status badges in `README.md`.
 - **Public-Release Repository Audit & Cleanup (`README.md`, `docs/GUI_MENU.md`, `docs/ARCHITECTURE.md`, `docs/scpi/command-reference.md`, `ui/el15_gfx_strip.h`, `ui/el15_ui.h`, `core/el15_help.h`, `tools/*.py`, `web/ws_bridge.py`):**
   - Removed `## Privacy & Local Credentials` from `README.md`, cleaned draft headings and duplicate section lettering in `docs/GUI_MENU.md`, synchronized `docs/ARCHITECTURE.md` (`v0.1.16` Flash/SRAM figures and repo tree) and `docs/scpi/command-reference.md` (`*IDN?` format), updated stale font/screen header comments, and added missing `AGPL-3.0-or-later` SPDX headers to all remaining Python scripts.
 - **Second HW 2.0 Unit (`ST7789V` `0x858552`) End-to-End Conversion, Cross-Platform Windows/Linux/macOS Tools, 27-Screen Live Gallery & GitHub Social Banner (`tools/el15_{flash,backup,ota}.py`, `docs/CONVERSION_GUIDE.md`, `docs/CALIBRATION_AND_VERIFICATION.md`, `docs/screenshots/`, `docs/assets/github-social-banner.png`, `README.md`):**

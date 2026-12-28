@@ -2,6 +2,10 @@
 
 # Alientek EL15 Open Firmware (`ate-alien-el15-open`)
 
+[![CI](https://github.com/ksstech/ate-alien-el15-open/actions/workflows/ci.yml/badge.svg)](https://github.com/ksstech/ate-alien-el15-open/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ksstech/ate-alien-el15-open?display_name=tag)](https://github.com/ksstech/ate-alien-el15-open/releases)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
+
 Open-source **C11** firmware (`v0.1.16`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
 
 > **Current Hardware Bring-Up Status (`v0.1.16`, Two Independent HW 2.0 Units Verified — `JD9853` & `ST7789V`):**
