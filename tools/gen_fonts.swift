@@ -138,17 +138,17 @@ let keyIconsSm: [(String, [String])] = [
     ]),
 ]
 
-// Clean 10x16 left/right arrows for Md10x16 (indices 99..102: ▲ ▼ ◀ ▶)
+// Clean 10x16 physical EL15 keycap icons for Md10x16 (indices 99..106: ▲ ▼ ◀ ▶ ↩ ⚙ ⌂ ⏻)
 let keyIconsMd: [(String, [String])] = [
     ("▲", [
-        "..........","..........","..........","....##....",
-        "...####...","..######..",".########.","..........",
+        "..........","..........","..........","..........",
+        "....##....","...####...","..######..",".########.",
         "..........","..........","..........","..........",
         "..........","..........","..........","..........",
     ]),
     ("▼", [
-        "..........","..........","..........",".########.",
-        "..######..","...####...","....##....","..........",
+        "..........","..........","..........","..........",
+        ".########.","..######..","...####...","....##....",
         "..........","..........","..........","..........",
         "..........","..........","..........","..........",
     ]),
@@ -164,10 +164,33 @@ let keyIconsMd: [(String, [String])] = [
         "....####..","....###...","....##....","....#.....",
         "..........","..........","..........","..........",
     ]),
+    ("↩", [
+        "..........","..........","..........","...#......",
+        "..##......",".#######+.","..##...##.","...#....##",
+        "........##","........##","...######+","..........",
+        "..........","..........","..........","..........",
+    ]),
+    ("⚙", [
+        "..........","..........","..........","....##....",
+        ".#..##..#.","..######..","..##..##..",".###..###.",
+        "..##..##..","..######..",".#..##..#.","....##....",
+        "..........","..........","..........","..........",
+    ]),
+    ("⌂", [
+        "..........","..........","..........","....##....",
+        "...####...","..##++##..",".###..###.","##......##",
+        ".##....##.",".##.##.##.",".########.","..........",
+        "..........","..........","..........","..........",
+    ]),
+    ("⏻", [
+        "..........","..........","..........","....##....",
+        "..#.###.#.",".##.##.##.","##..##..##","##......##",
+        "##......##",".##....##.","..######..","..........",
+        "..........","..........","..........","..........",
+    ]),
 ]
 
 let specs = [
-    FontSpec(name: "Sm7x12",  w: 7,  h: 12, ptSize: 10.2, baselineY: 2.5, fontName: "AvenirNext-DemiBold", chars: full99,  customGlyphs: keyIconsSm),
     FontSpec(name: "Md10x16", w: 10, h: 16, ptSize: 14.5, baselineY: 3.5, fontName: "AvenirNext-DemiBold", chars: full99,  customGlyphs: keyIconsMd),
     FontSpec(name: "Lg14x24", w: 14, h: 24, ptSize: 22.0, baselineY: 4.5, fontName: "AvenirNext-DemiBold", chars: lgChars, customGlyphs: []),
     FontSpec(name: "Xl18x30", w: 18, h: 30, ptSize: 28.0, baselineY: 5.5, fontName: "AvenirNext-DemiBold", chars: lgChars, customGlyphs: []),
@@ -237,7 +260,7 @@ func packCustom(_ rows: [String], _ w: Int, _ h: Int) -> [UInt8] {
 var out = """
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_fonts.h — Auto-generated 2-bit AA AvenirNext-DemiBold fonts + physical EL15 keycap icons
-// Zero-heap Flash tables: Sm7x12 (107), Md10x16 (103), Lg14x24 (20), Xl18x30 (20).
+// Zero-heap Flash tables: Md10x16 (107 + prop metrics), Lg14x24 (20), Xl18x30 (20).
 #ifndef EL15_FONTS_H
 #define EL15_FONTS_H
 
@@ -249,30 +272,75 @@ typedef struct {
     uint8_t        u8RowBytes;
     uint8_t        u8Count;
     const uint8_t *pu8Data;
+    const uint8_t *pu8Left; // optional per-glyph left ink offset (NULL = monospace)
+    const uint8_t *pu8Adv;  // optional per-glyph advance width   (NULL = monospace)
 } el15_aafont_t;
 
 """
+
+func computePropMetrics(_ packed: [UInt8], _ w: Int, _ h: Int, _ label: String) -> (UInt8, UInt8) {
+    if label == " " { return (0, 4) }
+    let rowBytes = (w + 3) / 4
+    var minC = w
+    var maxC = -1
+    for y in 0..<h {
+        for x in 0..<w {
+            let a = (packed[y * rowBytes + (x >> 2)] >> ((x & 3) * 2)) & 3
+            if a >= 1 {
+                if x < minC { minC = x }
+                if x > maxC { maxC = x }
+            }
+        }
+    }
+    if maxC < minC { return (0, 4) }
+    let inkW = maxC - minC + 1
+    // Keep digits tabular so live numeric readouts never jitter horizontally
+    if label.count == 1, let ch = label.first, ch >= "0" && ch <= "9" {
+        return (UInt8(max(0, minC - (9 - inkW) / 2)), 9)
+    }
+    let adv = min(w, inkW + 1)
+    return (UInt8(minC), UInt8(max(3, adv)))
+}
 
 var totalBytes = 0
 for spec in specs {
     let rowBytes = (spec.w + 3) / 4
     let glyphBytes = spec.h * rowBytes
     let totalCount = spec.chars.count + spec.customGlyphs.count
-    totalBytes += totalCount * glyphBytes
+    let useProp = (spec.name == "Md10x16")
+    totalBytes += totalCount * glyphBytes + (useProp ? totalCount * 2 : 0)
+    var leftArr: [UInt8] = []
+    var advArr:  [UInt8] = []
     out += "static const uint8_t s_au8Font\(spec.name)[\(totalCount * glyphBytes)] = {\n"
     for (idx, ch) in spec.chars.enumerated() {
         let p = rasterizeGlyph(ch, spec)
+        if useProp {
+            let (l, a) = computePropMetrics(p, spec.w, spec.h, ch)
+            leftArr.append(l); advArr.append(a)
+        }
         let hex = p.map { String(format: "0x%02X", $0) }.joined(separator: ",")
         let safe = ch == "\\" ? "bslash" : ch
         out += "    \(hex), // [\(idx)] '\(safe)'\n"
     }
     for (cidx, (label, rows)) in spec.customGlyphs.enumerated() {
         let p = packCustom(rows, spec.w, spec.h)
+        if useProp {
+            let (l, a) = computePropMetrics(p, spec.w, spec.h, label)
+            leftArr.append(l); advArr.append(a)
+        }
         let hex = p.map { String(format: "0x%02X", $0) }.joined(separator: ",")
         out += "    \(hex), // [\(spec.chars.count + cidx)] '\(label)'\n"
     }
     out += "};\n\n"
-    out += "static const el15_aafont_t s_sFont\(spec.name) = { \(spec.w)U, \(spec.h)U, \(rowBytes)U, \(totalCount)U, s_au8Font\(spec.name) };\n\n"
+    if useProp {
+        let lStr = leftArr.map { "\($0)U" }.joined(separator: ",")
+        let aStr = advArr.map  { "\($0)U" }.joined(separator: ",")
+        out += "static const uint8_t s_au8Font\(spec.name)Left[\(totalCount)] = { \(lStr) };\n"
+        out += "static const uint8_t s_au8Font\(spec.name)Adv[\(totalCount)]  = { \(aStr) };\n\n"
+        out += "static const el15_aafont_t s_sFont\(spec.name) = { \(spec.w)U, \(spec.h)U, \(rowBytes)U, \(totalCount)U, s_au8Font\(spec.name), s_au8Font\(spec.name)Left, s_au8Font\(spec.name)Adv };\n\n"
+    } else {
+        out += "static const el15_aafont_t s_sFont\(spec.name) = { \(spec.w)U, \(spec.h)U, \(rowBytes)U, \(totalCount)U, s_au8Font\(spec.name), (const uint8_t *)0, (const uint8_t *)0 };\n\n"
+    }
 }
 
 out += "#endif // EL15_FONTS_H\n"

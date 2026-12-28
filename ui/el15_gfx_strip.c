@@ -240,8 +240,7 @@ static const el15_aafont_t *psSelectFont(el15_font_e eFont)
 {
     if (eFont == el15FONT_XL) return &s_sFontXl18x30;
     if (eFont == el15FONT_LG) return &s_sFontLg14x24;
-    if (eFont == el15FONT_MD) return &s_sFontMd10x16;
-    return &s_sFontSm7x12;
+    return &s_sFontMd10x16;
 }
 
 static uint8_t u8DecodeGlyph(const uint8_t **pp, el15_font_e eFont)
@@ -282,13 +281,17 @@ int16_t i16El15StripMeasureAa(const char *pcStr, el15_font_e eFont)
 {
     if (!pcStr) return 0;
     const el15_aafont_t *psF = psSelectFont(eFont);
-    int16_t i16Count = 0;
+    int16_t i16W = 0;
     const uint8_t *p = (const uint8_t *)pcStr;
     while (*p) {
-        (void)u8DecodeGlyph(&p, eFont);
-        i16Count++;
+        uint8_t u8Idx = u8DecodeGlyph(&p, eFont);
+        if (psF->pu8Adv && u8Idx < psF->u8Count) {
+            i16W = (int16_t)(i16W + (int16_t)psF->pu8Adv[u8Idx]);
+        } else {
+            i16W = (int16_t)(i16W + (int16_t)psF->u8W);
+        }
     }
-    return (int16_t)(i16Count * (int16_t)psF->u8W);
+    return i16W;
 }
 
 void vEl15StripTextAa(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char *pcStr, uint16_t u16Col, el15_font_e eFont)
@@ -306,13 +309,15 @@ void vEl15StripTextAa(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char
     const uint8_t *p    = (const uint8_t *)pcStr;
     while (*p && i16CurX < psSt->i16W) {
         uint8_t u8Idx = u8DecodeGlyph(&p, eFont);
+        uint8_t u8Left = (psF->pu8Left && u8Idx < psF->u8Count) ? psF->pu8Left[u8Idx] : 0U;
+        uint8_t u8Adv  = (psF->pu8Adv  && u8Idx < psF->u8Count) ? psF->pu8Adv[u8Idx]  : psF->u8W;
         if (i16CurX + (int16_t)psF->u8W > 0 && u8Idx < psF->u8Count) {
             const uint8_t *pu8G = &psF->pu8Data[(uint32_t)u8Idx * u32GlyphSz];
             for (int16_t r = i16RowStart; r < i16RowEnd; r++) {
                 const uint8_t *pu8Row = &pu8G[(uint32_t)r * psF->u8RowBytes];
                 uint16_t *pu16Dst = &psSt->pu16Buf[(int32_t)(i16Y + r - psSt->i16Sy) * psSt->i16W];
-                for (int16_t c = 0; c < (int16_t)psF->u8W; c++) {
-                    int16_t px = (int16_t)(i16CurX + c);
+                for (int16_t c = (int16_t)u8Left; c < (int16_t)psF->u8W; c++) {
+                    int16_t px = (int16_t)(i16CurX + c - (int16_t)u8Left);
                     if (px < 0 || px >= psSt->i16W) continue;
                     uint8_t u8A = (pu8Row[c >> 2] >> ((c & 3) * 2)) & 3U;
                     if (u8A != 0U) {
@@ -321,7 +326,7 @@ void vEl15StripTextAa(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, const char
                 }
             }
         }
-        i16CurX = (int16_t)(i16CurX + (int16_t)psF->u8W);
+        i16CurX = (int16_t)(i16CurX + (int16_t)u8Adv);
     }
 }
 
