@@ -182,7 +182,7 @@ static void vActiveLoadRegulateTick(uint32_t u32Now_ms, double dV, double dI)
                         vShowToast(g_acDynToast, true, u32Now_ms);
                         vBeepStart(120U, u32Now_ms);
                     } else {
-                        vShowToast("DCR: Low ΔI", false, u32Now_ms);
+                        vShowToast("DCR: Low dI", false, u32Now_ms);
                     }
                 }
                 return;
@@ -688,7 +688,7 @@ static void vOpenProfileNameEdit(uint8_t u8Slot)
 {
     el15_text_edit_t *t = &g_sUi.sTextEdit;
     memset(t, 0, sizeof(*t));
-    snprintf(g_acTextEditTitle, sizeof(g_acTextEditTitle), "Name Profile P%u", (unsigned)u8Slot);
+    snprintf(g_acTextEditTitle, sizeof(g_acTextEditTitle), "Profile P%u Name", (unsigned)u8Slot);
     t->bActive     = true;
     t->pcTitle     = g_acTextEditTitle;
     t->u8Len       = el15TEXT_EDIT_MAX;
@@ -756,7 +756,7 @@ static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
 {
     if (u8Key == (uint8_t)el15KEY_POWER) {
         g_sCtrl.panel_locked = !g_sCtrl.panel_locked;
-        vShowToast(g_sCtrl.panel_locked ? "KEYPAD LOCKED - Hold Pwr 1s" : "KEYPAD UNLOCKED",
+        vShowToast(g_sCtrl.panel_locked ? "KEYPAD LOCKED - Hold ⏻ 1s" : "KEYPAD UNLOCKED",
                    !g_sCtrl.panel_locked, u32Now_ms);
     } else if (u8Key == (uint8_t)el15KEY_HOME && !g_sCtrl.panel_locked) {
         vEl15DispPwrSleepNow(&g_sDisp);
@@ -934,10 +934,10 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
-                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, "Edit CC Set", "A", g_sCtrl.curr_a,  0.0, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 5U, 3U);
-                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, "Edit CV Set", "V", g_sCtrl.volt_v,  EL15_VOLT_MIN, dMinD(EL15_VOLT_MAX, g_sCtrl.safety.cfg.ovp_v), 4U, 2U);
-                else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, "Edit CR Set", "Ω", g_sCtrl.res_ohm, EL15_RES_MIN, EL15_RES_MAX, 5U, 1U);
-                else                                     vOpenNumEdit(EDIT_SET_CP, "Edit CP Set", "W", g_sCtrl.pow_w,   0.0, dMinD(EL15_POW_MAX, g_sCtrl.safety.cfg.opp_w), 5U, 2U);
+                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, "CC Setpoint", "A", g_sCtrl.curr_a,  0.0, dMinD(EL15_CURR_MAX, g_sCtrl.safety.cfg.ocp_a), 5U, 3U);
+                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, "CV Setpoint", "V", g_sCtrl.volt_v,  EL15_VOLT_MIN, dMinD(EL15_VOLT_MAX, g_sCtrl.safety.cfg.ovp_v), 4U, 2U);
+                else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, "CR Setpoint", "Ω", g_sCtrl.res_ohm, EL15_RES_MIN, EL15_RES_MAX, 5U, 1U);
+                else                                     vOpenNumEdit(EDIT_SET_CP, "CP Setpoint", "W", g_sCtrl.pow_w,   0.0, dMinD(EL15_POW_MAX, g_sCtrl.safety.cfg.opp_w), 5U, 2U);
             } else if (u8F == 1U) {
                 vNavPush(el15SCR_PLOT, 0U);
             } else {

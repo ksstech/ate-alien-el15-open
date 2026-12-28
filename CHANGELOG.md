@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **GUI Redesign Rev 2 (`0.1.13`, `tools/gen_fonts.swift`, `ui/el15_fonts.h`, `ui/el15_gfx_strip.c`, `ui/el15_ui.c`, `app/el15_main.c`, `tools/el15_ota.py`):**
+  - Switched all 4 anti-aliased fonts (`Sm7x12`, `Md10x16`, `Lg14x24`, `Xl18x30`) from dotted-zero `Menlo-Bold` (which clogged `'0'` into `'8'` at `7×12 px` on the `JD9853` subpixel grid, causing `00:00:00` to look like `88:88:88`) to hollow-zero **`AvenirNext-DemiBold`** with horizontal auto-fit scaling (`maxW = cellW - 0.6`) so wide glyphs (`O`, `M`, `W`, `m`, `w`) never clip their right edge.
+  - Added 8 pixel-crafted `7×12` physical EL15 keycap icons (`▲ ▼ ◀ ▶ ↩ ⚙ ⌂ ⏻`, including symmetrical `7×7` `⚙`) to `Sm7x12`, 4 arrows (`▲ ▼ ◀ ▶`) to `Md10x16`, and 3-byte UTF-8 decoding in `ui/el15_gfx_strip.c`, restoring physical keycap icons across all footers, selectors, popovers, Context Help, and `"KEYPAD LOCKED - Hold ⏻ 1s"` toast.
+  - Removed faint `1 px` borders on all inactive cards, tiles, list containers, and `PLOT` top/right frame (`#141E2B` flat elevated cards on `#070A0F` canvas; cyan border reserved strictly for focused elements and P1 alarms).
+  - Balanced `LOAD` into a symmetric 3-row equal-height grid (`41 px` each), narrowed left hero column (`186 → 164 px`), widened right column (`122 → 144 px`, `+22 px`), replaced duplicated `"SETPOINT (CC)"` with `"SET"` + `Lg14x24` setpoint value, upgraded `OxP` and list values (`PROT`, `PROFILES`, `PROF_EDIT`, `COMM`, `SYSTEM`) to `Md10x16`, and stripped duplicated labels across all 16 screens.
+  - Replaced unsupported UTF-8 glyphs (`·` in `PLOT HOLD` → `|`, `Δ` in `DCR` toast → `d`) so zero `?` fallback glyphs appear anywhere on screen.
+  - Added a `250 ms` drain pause after `SYST:OTA:COMM` in `tools/el15_ota.py` before closing the USB-CDC port so VirtualHere reliably delivers the commit command; verified live across all 27 microscope captures on HW 2.0 (`122,108 B` / `124 KiB` ZW Flash, `159,720 B` SRAM, `0 B` heap, `12/12` ASan/UBSan tests, `0,"No error"`).
 - **Microscope-Calibrated 16-Screen Ergonomic GUI Redesign (`0.1.12`, `tools/gen_fonts.swift`, `ui/el15_fonts.h`, `ui/el15_gfx_strip.{h,c}`, `ui/el15_ui.c`, `core/el15_help.c`, `app/el15_main.c`):**
   - Added ISO 9241-303 **XL `18×30` 2-bit AA hero numeral font** (`3,000 B` Flash, `0 B` SRAM) for live `V`/`I`/`P`/`DCR` readouts and `Digit-Edit Popover` digits (`122,596 B` / `124 KiB` ZW Flash, `159,720 B` SRAM, `0 B` heap).
   - Added zero-heap strip primitives: `vEl15StripDimRect()` (25% modal background scrim), `vEl15StripDashHLine()`/`DashVLine()` (subtle dashed plot grid), and `vEl15StripTriUp()`/`TriDown()` (filled edit triangles).

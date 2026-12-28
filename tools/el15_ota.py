@@ -107,6 +107,7 @@ def main() -> int:
             raise SystemExit(f"OTA verify failed: {ver!r} (err={query(fd, 'SYST:ERR?')})")
         print("Verified OK! Committing from SRAM and rebooting...")
         send_cmd(fd, "SYST:OTA:COMM")
+        time.sleep(0.25)  # Allow VirtualHere/USB-CDC TX flush before closing fd
     finally:
         os.close(fd)
 

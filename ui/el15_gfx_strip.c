@@ -264,6 +264,15 @@ static uint8_t u8DecodeGlyph(const uint8_t **pp, el15_font_e eFont)
     if (p[0] == 0xCEU && p[1] == 0xA9U) { *pp += 2; return 96U; } // Ω
     if (p[0] == 0xC2U && p[1] == 0xB5U) { *pp += 2; return 97U; } // µ
     if (p[0] == 0xC2U && p[1] == 0xB1U) { *pp += 2; return 98U; } // ±
+    // Physical EL15 keycap icons (3-byte UTF-8: ▲ ▼ ◀ ▶ ↩ ⚙ ⌂ ⏻)
+    if (p[0] == 0xE2U && p[1] == 0x96U && p[2] == 0xB2U) { *pp += 3; return 99U; }  // ▲
+    if (p[0] == 0xE2U && p[1] == 0x96U && p[2] == 0xBCU) { *pp += 3; return 100U; } // ▼
+    if (p[0] == 0xE2U && p[1] == 0x97U && p[2] == 0x80U) { *pp += 3; return 101U; } // ◀
+    if (p[0] == 0xE2U && p[1] == 0x96U && p[2] == 0xB6U) { *pp += 3; return 102U; } // ▶
+    if (p[0] == 0xE2U && p[1] == 0x86U && p[2] == 0xA9U) { *pp += 3; return 103U; } // ↩
+    if (p[0] == 0xE2U && p[1] == 0x9AU && p[2] == 0x99U) { *pp += 3; return 104U; } // ⚙
+    if (p[0] == 0xE2U && p[1] == 0x8CU && p[2] == 0x82U) { *pp += 3; return 105U; } // ⌂
+    if (p[0] == 0xE2U && p[1] == 0x8FU && p[2] == 0xBBU) { *pp += 3; return 106U; } // ⏻
     if (p[0] >= 0x20U && p[0] <= 0x7EU) { u8Idx = (uint8_t)(p[0] - 0x20U); }
     *pp += 1;
     return u8Idx;
