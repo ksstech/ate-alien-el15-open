@@ -2,6 +2,7 @@
 // el15_scpi.c — Keysight EL30000 / SCPI-99 command table built on z-comp/scpi
 #include "el15_scpi.h"
 #include "el15_help.h"
+#include "el15_perf.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -242,6 +243,9 @@ static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1
 static const scpi_par_t P_DKEY[]    = { { "code", scpiT_INT, 0, NULL, 0, 18, 0, NULL } };
 static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 15, 0, NULL } };
 static const scpi_par_t P_DFLT[]    = { { "mask", scpiT_INT, 0, NULL, 0, 65535, 0, NULL } };
+#if EL15_ENABLE_PERF
+static const scpi_par_t P_PERF_IDX[] = { { "idx", scpiT_INT, scpiPF_OPT, NULL, 0, (float)(el15PERF_COUNT - 1U), 0, NULL } };
+#endif
 static const scpi_par_t P_DCR_I[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.05f, EL15_CURR_MAX, 0.5f, NULL } };
 static const scpi_par_t P_LOG_IDX[] = { { "index", scpiT_INT, scpiPF_OPT, NULL, 0, (int32_t)(el15LOG_MAX_SESSION_REC - 1U), 0, NULL } };
 
@@ -1045,6 +1049,51 @@ static int xCmdDiagFltSet(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+#if EL15_ENABLE_PERF
+_Static_assert((el15PERF_COUNT * 64U) < scpiREPLY_MAX, "DIAG:PERF? all-bucket reply must fit in scpiREPLY_MAX");
+
+static void vAppendPerfBucket(scpi_t *psC, uint8_t u8Idx, bool bFirst)
+{
+    const el15_perf_bucket_t *psB = psEl15PerfGet((el15_perf_id_e)u8Idx);
+    const char *pcName = pcEl15PerfName((el15_perf_id_e)u8Idx);
+    if (!psB) return;
+    if (bFirst) {
+        vScpiReply(psC, "%u,%s,%lu,%lu,%lu,%08lx%08lx",
+                   (unsigned)u8Idx, pcName,
+                   (unsigned long)psB->u32Count, (unsigned long)psB->u32MinCyc, (unsigned long)psB->u32MaxCyc,
+                   (unsigned long)psB->u32SumHi, (unsigned long)psB->u32SumLo);
+    } else {
+        vScpiReplyAdd(psC, ";%u,%s,%lu,%lu,%lu,%08lx%08lx",
+                      (unsigned)u8Idx, pcName,
+                      (unsigned long)psB->u32Count, (unsigned long)psB->u32MinCyc, (unsigned long)psB->u32MaxCyc,
+                      (unsigned long)psB->u32SumHi, (unsigned long)psB->u32SumLo);
+    }
+}
+
+static int xCmdDiagPerfQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    if (!bChanIsUsb(psC)) return -221;
+    if (bScpiGiven(psC, 0)) {
+        vAppendPerfBucket(psC, (uint8_t)psV[0].i, true);
+    } else {
+        for (uint8_t i = 0U; i < (uint8_t)el15PERF_COUNT; i++) {
+            vAppendPerfBucket(psC, i, i == 0U);
+        }
+    }
+    return 0;
+}
+
+static int xCmdDiagPerfReset(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!bUsbDiagMutateOk(psC)) return -221;
+    s_bDiagActivity = true;
+    vEl15PerfReset();
+    return 0;
+}
+#endif
+
 // ###################################### table ##################################################
 
 #define EL15_CMD(path, flg, pset, nset, fset, pqry, nqry, fqry, hlp) \
@@ -1150,6 +1199,10 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("DIAGnostic:KEY",                         0, P_DKEY,    1, xCmdDiagKeySet,  NULL, 0, NULL,            "Inject key (USB+DIAG)"),
     EL15_CMD("DIAGnostic:SCReen",                      0, P_DSCR,    1, xCmdDiagScrSet,  NULL, 0, NULL,            "Jump screen (USB+DIAG)"),
     EL15_CMD("DIAGnostic:FAULt",                       0, P_DFLT,    1, xCmdDiagFltSet,  NULL, 0, NULL,            "Inject fault (USB+DIAG)"),
+#if EL15_ENABLE_PERF
+    EL15_CMD("DIAGnostic:PERF",                        0, NULL,      0, NULL,            P_PERF_IDX, 1, xCmdDiagPerfQry, "DWT CYCCNT buckets (USB)"),
+    EL15_CMD("DIAGnostic:PERF:RESet",                  0, NULL,      0, xCmdDiagPerfReset, NULL,    0, NULL,            "Reset DWT perf counters (USB+DIAG)"),
+#endif
 };
 
 static size_t xEl15CmdCount(void)

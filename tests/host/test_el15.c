@@ -11,6 +11,7 @@
 #include "el15_rx_ring.h"
 #include "el15_atk_proto.h"
 #include "el15_ota.h"
+#include "el15_perf.h"
 #include "el15_plot_ctrl.h"
 #include "el15_scpi.h"
 #include "el15_sess_log.h"
@@ -1997,6 +1998,65 @@ static void test_session_log_producer(void)
            (unsigned)u32Er256, (unsigned)u32Pr256);
 }
 
+#if EL15_ENABLE_PERF
+static void test_dwt_perf_probe(void)
+{
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15PerfReset();
+
+    // 1. Bucket min/max/count + 32-bit CYCCNT wraparound subtraction (0xFFFFFFF0 -> 0x00000030 = 64 cycles)
+    vEl15PerfRecordSpan(el15PERF_CTRL_200HZ, 0xFFFFFFF0UL, 0x00000030UL);
+    vEl15PerfRecordSpan(el15PERF_CTRL_200HZ, 1000UL, 1500UL);
+    vEl15PerfRecordSpan(el15PERF_CTRL_200HZ, 2000UL, 2032UL);
+    const el15_perf_bucket_t *psB0 = psEl15PerfGet(el15PERF_CTRL_200HZ);
+    assert(psB0 && psB0->u32Count == 3U && psB0->u32MinCyc == 32U && psB0->u32MaxCyc == 500U);
+    assert(psB0->u32SumHi == 0U && psB0->u32SumLo == (64U + 500U + 32U));
+
+    // 2. 32-bit -> 64-bit sum_hi:sum_lo carry across UINT32_MAX boundary
+    vEl15PerfRecordSpan(el15PERF_UI_FRAME, 0UL, 0xA0000000UL);
+    vEl15PerfRecordSpan(el15PERF_UI_FRAME, 0UL, 0x80000000UL);
+    const el15_perf_bucket_t *psB2 = psEl15PerfGet(el15PERF_UI_FRAME);
+    assert(psB2 && psB2->u32Count == 2U && psB2->u32SumHi == 1U && psB2->u32SumLo == 0x20000000UL);
+
+    // 3. Populate all 6 buckets with max-width values to prove DIAG:PERF? never truncates
+    for (uint8_t i = 0U; i < (uint8_t)el15PERF_COUNT; i++) {
+        vEl15PerfRecordSpan((el15_perf_id_e)i, 0UL, 0xFFFFFFF0UL);
+    }
+    const char *pcAll = exec_scpi_ch(0, "DIAG:PERF?");
+    size_t xAllLen = strlen(pcAll);
+    assert(xAllLen > 100U && xAllLen < scpiREPLY_MAX - 16U);
+    // Verify all 6 buckets present (5 ';' separators) and bucket 2 hex sum matches 0x000000021ffffff0
+    int iSemi = 0;
+    for (const char *p = pcAll; *p; p++) { if (*p == ';') iSemi++; }
+    assert(iSemi == (int)el15PERF_COUNT - 1);
+    const char *pcSingle = exec_scpi_ch(0, "DIAG:PERF? 2");
+    assert(strcmp(pcSingle, "2,ui_frame,3,2147483648,4294967280,000000021ffffff0") == 0);
+
+    // 4. Channel & DIAG gating: BT (ch1) blocked on DIAG:PERF? and DIAG:PERF:RES; USB requires SYST:DIAG ON for RES
+    int iCode = 0; char acMsg[64];
+    exec_scpi_ch(1, "*CLS");
+    exec_scpi_ch(1, "DIAG:PERF?");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(1, "DIAG:PERF:RES");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+
+    exec_scpi_ch(0, "SYST:DIAG OFF");
+    exec_scpi_ch(0, "*CLS");
+    exec_scpi_ch(0, "DIAG:PERF:RES");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert(psEl15PerfGet(el15PERF_CTRL_200HZ)->u32Count > 0U);
+
+    exec_scpi_ch(0, "SYST:DIAG ON");
+    exec_scpi_ch(0, "DIAG:PERF:RES");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    assert(strcmp(exec_scpi_ch(0, "DIAG:PERF? 0"), "0,ctrl_200hz,0,0,0,0000000000000000") == 0);
+    exec_scpi_ch(0, "SYST:DIAG OFF");
+    printf("[PASS] test_dwt_perf_probe (all-bucket reply len=%zu/%u B)\n",
+           xAllLen, (unsigned)scpiREPLY_MAX);
+}
+#endif
+
 int main(void)
 {
     test_safety_all_faults();
@@ -2016,6 +2076,9 @@ int main(void)
     test_audit_regressions();
     test_group_a_accuracy_and_migration();
     test_session_log_producer();
+#if EL15_ENABLE_PERF
+    test_dwt_perf_probe();
+#endif
     printf("ALL C TESTS PASSED!\n");
     return 0;
 }

@@ -154,6 +154,8 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `DIAGnostic:KEY <0..8\|10..18>` | `0..8` short / `10..18` 1 s hold | Inject virtual front-panel key press (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
 | `DIAGnostic:SCReen <0..15>` | `el15_screen_e` index | Jump directly to UI screen `0..15` (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
 | `DIAGnostic:FAULt <0..65535>` | fault bitmask (`0` = clear injected) | Force Load OFF and inject simulated fault bits (`0` clears injected bits without clobbering active faults; **USB + `SYST:DIAG ON`**) | `-221`, `-222` |
+| `DIAGnostic:PERF? [<0..5>]` | `<idx>,<name>,<cnt>,<min>,<max>,<sum_hex>[;...]` | Query Cortex-M4 `DWT->CYCCNT` cycle buckets (`0=ctrl_200hz`, `1=sess_tick`, `2=ui_frame`, `3=ui_topbar`, `4=scpi_exec`, `5=loop_iter`); **USB only**, compiled in only when `EL15_PERF=1` | `-221`, `-222` |
+| `DIAGnostic:PERF:RESet` | — | Zero all `DWT->CYCCNT` performance buckets (**USB + `SYST:DIAG ON`**, compiled in only when `EL15_PERF=1`) | `-221` |
 
 ---
 

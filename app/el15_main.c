@@ -15,6 +15,7 @@
 #include "el15_hist.h"
 #include "el15_lcd_xmc.h"
 #include "el15_ota.h"
+#include "el15_perf.h"
 #include "el15_profile.h"
 #include "el15_rx_ring.h"
 #include "el15_scpi.h"
@@ -393,8 +394,13 @@ static void vPollChannel(el15_rx_ring_t *psRing, scpi_asm_t *psAsm, scpi_t *psCt
             continue;
         }
         int iRv = xScpiAsmFeed(psAsm, u8Byte);
-        if (iRv == scpiASM_LINE) vScpiExec(psCtx, psAsm->acBuf);
-        else if (iRv == scpiASM_REJECT) vScpiError(psCtx, psAsm->Err, NULL);
+        if (iRv == scpiASM_LINE) {
+            el15PERF_START(u32ScpiT0);
+            vScpiExec(psCtx, psAsm->acBuf);
+            el15PERF_END(el15PERF_SCPI_EXEC, u32ScpiT0);
+        } else if (iRv == scpiASM_REJECT) {
+            vScpiError(psCtx, psAsm->Err, NULL);
+        }
     }
 }
 
@@ -1509,7 +1515,21 @@ int main(void)
     uint8_t  u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
     bool     bBtEnabledHw    = true;
     bool     bBtConnPrev     = bEl15BspBtStatusPin();
+#if EL15_ENABLE_PERF
+    COREDEBUG_DEMCR |= COREDEBUG_DEMCR_TRCENA;
+    if ((DWT_CTRL & DWT_CTRL_NOCYCCNT) == 0UL) {
+        DWT_CYCCNT = 0UL;
+        DWT_CTRL  |= DWT_CTRL_CYCCNTENA;
+    }
+    vEl15PerfReset();
+    uint32_t u32LoopPrevCyc = DWT_CYCCNT;
+#endif
     for (;;) {
+#if EL15_ENABLE_PERF
+        uint32_t u32LoopNowCyc = DWT_CYCCNT;
+        vEl15PerfRecordSpan(el15PERF_LOOP_ITER, u32LoopPrevCyc, u32LoopNowCyc);
+        u32LoopPrevCyc = u32LoopNowCyc;
+#endif
         uint32_t u32Now_ms = g_u32Ms;
         vEl15UsbdCdcPoll();
         if (bEl15UsbdCdcTakeResetEvent()) {
@@ -1686,9 +1706,11 @@ int main(void)
             if (g_sAdc.eType == el15ADC_NONE || (uint32_t)(u32Now_ms - u32LastDrdy_ms) > 250U) {
                 u16HwFlt |= EL15_FLT_EXT_IC;
             }
+            el15PERF_START(u32CtrlT0);
             (void)el15_ctrl_update_meas(&g_sCtrl, fV, fI, fTemp_c, 0.005f, u16HwFlt);
             vActiveLoadRegulateTick(u32Now_ms, fV, fI);
             vEl15HistPush(&g_sHist, (int32_t)(fV * 10000.0f + 0.5f), (int32_t)(fI * 10000.0f + 0.5f));
+            el15PERF_END(el15PERF_CTRL_200HZ, u32CtrlT0);
 
             if (g_sCtrl.batt_cutoff_event) {
                 g_sCtrl.batt_cutoff_event = false;
@@ -1756,16 +1778,22 @@ int main(void)
                 if (!bFull && !el15_safety_is_tripped(&g_sCtrl.safety) &&
                     bScreenIsStatic(g_sUi.eScreen) && !g_sUi.sEdit.bActive &&
                     !g_sUi.sTextEdit.bActive && g_sUi.u8HelpPage == 0U && g_sUi.pcToast == NULL) {
+                    el15PERF_START(u32TopT0);
                     vEl15UiRenderTopBarOnly(&g_sUi, &g_sCtrl, g_au16Strip, vFlushLcdStrip, NULL);
+                    el15PERF_END(el15PERF_UI_TOPBAR, u32TopT0);
                 } else {
+                    el15PERF_START(u32UiT0);
                     vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp,
                                        g_au16Strip, vFlushLcdStrip, NULL);
+                    el15PERF_END(el15PERF_UI_FRAME, u32UiT0);
                 }
             }
         }
 
         // G-07 / P3-1: RAM-only session capture outside 200 Hz hot path; P1-gated batch flush ONLY when load_on == false
+        el15PERF_START(u32SessT0);
         vEl15SessLogTick(&g_sSessLog, &g_sCtrl, u32Now_ms);
+        el15PERF_END(el15PERF_SESS_TICK, u32SessT0);
         if (g_sSessLog.bFlushPending && !g_sCtrl.load_on) {
             WDT_CMD = WDT_CMD_RELOAD;
             (void)xEl15SessLogFlush(&g_sSessLog, &g_sCtrl, &g_sStorage);

@@ -18,6 +18,14 @@
 #define SYST_RVR            REG32(0xE000E014UL)
 #define SYST_CVR            REG32(0xE000E018UL)
 
+// Cortex-M4 CoreDebug & DWT Cycle Counter (used only when EL15_ENABLE_PERF=1)
+#define COREDEBUG_DEMCR        REG32(0xE000EDFCUL)
+#define COREDEBUG_DEMCR_TRCENA (1UL << 24)
+#define DWT_CTRL               REG32(0xE0001000UL)
+#define DWT_CTRL_CYCCNTENA     (1UL << 0)
+#define DWT_CTRL_NOCYCCNT      (1UL << 25)
+#define DWT_CYCCNT             REG32(0xE0001004UL)
+
 // CRM (Clock and Reset Management) — 0x40021000
 #define CRM_BASE            0x40021000UL
 #define CRM_CTRL            REG32(CRM_BASE + 0x00UL)

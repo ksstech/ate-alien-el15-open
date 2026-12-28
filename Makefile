@@ -1,7 +1,8 @@
 LFS_FLAGS := -DLFS_NO_MALLOC -DLFS_NO_DEBUG -DLFS_NO_WARN -DLFS_NO_ERROR -DLFS_NO_ASSERT
 SCPI_FLAGS := -DscpiCHAN_MAX=2 -DscpiERR_DEPTH_MAX=16
 ATK_PROTO ?= 1
-FEAT_FLAGS := -DEL15_ENABLE_ATK_PROTO=$(ATK_PROTO)
+EL15_PERF ?= 0
+FEAT_FLAGS := -DEL15_ENABLE_ATK_PROTO=$(ATK_PROTO) -DEL15_ENABLE_PERF=$(EL15_PERF)
 
 CC       := clang
 CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g $(LFS_FLAGS) $(SCPI_FLAGS) $(FEAT_FLAGS) \
@@ -36,6 +37,7 @@ CORE_SRCS := \
 	core/el15_cal.c \
 	core/el15_storage.c \
 	core/el15_sess_log.c \
+	core/el15_perf.c \
 	core/el15_ota.c \
 	core/el15_help.c \
 	ui/el15_gfx_strip.c \

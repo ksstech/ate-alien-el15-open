@@ -35,9 +35,15 @@ jobs:
           make clean
           make all
           make test
+          make clean
+          make test EL15_PERF=1
 
-      - name: Syntax-check Python tools
-        run: python3 -m py_compile tools/*.py web/ws_bridge.py
+      - name: Syntax-check & mock-test Python tools
+        run: |
+          python3 -m py_compile tools/*.py web/ws_bridge.py
+          python3 tools/el15_perf_ab.py capture --mock --label pre-mock --out build/perf_pre.json
+          python3 tools/el15_perf_ab.py capture --mock --label post-mock --out build/perf_post.json
+          python3 tools/el15_perf_ab.py compare build/perf_pre.json build/perf_post.json
 
   arm-firmware:
     name: ARM Firmware Build (AT32F403A)
@@ -62,6 +68,8 @@ jobs:
       - name: Cross-compile Stage 0 dumper & Open FW (ATK_PROTO=0 and ATK_PROTO=1)
         run: |
           make arm-dumper
+          make arm-fw ATK_PROTO=1 EL15_PERF=1
+          cp build/el15_open.bin build/el15_open_perf.bin
           make arm-fw ATK_PROTO=0
           cp build/el15_open.bin build/el15_open_noatk.bin
           make arm-fw ATK_PROTO=1
@@ -71,15 +79,18 @@ jobs:
           DUMPER_SIZE=$(stat -c%s build/el15_dumper.bin)
           OPEN_SIZE=$(stat -c%s build/el15_open.bin)
           NOATK_SIZE=$(stat -c%s build/el15_open_noatk.bin)
+          PERF_SIZE=$(stat -c%s build/el15_open_perf.bin)
           MAX_ZW=126976
 
           echo "Stage 0 dumper : ${DUMPER_SIZE} B"
           echo "Open FW (ATK=0): ${NOATK_SIZE} B / ${MAX_ZW} B"
           echo "Open FW (ATK=1): ${OPEN_SIZE} B / ${MAX_ZW} B"
+          echo "Open FW (PERF) : ${PERF_SIZE} B / ${MAX_ZW} B"
 
           test "${DUMPER_SIZE}" -le 16384
           test "${NOATK_SIZE}" -le "${MAX_ZW}"
           test "${OPEN_SIZE}" -le "${MAX_ZW}"
+          test "${PERF_SIZE}" -le "${MAX_ZW}"
 
           python3 tools/el15_flash.py flash build/el15_dumper.atk --dry-run
           python3 tools/el15_flash.py flash build/el15_open.atk --dry-run
@@ -140,8 +151,9 @@ jobs:
         shell: pwsh
         run: |
           python -c "import hid, serial; print('hidapi + pyserial OK')"
-          python -m py_compile tools/atk_tool.py tools/el15_backup.py tools/el15_flash.py tools/el15_ota.py tools/el15_ui_capture.py web/ws_bridge.py
+          python -m py_compile tools/atk_tool.py tools/el15_backup.py tools/el15_flash.py tools/el15_ota.py tools/el15_perf_ab.py tools/el15_ui_capture.py web/ws_bridge.py
           python tools/el15_backup.py --mock -o build/mock_backup_win
+          python tools/el15_perf_ab.py --help
           python tools/el15_flash.py probe --dry-run
           python tools/el15_flash.py flash build/el15_dumper.atk --dry-run
           python tools/el15_flash.py flash build/el15_open.atk --dry-run
