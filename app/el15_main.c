@@ -1228,6 +1228,15 @@ static void vHandleKeyAction(uint8_t u8Key, uint32_t u32Now_ms)
     }
 }
 
+static uint8_t u8AdcSettleForRate(uint16_t u16Rate_sps)
+{
+    // Discard early MUX-switch conversions (~1.5 ms RC settle on AIN1 divider before integrating)
+    if (u16Rate_sps >= 2000U) return 3U; // 1.50 ms settle + 0.50 ms int = 2.00 ms/ch (250 Hz 2-ch)
+    if (u16Rate_sps >= 1200U) return 2U; // 1.67 ms settle + 0.83 ms int = 2.50 ms/ch (200 Hz 2-ch)
+    if (u16Rate_sps >= 350U)  return 1U; // 1.52..2.86 ms settle
+    return 0U;                           // <= 180 SPS already >= 5.5 ms/conv
+}
+
 int main(void)
 {
     // P1: Force gate OFF before clocks or peripherals initialize
@@ -1237,7 +1246,7 @@ int main(void)
     vEl15LcdXmcInit();
     vEl15BspBtInit();
     vEl15BspSpi4Bind(&g_sAdc);
-    (void)eEl15AdcDetectAndInit(&g_sAdc, 660U);
+    (void)eEl15AdcDetectAndInit(&g_sAdc, 1200U);
     vEl15UsbdCdcInit();
 
     g_sHwDiag.u32LcdId  = u32El15LcdXmcGetCachedId();
@@ -1317,6 +1326,7 @@ int main(void)
     uint32_t au32KeyRep_ms[el15KEY_COUNT]  = {0};
     uint16_t u16LongFired    = 0U;
     uint8_t  u8AdcMuxCh      = 0U;
+    uint8_t  u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
     bool     bBtEnabledHw    = true;
     for (;;) {
         uint32_t u32Now_ms = g_u32Ms;
@@ -1334,20 +1344,25 @@ int main(void)
         vPollChannel(&g_sUsbRing, &g_sUsbAsm, &sUsbCtx, NULL,    u32Now_ms);
         vPollChannel(&g_sBtRing,  &g_sBtAsm,  &sBtCtx,  &g_sAtk, u32Now_ms);
 
-        // Poll 24-bit SPI4 ADC on active-low PE3 DRDY (AIN1 V -> AIN2 Bank1 I -> [AIN3 Bank2 I if PA1=1])
+        // Poll 24-bit SPI4 ADC on active-low PE3 DRDY with adaptive MUX-settling discard
         if (g_sAdc.eType != el15ADC_NONE && bEl15BspSpi4Drdy()) {
             int32_t i32Raw = i32El15AdcRead24(&g_sAdc);
-            if (u8AdcMuxCh == 0U) {
-                g_sHwDiag.i32AdcCh0 = i32Raw;
-                u8AdcMuxCh = 1U;
-            } else if (u8AdcMuxCh == 1U) {
-                g_sHwDiag.i32AdcCh1 = i32Raw;
-                u8AdcMuxCh = bEl15BspGetBank2() ? 2U : 0U;
+            if (u8AdcSettleLeft > 0U) {
+                u8AdcSettleLeft--;
             } else {
-                g_sHwDiag.i32AdcCh2 = i32Raw;
-                u8AdcMuxCh = 0U;
+                if (u8AdcMuxCh == 0U) {
+                    g_sHwDiag.i32AdcCh0 = i32Raw;
+                    u8AdcMuxCh = 1U;
+                } else if (u8AdcMuxCh == 1U) {
+                    g_sHwDiag.i32AdcCh1 = i32Raw;
+                    u8AdcMuxCh = bEl15BspGetBank2() ? 2U : 0U;
+                } else {
+                    g_sHwDiag.i32AdcCh2 = i32Raw;
+                    u8AdcMuxCh = 0U;
+                }
+                (void)xEl15AdcSetMux(&g_sAdc, u8AdcMuxCh);
+                u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
             }
-            (void)xEl15AdcSetMux(&g_sAdc, u8AdcMuxCh);
         }
 
         if ((u32Now_ms - u32LastCtrl_ms) >= 5U) { // 200 Hz control, keypad & history tick
@@ -1465,6 +1480,7 @@ int main(void)
             const el15_scpi_env_t *psEnv = psEl15ScpiEnv();
             if (psEnv && psEnv->u16AdcRate_sps != g_sAdc.u16Rate_sps && g_sAdc.eType != el15ADC_NONE) {
                 (void)eEl15AdcDetectAndInit(&g_sAdc, psEnv->u16AdcRate_sps);
+                u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
             }
             uint8_t u8FanPct = (psEnv && psEnv->i8FanPwmOverride >= 0)
                                    ? (uint8_t)psEnv->i8FanPwmOverride

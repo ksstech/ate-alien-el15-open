@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Adaptive MUX-Settling ADC Discard (`1200/2000 SPS` Speed + `40 SPS` Precision) & `93 W` Thermal/Fan Verification (`0.1.10`, `app/el15_main.c`, `proto/el15_scpi.c`, `core/el15_help.c`, `core/el15_config.h`, `docs/`):**
+  - Added `u8AdcSettleForRate()` adaptive MUX-switch settling discard in `app/el15_main.c` (`2000 SPS → 3` discards [`1.50 ms` settle, `250 Hz` 2-ch], `1200 SPS → 2` discards [`1.67 ms` settle, `200 Hz` 2-ch, new default], `660/350 SPS → 1` discard, `<= 180 SPS → 0`).
+  - Verified live against **Keysight 34465A** (`5–40 V` passive sweep at `1200 SPS`: `-1.94 mV` / `-0.016%` at `12 V`, `-11.91 mV` / `-0.030%` at `40 V`; settled `30.00 V` error `-12.35 mV` @ `40 SPS` vs `-12.13 mV` @ `2000 SPS` — matching `40 SPS` within `0.2 mV` at `12.5×` speed).
+  - Verified live **`93 W` sustained dual-bank soak** on `EA-PS 2342-06B CH1` (`24 V × 1.0 → 2.0 → 3.0 → 3.90 A`): EL15 regulated **`3.9000 A`** (`<= 1.0 mA` / `0.025%` vs PSU readback), heatsink `33.3 → 58.3 °C`, automatic `4 kHz` `PA9` cooling fan stepped smoothly `0 → 1 → 2 → 3`, `0,"No error"`.
+  - Marked Companion Web Panel (`web/index.html`) as **Low Priority** in `docs/TODO.md`.
 - **OEM Sector `511` Real `HW2.0` + Factory Serial `*IDN?`, Live 2-Step `DCR` Pulse Sequencer, `4 kHz` Piezo Buzzer & Live ADC Rate (`0.1.9`, `core/el15_cal.{h,c}`, `core/el15_ctrl.{h,c}`, `bsp/at32f403a/el15_bsp_io.{h,c}`, `ui/el15_ui.c`, `app/el15_main.c`, `tests/host/test_el15.c`):**
   - Added read-only OEM Sector `511` (`0x080FF800`, Key `0xF0` / `0x00`, `21 B`) loader (`bEl15CalLoadOemUnitId`) replacing the hardcoded `HW0001` placeholder with the unit's actual factory serial number and hardware revision (`0.1.9-HW2.0` in `*IDN?`, `HW2.0` + serial on the `DIAG` screen).
   - Implemented automated 2-step `DCR` pulse sequencer (`260 ms @ I1` + `260 ms @ I2`, `200 ms` settle + `60 ms` average, immediate P1 auto-OFF `DAC_D12RD = 0x0FFF0000`, `mΩ`/`Ω` toast, SCPI `FUNC:MODE DCR; INP ON` → `MEAS:DCR?`). Verified live against **Keysight 34465A**: **`43.38 mΩ`** vs `42.45 mΩ` steady-state reference (`+0.93 mΩ` delta, `INP? = 0`, `0,"No error"`).

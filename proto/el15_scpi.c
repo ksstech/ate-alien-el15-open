@@ -9,7 +9,7 @@
 #include <string.h>
 
 static el15_ctrl_t *s_ctrl = NULL;
-static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, 660U, 0U, -1, false };
+static el15_scpi_env_t s_sEnv = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1200U, 0U, -1, false };
 
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist)
 {
@@ -90,7 +90,7 @@ static const scpi_par_t P_BRIG[]    = { { "level", scpiT_INT, 0, NULL, 1, 10, 7,
 static const scpi_par_t P_DIMLVL[]  = { { "level", scpiT_INT, 0, NULL, 0, 10, 1, NULL } };
 static const scpi_par_t P_TIM_S[]   = { { "sec", scpiT_INT, 0, "S", 0, 7200, 0, NULL } };
 static const scpi_par_t P_WIN_S[]   = { { "sec", scpiT_INT, 0, "S", 5, 300, 60, NULL } };
-static const scpi_par_t P_RATE[]    = { { "sps", scpiT_INT, 0, "HZ", 40, 2000, 660, NULL } };
+static const scpi_par_t P_RATE[]    = { { "sps", scpiT_INT, 0, "HZ", 40, 2000, 1200, NULL } };
 static const scpi_par_t P_CURR[]    = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 0.0, NULL } };
 static const scpi_par_t P_VOLT[]    = { { "volts", scpiT_REAL, scpiPF_MMD, "V", EL15_VOLT_MIN, EL15_VOLT_MAX, 60.0, NULL } };
 static const scpi_par_t P_RES[]     = { { "ohms", scpiT_REAL, scpiPF_MMD, "OHM", EL15_RES_MIN, EL15_RES_MAX, 7500.0, NULL } };

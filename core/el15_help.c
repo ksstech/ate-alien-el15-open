@@ -134,7 +134,7 @@ static const el15_help_line_t kLog[] = {
     B("  INT = 2-Wire banana, EXT = 4W XT30"),
     C("SENS:SAMP:RATE <40..2000>  /  ?"),
     B("  24-bit ADC SPS (40/90/180/350/660/"),
-    B("  1200/2000). Default 660 SPS."),
+    B("  1200/2000). Default 1200 SPS."),
     C("DATA:LOG:COUN?"),
     B("  Returns <session_rec>,<event_rec>"),
     C("DATA:LOG:CLE"),

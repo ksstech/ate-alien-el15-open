@@ -63,10 +63,10 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 
 ---
 
-## 5. Companion Clients (`web/` & Low-Priority `$0/yr` iOS)
+## 5. Companion Clients (`web/` & Low-Priority `$0/yr` iOS) — Low Priority
 
-- [ ] **Expand `web/index.html` (`trio-panel-5k6w` style):** Add live `5/15/30/60/300 s` canvas plot, Web Serial read loop, Web Bluetooth GATT (`FFF0` / NUS) implementation, and `xScpiDumpJson()` command help drawer.
-- [ ] **Low-priority `$0/yr` iOS path:** Package `web/` as an installable PWA (works in iOS Bluefy over BLE or iOS Safari over LAN WebSocket gateway; zero `$99/yr` Apple Developer fee).
+- [ ] **(Low Priority) Expand `web/index.html` (`trio-panel-5k6w` style):** Add live `5/15/30/60/300 s` canvas plot, Web Serial read loop, Web Bluetooth GATT (`FFF0` / NUS) implementation, and `SYST:HELP:JSON?` command help drawer.
+- [ ] **(Low Priority) `$0/yr` iOS path:** Package `web/` as an installable PWA (works in iOS Bluefy over BLE or iOS Safari over LAN WebSocket gateway; zero `$99/yr` Apple Developer fee).
 
 ---
 
@@ -79,4 +79,5 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 - [x] **Verify unmapped GPIO nets on live HW 2.0 silicon (gate forced OFF):** Confirmed `JD9853` LCD (`0x985300`), `LTD2220` SPI4 Mode 1, `PA9` (`TMR1_CH2` fan PWM), `PA10` (`TMR1_CH3` buzzer), `PB3` (`TMR2_CH2` aux PWM), `PC9` (`TMR3_CH4` BL), `PA6` (`ADC2_IN6` NTC `B=3950`), `PB6/7/8` BT (`USART1` + AT enable), `PA1` (bank-2 current enable), `PA2` (`CC/CV` loop mux), `PE1` (analog front-end enable), and all 9 physical buttons (`K0..K8`).
 - [x] Measure live stock idle USB-C current draw (`191–214 mA`, `0.99–1.02 W`) and live open-firmware fan sweep (`0% = 157.1 mA / 0.827 W` through `100% = 266.3 mA / 1.390 W`) via inline ATORCH T3; active-load measurements pending live DUT.
 - [x] Verify live passive voltmeter accuracy (`0.20–11.00 V` vs Keysight 34465A: `-2.62 mV` at `5.00 V` `40 SPS`, `0.0000 A` leakage), live `PB9` polarity sense (`0` @ `0 V` → `1` @ `+3.0 V`), live `OVP`/`OCP`/`OPP`/`UVP` protection trips (`DAC_D12RD = 0x0FFF0000` hard-OFF), active-load regulation (`CC` single-bank `0.10–1.20 A` & dual-bank `1.50–2.00 A` handover, `CR 20 Ω`, `CP 5 W`, `CV 6 V/8 V`, `18 W` sustained `1.80001 A`), OEM Sector `511` real `HW2.0` + factory serial `*IDN?`, live 2-step `DCR` pulse (`43.38 mΩ` vs `42.45 mΩ` 34465A ref, `+0.93 mΩ`), and `4 kHz` `PA10` piezo buzzer (`v0.1.9`).
-- [ ] Run full `150 W` thermal/fan soak test on a high-power bench supply, and verify physical HW 1.x (`SC1641`) silicon when available.
+- [x] Verify `v0.1.10` adaptive MUX-settle discard (`1200 SPS` default / `2000 SPS` = `200–250 Hz` matching `40 SPS` accuracy within `0.4 mV` at `30 V`, `0.016–0.041%` across `5–40 V` vs Keysight 34465A) and **`93 W` sustained dual-bank thermal soak** (`24 V × 3.90 A` = `3.9000 A`, `<= 1.0 mA` / `0.025%` vs EA-PS 2342-06B, automatic cooling fan ramp `0 → 1 → 2 → 3` from `33.3 → 58.3 °C`, `0,"No error"`).
+- [ ] Run full `150 W` thermal/fan soak test (requires `> 100 W` bench supply) and verify physical HW 1.x (`SC1641`) silicon when available.

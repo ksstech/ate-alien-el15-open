@@ -154,7 +154,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | Command | Parameter / Response | Action | Errors |
 |---|---|---|---|
 | `[SOURce:]VOLTage:SENSe[:SOURce] <INT\|EXT>` / `?` | `INT \| EXT` | `INT` = 2-wire banana, `EXT` = 4-wire XT30 Kelvin | `-224` |
-| `SENSe:SAMPling:RATE <40\|90\|180\|350\|660\|1200\|2000>` / `?` | SPS | Configure 24-bit ADC sample rate (default `660`) | `-222` |
+| `SENSe:SAMPling:RATE <40\|90\|180\|350\|660\|1200\|2000>` / `?` | SPS | Configure 24-bit ADC sample rate (default `1200`, auto MUX-settle discard) | `-222` |
 | `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
 | `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` | `-221` |
 
