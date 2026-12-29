@@ -1,6 +1,6 @@
 # Alientek EL15 — Step-by-Step Conversion Guide (macOS, Linux & Windows)
 
-This guide walks a first-time user from an unmodified stock **Alientek EL15** DC electronic load to running **`ate-alien-el15-open` (`v0.3.2`)** with native **SCPI over USB-C** (single cable for power and control) and **SCPI over Bluetooth**.
+This guide walks a first-time user from an unmodified stock **Alientek EL15** DC electronic load to running **`ate-alien-el15-open` (`v0.4.0`)** with native **SCPI over USB-C** (single cable for power and control) and **SCPI over Bluetooth**.
 
 Every command, address, and expected response in this document is verified against the source files in this repository and validated end-to-end on physical **EL15 HW 2.0** hardware (both `JD9853` and `ST7789V` LCD variants). Follow the steps **in exact order**. Do not skip **Phase 3 (Mandatory Flash Backup)**.
 
@@ -15,10 +15,10 @@ Every command, address, and expected response in this document is verified again
 > 3. **Never unplug the USB-C cable while Flash erase or write is in progress.**
 
 > [!IMPORTANT]
-> **Current Firmware Scope (`v0.3.2`):**
-> - **Working and live-verified on two independent EL15 HW 2.0 units (`JD9853` `0x985300` & `ST7789V` `0x858552`):** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware version (`HW 2.0`) and factory serial in `*IDN?` and `DIAG`, color LCD auto-detect, high-legibility 18-screen Focus-Ring UI (`Md10x16` minimum font, `Lg14x24` / `XL 18×30` hero numerals, 4-decimal auto-ranging current `0.0000A -> 10.000A`, unified `◀/▶` step + `OK` save + `↩` cancel inline stepper across all 10 discrete list options, 7-row zero-duplication SCPI Help, non-blocking strip-sliced phase-locked `200.0 Hz` rendering `P4-RT-01` + `E4`, including `TRAN` & `LIST` screens with live active-step tracking, per-step `OxP` conflict badges, `MODE` scrollbar, and automatic SCPI↔UI mode sync), 9-button keypad (incl. `Hold OK` on `LIST` `STEP #`), factory-calibrated voltmeter and dual-bank ammeter (OEM Sector `501`, adaptive `1200/2000 SPS` MUX-settle discard, live-verified `4W` XT30 Kelvin sense), active load regulation (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, 2-step `DCR` pulse, `93 W` sustained thermal soak with automatic fan ramp `0 → 3`) using composite `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502`), live-verified `TRACe:*` waveform export, `TRANsient:*` (`10/100/500 Hz` `CONT`/`PULS`/`TOGG`) pulse mode, `LIST:*` `1..16`-step mixed-mode sequences & `SOURce:TIMer` auto-stop, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` protection trips (`0x0FFF0000` hard-OFF), heatsink NTC temperature, `4 kHz` cooling fan PWM (`PA9`) and piezo buzzer (`PA10`), `304 KiB` LittleFS persistent settings, 8 profiles, and P1-safe RAM-buffered session logging (`G-07`), USB-C CDC SCPI, Bluetooth (`BLE FFF0` + Classic `SPP`) SCPI + optional `atk-xtool` compatibility, on-device Context & SCPI Help, and hands-free SCPI OTA ([README.md](../README.md#L9-L13)).
+> **Current Firmware Scope (`v0.4.0`):**
+> - **Working and live-verified on two independent EL15 HW 2.0 units (`JD9853` `0x985300` & `ST7789V` `0x858552`):** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware version (`HW 2.0`) and factory serial in `*IDN?` and `DIAG`, color LCD auto-detect, high-legibility 18-screen Focus-Ring UI (`Md10x16` minimum font, `Lg14x24` / `XL 18×30` hero numerals, 4-decimal auto-ranging current `0.0000A -> 10.000A`, unified `◀/▶` step + `OK` save + `↩` cancel inline stepper across all discrete list options, 7-row scrollable `SYSTEM` with `Auto Timer` + 9 boot screens `MAIN..LIST`, 7-row zero-duplication SCPI Help, non-blocking strip-sliced phase-locked `200.0 Hz` rendering `P4-RT-01` + `E4`, including `TRAN` & `LIST` screens with bidirectional inline `STEP #` stepper, `0.05..86400.00 s` exact integer dwell, `STATE`/`CHECK` hero `PLOT`/`PROTECT` shortcuts, live active-step tracking, per-step `OxP` conflict badges, active timer display on `LOAD`/`BATT`/`TRAN`, `MODE` scrollbar, and automatic SCPI↔UI mode sync), 9-button keypad, factory-calibrated voltmeter and dual-bank ammeter (OEM Sector `501`, adaptive `1200/2000 SPS` MUX-settle discard, live-verified `4W` XT30 Kelvin sense), active load regulation (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, 2-step `DCR` pulse, `93 W` sustained thermal soak with automatic fan ramp `0 → 3`) using composite `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502`), live-verified `TRACe:*` waveform export, `TRANsient:*` (`10/100/500 Hz` `CONT`/`PULS`/`TOGG`) pulse mode, `LIST:*` `1..16`-step mixed-mode sequences & `SOURce:TIMer` auto-stop, `SYST:POW:ECO` guarded `__WFI()` idle sleep & progressive fan soft-start, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` protection trips (`0x0FFF0000` hard-OFF), heatsink NTC temperature, `4 kHz` cooling fan PWM (`PA9`) and piezo buzzer (`PA10`), `304 KiB` LittleFS persistent settings, 8 profiles, `/cfg/seq.bin` `TRAN`/`LIST` persistence, P1-safe RAM-buffered session logging (`G-07`), LittleFS-hosted WebBLE console (`/web/app.gz`, `SYST:WEB:*`), USB-C CDC SCPI, Bluetooth (`BLE FFF0` + Classic `SPP`) SCPI + optional `atk-xtool` compatibility, on-device Context & SCPI Help, and hands-free SCPI OTA ([README.md](../README.md#L9-L13)).
 > - **Pending:** Full `150 W` thermal soak test (verified up to `93 W` on `100 W` PSU channel).
-> - **Hardware Revision Note:** `v0.3.2` is live-verified on **HW 2.0 (`LTD2220` ADC)**. **HW 1.x (`SC1641` ADC)** auto-detection is implemented from verified disassembly ([docs/DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md#L10-L15)) and host unit tests, but is **unverified on physical HW 1.x silicon**.
+> - **Hardware Revision Note:** `v0.4.0` is live-verified on **HW 2.0 (`LTD2220` ADC)**. **HW 1.x (`SC1641` ADC)** auto-detection is implemented from verified disassembly ([docs/DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md#L10-L15)) and host unit tests, but is **unverified on physical HW 1.x silicon**.
 
 > [!TIP]
 > **Can You Break (Brick) Your EL15 or Go Back to Stock?**
@@ -140,7 +140,7 @@ Do all compilation and automated self-tests **before** connecting the EL15.
    make test
    ```
    **What you should see:**
-   - All `20` C test suites pass (`21` with `EL15_PERF=1`) under AddressSanitizer and UndefinedBehaviorSanitizer (`ASan/UBSan`), plus `tools/test_web_e2e.py` passes.
+   - All `22` C test suites pass (`23` with `EL15_PERF=1`) under AddressSanitizer and UndefinedBehaviorSanitizer (`ASan/UBSan`), plus `tools/test_web_e2e.py` passes.
    - The mock backup prints: `Verified mock backup saved to build/mock_backup:` with `Flash: 1024 KB, SRAM: 224 KB` ([Makefile](../Makefile#L68-L71)).
 4. Cross-compile both the **Stage 0 Flash Dumper** and the **Open Firmware** (or download pre-built checksummed `arm-gnu-toolchain-14.2.rel1` binaries from [GitHub Releases](https://github.com/ksstech/ate-alien-el15-open/releases)):
    ```bash
@@ -149,8 +149,8 @@ Do all compilation and automated self-tests **before** connecting the EL15.
 
    **What you should see** (pinned CI `arm-gnu-toolchain-14.2.rel1`, zero compiler/linker warnings):
    - `build/el15_dumper.atk` — tiny read-only Stage 0 Flash dumper (`3,524 B` raw / `3,537 B` `.atk`, `63` chunks).
-   - `build/el15_open.bin` — raw open firmware binary (`123,248 B` / `120.4 KiB` CI `14.2.rel1`, or `122,948 B` local GCC `16.2`; fits inside the `124 KiB` Zero-Wait Flash slot with `3,728 B` / `3.64 KiB` free) ([Makefile](../Makefile#L110-L121)).
-   - `build/el15_open.atk` — `.atk`-wrapped open firmware for initial DFU install (`123,261 B`, `2,201` chunks).
+   - `build/el15_open.bin` — raw open firmware binary (`124,924 B` / `122.0 KiB` CI `14.2.rel1`, or `124,552 B` local GCC `16.2`; fits inside the `124 KiB` Zero-Wait Flash slot with `2,052 B` / `2.00 KiB` free) ([Makefile](../Makefile#L110-L121)).
+   - `build/el15_open.atk` — `.atk`-wrapped open firmware for initial DFU install (`124,937 B`, `2,231` chunks).
 5. Verify that both `.atk` images build valid DFU frames (no hardware touched):
    - **macOS / Linux:**
      ```bash
@@ -321,14 +321,14 @@ Check that `Flash:` reports `1024 KB` and `SRAM:` reports `224 KB`.
    - **Windows (PowerShell):** `py tools\el15_flash.py flash build\el15_open.atk`
 
    **What you should see:**
-   - Header accepted (`AF 11`), Flash erased (`AF 12`), progress counter climbing to `100.0%` (`2,201` chunks, takes about 15–20 seconds), commit (`AF 14`), and `Verify status: 0x00 (0x00/0x90 = OK)` + `Done.`.
+   - Header accepted (`AF 11`), Flash erased (`AF 12`), progress counter climbing to `100.0%` (`2,231` chunks, takes about 15–20 seconds), commit (`AF 14`), and `Verify status: 0x00 (0x00/0x90 = OK)` + `Done.`.
    - **Do not unplug USB-C until `Done.` appears.**
 4. **Wait 4–5 seconds** as the EL15 reboots automatically.
    - **Why 4–5 seconds on first boot?** On the very first boot of a newly converted unit, the firmware automatically formats the verified-empty `304 KiB` LittleFS partition (`0x08062000..0x080ADFFF`) before enumerating USB-CDC. Subsequent boots take `< 1 s`.
    - **What you should see on the EL15 LCD:**
      - The color IPS screen lights up cleanly in landscape orientation on the **`MAIN / STANDBY`** screen (`IDLE`, `USB`, `BLE`, `2W`, `OFF`, heatsink temperature, passive voltmeter `0.000 V`, `PROF ◀ P0: DEFAULT CC ▶`, and bottom `OxP 62V 12.5A 153W 85°C` summary).
      - The cooling fan stays **OFF** at idle.
-     - Factory calibration and unit identity are loaded read-only from sectors `501` (`0x080FA800`), `502` (`0x080FB000`), and `511` (`0x080FF800`) ([app/el15_main.c](../app/el15_main.c#L1748-L1774)).
+     - Factory calibration and unit identity are loaded read-only from sectors `501` (`0x080FA800`), `502` (`0x080FB000`), and `511` (`0x080FF800`) ([app/el15_main.c](../app/el15_main.c#L1900-L1918)).
 
 ---
 
@@ -391,7 +391,7 @@ Try these two quick checks on the EL15:
      *(Replace `COM4` with your actual EL15 COM port.)*
 
    **What you should see:**
-   - `*IDN?` → `ALIENTEK,EL15-OPEN,<factory_serial>,0.3.2-HW2.0`
+   - `*IDN?` → `ALIENTEK,EL15-OPEN,<factory_serial>,0.4.0-HW2.0`
    - `SYST:ERR?` → `0,"No error"`
    - `MEAS:VOLT?` → `0.00000` (with terminals open)
    - `MEAS:CURR?` → `0.00000`
@@ -406,7 +406,7 @@ Try these two quick checks on the EL15:
 
 ### Step 5.3 — Verify Bluetooth (Optional)
 
-By default, Bluetooth is enabled at boot ([core/el15_ctrl.c](../core/el15_ctrl.c#L211)):
+By default, Bluetooth is enabled at boot ([core/el15_ctrl.c](../core/el15_ctrl.c#L212)):
 - **BLE device name:** `EL15_BLE` (GATT service `0xFFF0` advertised; `0xFFF1` notify + write-without-response, `0xFFF3` write-without-response; `0xFFF2` is read/notify only)
 - **Classic BT SPP name:** `EL15_SPP`
 - You can toggle Bluetooth ON/OFF on the device under **`MENU → COMM → Bluetooth`** or via SCPI (`SYST:COMM:BLE:ENAB 1|0`), and assign a custom `1..9`-char name (`SYST:COMM:BLE:NAME "EL15_1"`, applied immediately via `AT+RESET` and persisted in LittleFS).
@@ -448,7 +448,7 @@ Once open firmware is installed, **you no longer need to unplug USB-C or hold th
    2. Streams `build/el15_open.bin` into LittleFS (`/ota/stage.bin`) with position checks every 2 chunks.
    3. Verifies full-file CRC32 and Cortex-M4F vector table bounds on the EL15 (`SYST:OTA:VER? -> 1`) ([core/el15_ota.c](../core/el15_ota.c#L104-L179)).
    4. Copies the verified image into SRAM, programs `0x08001000..0x0801FFFF` from `.ramfunc`, and reboots automatically.
-   5. Waits for USB-CDC to return and prints `After : ALIENTEK,EL15-OPEN,<factory_serial>,0.3.2-HW2.0` and `Err : 0,"No error"`.
+   5. Waits for USB-CDC to return and prints `After : ALIENTEK,EL15-OPEN,<factory_serial>,0.4.0-HW2.0` and `Err : 0,"No error"`.
 
 > **Safety Guarantee:** If USB-C is disconnected during staging (before `Verified OK!`), the active firmware in `0x08001000` has not been touched at all — the EL15 keeps running normally. Even if power is lost during the brief SRAM commit, stock DFU (`Hold ⚙ + plug USB-C`) remains intact and recovers the unit immediately.
 
@@ -490,7 +490,7 @@ Because open firmware never overwrites the stock DFU bootloader (`0x080C8000..0x
 | `Verify status: 0x00 (0x00/0x90 = OK)` | Normal success code returned by HW 2.0 DFU bootloader | No action needed — both `0x00` and `0x90` indicate success. |
 | `Device ID mismatch` in `el15_flash.py` | Connected USB HID device does not have EL15 ID `07 03` | Confirm you are probing an Alientek EL15. Do **not** use `--force` on an unknown device. |
 | Pressing `⏻` shows `Select MODE first` or `SET > OxP LIMIT!` | Active screen is `MAIN` (standby) or setpoint exceeds `OVP`/`OCP`/`OPP` | Select a mode (`MODE → CC/CV/CR/CP/BATT`) and ensure setpoint is within active protection limits. |
-| `SYST:DFU` or `DIAG → ENTER DFU` reboots back into open firmware | Reset requires **`⚙`** held during startup so the Stage-1 boot stub jumps to `0x080C8000` ([app/el15_main.c](../app/el15_main.c#L2227-L2231)) | Hold **`⚙`** while triggering DFU, or unplug USB-C, hold **`⚙`**, and plug USB-C back in. |
+| `SYST:DFU` or `DIAG → ENTER DFU` reboots back into open firmware | Reset requires **`⚙`** held during startup so the Stage-1 boot stub jumps to `0x080C8000` ([app/el15_main.c](../app/el15_main.c#L2340-L2344)) | Hold **`⚙`** while triggering DFU, or unplug USB-C, hold **`⚙`**, and plug USB-C back in. |
 | Unit seems frozen or OTA failed midway | Interrupted commit or stuck state | Unplug USB-C, hold **`⚙`**, plug USB-C back in → stock DFU (`2E3C:5745`) recovers the unit every time. Re-flash `build/el15_open.atk` via [Phase 4](#phase-4--flash-the-open-firmware-first-time-install). |
 
 ---

@@ -124,7 +124,7 @@ Unified inline stepper on rows `0–4` (`Brightness`, `Dim Level`, `Screen Saver
 - `Factory Reset (*RST)`: Restores defaults & persists on `OK`
 
 ### G. `DIAG / INFO` Submenu
-- `Model / FW / HW`: `EL15-OPEN v0.3.2`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
+- `Model / FW / HW`: `EL15-OPEN v0.4.0`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
 - `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`); each topic opens a full-height `7`-line view with its short tag (`IEEE`..`SYN`) in the Top Bar pill and `start-end/total` counter in the footer
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask

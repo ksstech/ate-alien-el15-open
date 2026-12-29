@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [0.4.0] - 2026-12-29
+
 ### Added
 - **Stage F3 — `86400 s` `LIST` Dwell Ceiling, `SYSTEM` `Auto Timer` & Non-`LIST` Timer Visibility, and `SYST:POW:ECO` Idle/Fan Optimization (`#7`, `#6`, `#2`, `426119e`, `app/el15_main.c`, `ui/el15_ui.c`, `core/el15_ctrl.{h,c}`, `core/el15_rx_ring.h`, `core/el15_help.c`, `core/el15_help_data.h`, `bsp/at32f403a/el15_usbd_cdc.{h,c}`, `proto/el15_scpi.c`, `tools/gen_help_bpe.py`, `tests/host/test_el15.c`):**
   - **`#7` Exact `86400.00 s` Front-Panel `EDIT_LIST_DWELL` Ceiling:** Raised `k_asEditMeta[EDIT_LIST_DWELL]` from `3600.00 s` (`6` digits) to `86400.00 s` (`7` digits, `2` frac) and switched open/commit math to exact integer centiseconds (`(uint32_t)e->i32Val * 10UL`, zero FP32 precision loss above `16,777 s`); compacted `k_asEditMeta` to pre-scaled integer bounds (`12 B/entry`, `-248 B` `.rodata`).
@@ -31,6 +35,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - **Bit-Identical Proof (`fe0cafd` vs `f489e66`):** `0` differing bytes across `123,968 B` (`SHA-256 67f14d60446adcf34cb9e7b6d1c773b69d65b20ade5d0255ae96cb4153a57841` local GCC `16.2.0`) and identical pinned CI `14.2.rel1` sizes (`CI Run 52537842191` `4/4` PASS).
 
 ### Fixed
+- **P2 SCPI-99 Optional Prefix Parser Fix (`P2-SCPI-01`, `eb82482`, `third_party/scpi/scpi.c`, `tests/host/test_el15.c`):** Stripped trailing `:` inside bracketed optional pattern nodes (`[SOURce:]`) in `xParsePat()`, restoring explicit `SOUR:` / `SOURCE:` prefix matching across all 31 `[SOURce:]...` commands and fixing `web/console.html` `SOUR:TIM*` Auto Timer queries/setters without changing `/web/app.gz`.
 - **P2 USB-CDC Boot-Order Deferral (`e90bb9c`, `app/el15_main.c`):** Deferred `vEl15UsbdCdcInit()` (USB D+ pull-up) until after `xEl15StorageMount()` and initial `vEl15UiRenderFrame()` complete so first-boot LittleFS directory creation/formatting never starves host USB enumeration (`error -32`).
 - **Stage W1/W2 Audit Remediation (`W-F1..W-F5`, `d6a99dc`, `0d4f27f`, `web/{console.html,index.html}`, `proto/el15_scpi.c`, `core/el15_storage.c`, `tests/host/test_el15.c`, `tools/test_web_e2e.py`):**
   - `W-F1`: Synced `FLTS` bitmask in `web/console.html` to all 10 exact `STAT:QUES:COND?` bits from `core/el15_safety.h:15-26` (`OVP, OCP, OPP, OTP, UVP, REV, LEAK, SUP_UV, NTC, EXT_IC`) with automated `test_web_e2e.py` cross-check.
@@ -40,7 +45,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `W-F5`: Shared `vDiagLockCleanup()` (`proto/el15_scpi.c`) + guarded `vEl15StorageWebAbort()` (`core/el15_storage.c`) to clean `/web/app.tmp` on `SYST:DIAG OFF`, 5-min `DIAG` timeout, front-panel `DIAG` lock, and `*RST`, plus strict loader hex/overrun validation and profile name sanitization.
 - **Immediate Bluetooth Name Apply via `AT+RESET` (`cabd01b`, `bsp/at32f403a/el15_bsp_io.c`):** Added `AT+RESET\r\n` after `AT+SBN`/`AT+SSN` (matching stock `v2_seg1:0x080041BC` / `0x08016554`) and raised `vBtSendAt` NV commit wait to `100 ms` so `SYST:COMM:BLE:NAME` takes effect immediately in live BLE advertising and persists across reboot in LittleFS.
 - **WebBLE `beacio` UX Polish (`W-P1`, `c1426fa`, `web/{index.html,console.html,sw.js}`, `tools/test_web_e2e.py`):** Replaced hardcoded `EL15_BLE` dropdown label with `WebBLE (Bluetooth LE)` + `WebBLE (All BLE devices)`, switched `FFF0` to canonical 128-bit UUID, preserved BLE/Serial error text in status with an explicit Safari `beacio` site-enable hint, and bumped `web/sw.js` to network-first `el15-pwa-v2`.
-- **Current Footprint (`426119e`, CI `14.2.rel1` Run `52543167730` `4/4` PASS):** `el15_open.bin` (`ATK_PROTO=1, EL15_PERF=0`) = **`124,900 B`** (`122.0 KiB`, **`2,076 B` / `2.03 KiB` free ZW**); `ATK_PROTO=0` = **`123,096 B`** (`120.2 KiB`, **`3,880 B` / `3.79 KiB` free ZW**); `EL15_PERF=1` = **`125,604 B`**; `el15_dumper.bin` = **`3,524 B`**; local GCC `16.2.0`: `124,520 B` (`ATK=1`) / `122,752 B` (`ATK=0`) / `125,192 B` (`EL15_PERF=1`); SRAM `165,932 / 229,376 B` (`63,444 B` free, `0 B` heap, `libgcc.a = 40 B`, `0` RWX `LOAD`).
+- **Release Footprint (`v0.4.0`, `eb82482`, pinned CI `14.2.rel1` Run `52547328970` `4/4` PASS):** `el15_open.bin` (`ATK_PROTO=1, EL15_PERF=0`) = **`124,924 B`** (`122.0 KiB`, **`2,052 B` / `2.00 KiB` free ZW**, `el15_open.atk = 124,937 B`, `2,231` chunks); `ATK_PROTO=0` = **`123,128 B`** (`120.2 KiB`, **`3,848 B` / `3.76 KiB` free ZW**); `EL15_PERF=1` = **`125,628 B`**; `el15_dumper.bin` = **`3,524 B`** (`el15_dumper.atk = 3,537 B`, `63` chunks); local GCC `16.2.0`: `124,552 B` (`ATK=1`) / `122,800 B` (`ATK=0`) / `125,216 B` (`EL15_PERF=1`); SRAM `165,932 / 229,376 B` (`63,444 B` free, `0 B` heap, `libgcc.a = 40 B`, `0` RWX `LOAD`).
 
 ---
 
