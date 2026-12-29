@@ -478,7 +478,7 @@ static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15
     el15_tran_mode_e eTm = psCtrl->tran.mode;
 
     static const uint16_t kStBg[3] = { COL_PILL_BG, COL_CYAN, COL_GOOD_BG };
-    static const uint16_t kStFg[3] = { COL_MUTED,   COL_DARK, COL_TEXT    };
+    static const uint16_t kStFg[3] = { COL_MUTED,   COL_DARK, COL_DARK    };
     static const char *const kStLbl[3] = { "OFF", "LVL A", "LVL B" };
     uint8_t u8Lvl = psCtrl->load_on ? psCtrl->tran.active_lvl : (uint8_t)EL15_TRAN_LVL_OFF;
     if (u8Lvl > 2U) u8Lvl = 0U;
@@ -545,7 +545,7 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
         snprintf(acTop, sizeof(acTop), "S%u/%u", (unsigned)(psCtrl->list.active_step + 1U), (unsigned)u8Cnt);
         float fRem = (float)psCtrl->list.step_rem_ms * 0.001f;
         xEl15FmtF(acBuf, sizeof(acBuf), fRem, (fRem < 100.0f) ? 1U : 0U, "s");
-        vDrawHeroViState(psSt, psCtrl, acTop, COL_GOOD, acBuf, COL_GOOD_BG, COL_TEXT);
+        vDrawHeroViState(psSt, psCtrl, acTop, COL_GOOD, acBuf, COL_GOOD_BG, COL_DARK);
     } else {
         vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, "IDLE", COL_PILL_BG, COL_MUTED);
     }
