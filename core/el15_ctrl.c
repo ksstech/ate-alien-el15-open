@@ -193,6 +193,7 @@ void vEl15CtrlReset(el15_ctrl_t *psCtrl)
     psCtrl->bPanelLocked       = false;
     psCtrl->bRemoteSense       = false;
     psCtrl->bDiagUnlocked      = false; // Always re-lock on *RST
+    psCtrl->bEcoEnabled        = true;  // #2: Guarded WFI + fan soft-start ON by default
     vEl15CtrlResetCounters(psCtrl);
     psCtrl->sMeas.fDcr_Ohm     = NAN;
     vEl15SafetySetDefaults(&psCtrl->sSafety.sCfg);
@@ -527,6 +528,25 @@ uint16_t u16El15CtrlUpdateMeas(el15_ctrl_t *psCtrl, float fVolt_V, float fCurr_A
         }
     }
     return u16Flt;
+}
+
+uint8_t u8El15FanSlewStep(uint8_t u8Cur_pct, uint8_t u8Target_pct,
+                          bool bEcoEnabled, bool bThermalFloor)
+{
+    if (bThermalFloor) {
+        return 100U;
+    }
+    if (u8Target_pct > 100U) {
+        u8Target_pct = 100U;
+    }
+    if (!bEcoEnabled || u8Target_pct <= u8Cur_pct) {
+        return u8Target_pct;
+    }
+    if (u8Cur_pct == 0U) {
+        return (u8Target_pct < 25U) ? u8Target_pct : 25U;
+    }
+    uint8_t u8Next_pct = (uint8_t)(u8Cur_pct + 5U);
+    return (u8Next_pct > u8Target_pct) ? u8Target_pct : u8Next_pct;
 }
 
 uint32_t u32El15CtrlOperCond(const el15_ctrl_t *psCtrl)

@@ -590,6 +590,8 @@ static int xCmdMeasEt(scpi_t *c, const scpi_val_t *v, int n)
 static int xCmdMeasDcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fDcr_Ohm, 5U); return 0; }
 static int xCmdTempQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fTemp_degC, 2U); return 0; }
 static int xCmdFanQry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)s_psCtrl->sMeas.u8FanSpeed); return 0; }
+static int xCmdPowEcoSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->bEcoEnabled = (v[0].i != 0); return 0; }
+static int xCmdPowEcoQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_psCtrl->bEcoEnabled ? 1 : 0); return 0; }
 
 static int xCmdRem(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_psCtrl->bPanelLocked = true; return 0; }
 static int xCmdLoc(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_psCtrl->bPanelLocked = false; return 0; }
@@ -1536,6 +1538,7 @@ static const scpi_cmd_t k_asEl15Cmds[] = {
     EL15_CMD("SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, xCmdTempQry,   "Heatsink temp (C)"),
     EL15_CMD("SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, xCmdFanQry,    "Fan step 0..5"),
     EL15_CMD("SYSTem:FAN:PWM",                         0, k_asParFanPwm,  1, xCmdFanPwmSet,  NULL, 0, xCmdFanPwmQry,  "Fan PWM override (-1/0..100%)"),
+    EL15_CMD("SYSTem:POWer:ECO",                       0, k_asParBool,    1, xCmdPowEcoSet,  NULL, 0, xCmdPowEcoQry,  "Idle WFI & fan soft-start"),
     EL15_CMD("SYSTem:REMote",                          0, NULL,      0, xCmdRem,        NULL, 0, NULL,           "Lock keypad"),
     EL15_CMD("SYSTem:RWLock",                          0, NULL,      0, xCmdRem,        NULL, 0, NULL,           "Lock keypad (alias)"),
     EL15_CMD("SYSTem:LOCal",                           0, NULL,      0, xCmdLoc,        NULL, 0, NULL,           "Unlock keypad"),

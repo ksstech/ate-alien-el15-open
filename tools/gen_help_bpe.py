@@ -131,6 +131,8 @@ SCPI_TOPICS = [
         ("C", "SYST:LOCK:REQ? / REL / OWN?"),
         ("C", "SYST:FAN:PWM <-1/0..100> / ?"),
         ("B", "  -1 = AUTO, 0..100% (USB+DIAG)"),
+        ("C", "SYST:POW:ECO ON/OFF / ?"),
+        ("B", "  Idle WFI & fan soft-start (ON)"),
         ("C", "SYST:HELP:TOP?  /  SYST:HELP?"),
         ("C", "SYST:HELP:HEAD? / SYNT? / JSON?"),
         ("C", "SYST:DIAG ON/OFF / ?"),
@@ -191,7 +193,7 @@ FOCUS_CARDS = [
     ("MENU > COMM",
      "USB-C CDC is always active for SCPI.\nToggle BLE+SPP radio & failsafe.\nBT auto-demuxes SCPI and atk-xtool.\nOK: Open comm cfg    ↩: Return\nSCPI: SYST:COMM:BLE:ENAB / NAME"),
     ("MENU > SYSTEM",
-     "LCD Brightness, Dim, Screen Saver,\nBuzzer, Boot Screen, or *RST.\nAll changes persist to LittleFS.\nOK: Open system cfg  ↩: Return\nSCPI: DISP:BRIG / SAV:TIM / BOOT"),
+     "LCD Brightness, Dim, Screen Saver,\nBuzzer, Boot, Auto Timer, or *RST.\nTimer is RAM-only; others persist.\nOK: Open system cfg  ↩: Return\nSCPI: DISP:BRIG / SOUR:TIM / BOOT"),
     ("MENU > DIAG",
      "Firmware version, MCU/Flash health,\nvolatile SYST:DIAG unlock (USB),\nand bootloader DFU entry.\nSYST:DIAG auto-relocks in 5 min.\nSCPI: *IDN? / DIAG:HW? / CAL?"),
     # 8..13: MODE

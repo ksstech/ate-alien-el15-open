@@ -275,6 +275,23 @@ static __attribute__((noinline)) void vRenderMain(el15_strip_t *psSt, const el15
 
 // ###################################### 2. HOME CC/CV/CR/CP (Symmetric 3x39 px Grid) ###########
 
+// #6: Shared timer display helpers (elapsed vs active/configured SOUR:TIM countdown)
+static __attribute__((noinline)) uint32_t u32TimerDisp_s(const el15_ctrl_t *psCtrl)
+{
+    return psCtrl->bLoadOn ? ((psCtrl->u32TimerRem_ms + 999UL) / 1000UL)
+                           : (psCtrl->u32TimerDur_ms / 1000UL);
+}
+
+static __attribute__((noinline)) uint16_t u16FmtClockOrTimer(char *pcBuf, size_t xCap,
+                                                             const el15_ctrl_t *psCtrl)
+{
+    bool bTim = (psCtrl->u32TimerDur_ms > 0U);
+    uint32_t u32S = bTim ? u32TimerDisp_s(psCtrl) : (uint32_t)psCtrl->sMeas.fElapsed_s;
+    snprintf(pcBuf, xCap, "%s%02u:%02u:%02u", bTim ? "T" : "",
+             (unsigned)(u32S / 3600UL), (unsigned)((u32S / 60UL) % 60UL), (unsigned)(u32S % 60UL));
+    return bTim ? COL_POW : COL_TEXT;
+}
+
 static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     char acBuf[32];
@@ -325,13 +342,11 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
         vEl15StripTextRightAa(psSt, 311, 35, acBuf, COL_TEXT, el15FONT_LG);
     }
 
-    // Row 2 Right (144x39): PLOT▶ + hollow-zero 00:00:00, Ah + R in Md10x16!
+    // Row 2 Right (144x39): PLOT▶ + hollow-zero 00:00:00 (or T%02u:%02u:%02u if Auto Timer armed)
     vDrawFocusCard(psSt, 172, 66, 144, 39, (u8F == 1U), false);
-    uint32_t u32Sec = (uint32_t)psCtrl->sMeas.fElapsed_s;
-    snprintf(acBuf, sizeof(acBuf), "%02u:%02u:%02u",
-             (unsigned)(u32Sec / 3600U), (unsigned)((u32Sec / 60U) % 60U), (unsigned)(u32Sec % 60U));
+    uint16_t u16ClkCol = u16FmtClockOrTimer(acBuf, sizeof(acBuf), psCtrl);
     vEl15StripTextAa(psSt, 178, 68, "PLOT▶", (u8F == 1U) ? COL_SEL : COL_CYAN, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, 311, 68, acBuf, COL_TEXT, el15FONT_MD);
+    vEl15StripTextRightAa(psSt, 311, 68, acBuf, u16ClkCol, el15FONT_MD);
 
     xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fCharge_Ah, 2U, "Ah");
     vEl15StripTextAa(psSt, 178, 86, acBuf, COL_GOOD, el15FONT_MD);
@@ -398,10 +413,8 @@ static __attribute__((noinline)) void vRenderBatt(el15_strip_t *psSt, const el15
     vEl15StripTextAa(psSt, 10, 77, acBuf, COL_GOOD, el15FONT_MD);
     xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fEnergy_Wh, 2U, "Wh");
     vEl15StripTextCenterAa(psSt, 160, 77, acBuf, COL_POW, el15FONT_MD);
-    uint32_t u32Sec = (uint32_t)psCtrl->sMeas.fElapsed_s;
-    snprintf(acBuf, sizeof(acBuf), "%02u:%02u:%02u",
-             (unsigned)(u32Sec / 3600U), (unsigned)((u32Sec / 60U) % 60U), (unsigned)(u32Sec % 60U));
-    vEl15StripTextRightAa(psSt, 310, 77, acBuf, COL_TEXT, el15FONT_MD);
+    uint16_t u16ClkCol = u16FmtClockOrTimer(acBuf, sizeof(acBuf), psCtrl);
+    vEl15StripTextRightAa(psSt, 310, 77, acBuf, u16ClkCol, el15FONT_MD);
 
     bool bOcpConf = (psCtrl->fBatt_A > psCtrl->sSafety.sCfg.fOcp_A + 1e-5f);
     xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->fBatt_A, 2U, "A");
@@ -499,7 +512,15 @@ static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15
     static const char *const kStLbl[3] = { "OFF", "LVL A", "LVL B" };
     uint8_t u8Lvl = psCtrl->bLoadOn ? psCtrl->sTran.u8ActiveLvl : (uint8_t)EL15_TRAN_LVL_OFF;
     if (u8Lvl > 2U) u8Lvl = 0U;
-    vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, kStLbl[u8Lvl], kStBg[u8Lvl], kStFg[u8Lvl], false);
+    char acTim[16];
+    const char *pcStTop = "STATE";
+    uint16_t u16StTopCol = COL_MUTED;
+    if (psCtrl->u32TimerDur_ms > 0U) {
+        snprintf(acTim, sizeof(acTim), "T%lus", (unsigned long)u32TimerDisp_s(psCtrl));
+        pcStTop = acTim;
+        u16StTopCol = COL_POW;
+    }
+    vDrawHeroViState(psSt, psCtrl, pcStTop, u16StTopCol, kStLbl[u8Lvl], kStBg[u8Lvl], kStFg[u8Lvl], false);
 
     char acBuf[20];
     bool bZero = (psCtrl->sTran.fLevelA_A <= 0.0f && psCtrl->sTran.fLevelB_A <= 0.0f);
@@ -603,9 +624,8 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
             u16Bc = COL_VOLT;
         } else if (i == 2U) {
             pcT = "TIMER";
-            uint32_t u32S = psCtrl->bLoadOn ? ((psCtrl->u32TimerRem_ms + 999UL) / 1000UL) : (psCtrl->u32TimerDur_ms / 1000UL);
             if (psCtrl->u32TimerDur_ms == 0U) { pcB = "OFF"; u16Bc = COL_MUTED; }
-            else                            { snprintf(acBuf, sizeof(acBuf), "%lus", (unsigned long)u32S); u16Bc = COL_POW; }
+            else                              { snprintf(acBuf, sizeof(acBuf), "%lus", (unsigned long)u32TimerDisp_s(psCtrl)); u16Bc = COL_POW; }
         } else if (i == 3U) {
             pcT = "STEP #";
             snprintf(acBuf, sizeof(acBuf), bStepInline ? "◀ S%u %s ▶" : "S%u %s",
@@ -1062,7 +1082,7 @@ static __attribute__((noinline)) void vDrawInlineVal(el15_strip_t *psSt, int16_t
         pcDraw = acOut;
         if (u8Style == 2U) u16Col = COL_WARN;
     }
-    vEl15StripTextRightAa(psSt, 309, y, pcDraw, u16Col, el15FONT_MD);
+    vEl15StripTextRightAa(psSt, 306, y, pcDraw, u16Col, el15FONT_MD);
 }
 
 static __attribute__((noinline)) void vDrawInlineFooter(el15_strip_t *psSt, const el15_ui_state_t *psUi,
@@ -1180,16 +1200,18 @@ static __attribute__((noinline)) void vRenderComm(el15_strip_t *psSt, const el15
 static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el15_ui_state_t *psUi,
                           const el15_ctrl_t *psCtrl, const el15_disp_pwr_t *psDisp)
 {
-    static const char *const apcLbl[6] = {
-        "Brightness", "Dim Level", "Screen Saver",
-        "Buzzer",     "Boot Screen", "Factory *RST"
+    static const char *const apcLbl[7] = {
+        "Brightness", "Dim Level",   "Screen Saver",
+        "Buzzer",     "Boot Screen", "Auto Timer", "Factory *RST"
     };
     static const uint8_t k_au8SaverMin[5] = { 0U, 1U, 5U, 10U, 30U };
     char acVal[24];
-    uint8_t u8Sel = psUi->u8Focus % 6U;
-    for (uint8_t i = 0U; i < 6U; i++) {
-        int16_t y = (int16_t)(23 + i * 21);
-        vDrawListRow(psSt, y, 20, i, (i == u8Sel));
+    uint8_t u8Sel   = psUi->u8Focus % 7U;
+    uint8_t u8First = (u8Sel >= 6U) ? (uint8_t)(u8Sel - 5U) : 0U;
+    for (uint8_t r = 0U; r < 6U; r++) {
+        uint8_t i = (uint8_t)(u8First + r);
+        int16_t y = (int16_t)(23 + r * 21);
+        vDrawListRow(psSt, y, 20, r, (i == u8Sel));
         vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
 
         bool bStep  = (i < 5U);
@@ -1217,6 +1239,14 @@ static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el
             uint8_t u8Bm = bDraft ? (uint8_t)psUi->sInline.i32Draft : psCtrl->u8BootMode;
             pcVal = pcBootModeTag(u8Bm);
             u16Vc = COL_CYAN;
+        } else if (i == 5U) {
+            if (psCtrl->u32TimerDur_ms == 0U) {
+                pcVal = "OFF";
+                u16Vc = COL_MUTED;
+            } else {
+                snprintf(acVal, sizeof(acVal), "%lus", (unsigned long)u32TimerDisp_s(psCtrl));
+                u16Vc = COL_POW;
+            }
         } else {
             pcVal = "EXEC";
             u16Vc = COL_CRIT;
@@ -1224,6 +1254,7 @@ static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el
         vDrawInlineVal(psSt, (int16_t)(y + 2), pcVal, u16Vc,
                        (bStep && i == u8Sel) ? (bDraft ? 2U : 1U) : 0U);
     }
+    vDrawScrollbar(psSt, 313, 24, 123, 6U, 7U, u8First);
     vDrawInlineFooter(psSt, psUi, (u8Sel < 5U), "▲▼\tSelect\tOK\tEdit\t↩\tReturn");
 }
 
@@ -1478,7 +1509,7 @@ static uint8_t u8FocusHelpCardIdx(el15_screen_e eScr, const el15_ui_state_t *psU
     case el15SCR_TRAN:      return 51U;
     case el15SCR_LIST:      return 53U;
     case el15SCR_MAIN:      return (uint8_t)(30U + (f % 2U));
-    case el15SCR_SYSTEM:    return (uint8_t)(32U + (f % 6U));
+    case el15SCR_SYSTEM:    { uint8_t m = f % 7U; return (m < 5U) ? (uint8_t)(32U + m) : ((m == 5U) ? 53U : 37U); }
     case el15SCR_COMM:      return (uint8_t)(38U + (f % 6U));
     case el15SCR_DIAG:      return (uint8_t)(44U + (f % 3U));
     case el15SCR_PROFILES:  return 47U;

@@ -722,70 +722,87 @@ enum {
     EDIT_LIST_LVL = EDIT_COUNT
 };
 
+enum {
+    EUNIT_NONE = 0, EUNIT_V, EUNIT_A, EUNIT_W, EUNIT_OHM,
+    EUNIT_DEGC, EUNIT_HZ, EUNIT_PCT, EUNIT_S, EUNIT_X
+};
+
+static const char *const k_apcEditUnit[] = {
+    "", "V", "A", "W", "Ω", "°C", "Hz", "%", "s", "x"
+};
+
 typedef struct {
     const char *pcTitle;
-    const char *pcUnit;
-    float       fMin;
-    float       fMax;
-    uint8_t     u8Total;
-    uint8_t     u8Frac;
+    int32_t     i32Max;     // Pre-scaled by 10^u8Frac (exact integer, zero FP32 rounding)
+    uint16_t    u16Min;     // Pre-scaled by 10^u8Frac
+    uint8_t     u8Unit;     // EUNIT_*
+    uint8_t     u8DigPack;  // (u8Total << 4) | u8Frac
 } el15_edit_meta_t;
 
+#define ED_M(t, u, mn, mx, tot, fr) { (t), (mx), (mn), (u), (uint8_t)(((tot) << 4) | (fr)) }
+
 static const el15_edit_meta_t k_asEditMeta[EDIT_COUNT] = {
-    [EDIT_OVP]       = { "Edit OVP",      "V",   0.5f,  62.0f,  4U, 2U },
-    [EDIT_OCP]       = { "Edit OCP",      "A",   0.1f,  12.5f,  4U, 2U },
-    [EDIT_OPP]       = { "Edit OPP",      "W",   0.5f, 153.0f,  4U, 1U },
-    [EDIT_OTP]       = { "Edit OTP",      "°C", 50.0f,  90.0f,  2U, 0U },
-    [EDIT_UVP]       = { "Edit UVP",      "V",   0.0f,  60.0f,  4U, 2U },
-    [EDIT_SET_CC]    = { "CC Setpoint",   "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
-    [EDIT_SET_CV]    = { "CV Setpoint",   "V",   (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX, 4U, 2U },
-    [EDIT_SET_CR]    = { "CR Setpoint",   "Ω",   (float)EL15_RES_MIN,  (float)EL15_RES_MAX,  5U, 1U },
-    [EDIT_SET_CP]    = { "CP Setpoint",   "W",   0.0f,  (float)EL15_POW_MAX,  5U, 2U },
-    [EDIT_BATT_I]    = { "Edit Disch I",  "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
-    [EDIT_BATT_CUT]  = { "Edit Cutoff V", "V",   0.1f,  60.0f,  4U, 2U },
-    [EDIT_DCR_I1]    = { "Edit I1 Pulse", "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
-    [EDIT_DCR_I2]    = { "Edit I2 Pulse", "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
-    [EDIT_TRAN_A]    = { "TRAN Level A",  "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
-    [EDIT_TRAN_B]    = { "TRAN Level B",  "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
-    [EDIT_TRAN_FREQ] = { "TRAN Freq",     "Hz",  EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX, 4U, 1U },
-    [EDIT_TRAN_DUTY] = { "TRAN Duty",     "%",   EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX, 2U, 0U },
-    [EDIT_TRAN_PW]   = { "TRAN Width",    "s",   EL15_TRAN_PW_MIN,   EL15_TRAN_PW_MAX,   5U, 3U },
-    [EDIT_LIST_CNT]  = { "LIST Steps",    "",    1.0f,  (float)EL15_LIST_MAX_STEPS, 2U, 0U },
-    [EDIT_LIST_REP]  = { "LIST Repeat",   "x",   0.0f,  (float)EL15_LIST_REP_MAX,   4U, 0U },
-    [EDIT_TIMER_S]   = { "Auto Timer",    "s",   0.0f,  (float)EL15_TIMER_MAX_S,    5U, 0U },
-    [EDIT_LIST_DWELL]= { "Step Dwell",    "s",   0.05f, 3600.0f,                    6U, 2U },
-    [EDIT_PROF_CC]   = { "Prof Curr",     "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
-    [EDIT_PROF_CV]   = { "Prof Volt",     "V",   (float)EL15_VOLT_MIN, (float)EL15_VOLT_MAX, 4U, 2U },
-    [EDIT_PROF_CR]   = { "Prof Res",      "Ω",   (float)EL15_RES_MIN,  (float)EL15_RES_MAX,  5U, 1U },
-    [EDIT_PROF_CP]   = { "Prof Pow",      "W",   0.0f,  (float)EL15_POW_MAX,  5U, 2U },
-    [EDIT_PROF_CUT]  = { "Prof Cutoff",   "V",   0.1f,  60.0f,  4U, 2U },
-    [EDIT_PROF_OVP]  = { "Prof OVP",      "V",   0.5f,  62.0f,  4U, 2U },
-    [EDIT_PROF_OCP]  = { "Prof OCP",      "A",   0.1f,  12.5f,  4U, 2U },
-    [EDIT_PROF_OPP]  = { "Prof OPP",      "W",   0.5f, 153.0f,  4U, 1U },
-    [EDIT_PROF_OTP]  = { "Prof OTP",      "°C", 50.0f,  90.0f,  2U, 0U },
+    [EDIT_OVP]       = ED_M("Edit OVP",      EUNIT_V,    50U,    6200,    4U, 2U),
+    [EDIT_OCP]       = ED_M("Edit OCP",      EUNIT_A,    10U,    1250,    4U, 2U),
+    [EDIT_OPP]       = ED_M("Edit OPP",      EUNIT_W,     5U,    1530,    4U, 1U),
+    [EDIT_OTP]       = ED_M("Edit OTP",      EUNIT_DEGC, 50U,      90,    2U, 0U),
+    [EDIT_UVP]       = ED_M("Edit UVP",      EUNIT_V,     0U,    6000,    4U, 2U),
+    [EDIT_SET_CC]    = ED_M("CC Setpoint",   EUNIT_A,     0U,   12000,    5U, 3U),
+    [EDIT_SET_CV]    = ED_M("CV Setpoint",   EUNIT_V,    10U,    6000,    4U, 2U),
+    [EDIT_SET_CR]    = ED_M("CR Setpoint",   EUNIT_OHM,   1U,   75000,    5U, 1U),
+    [EDIT_SET_CP]    = ED_M("CP Setpoint",   EUNIT_W,     0U,   15000,    5U, 2U),
+    [EDIT_BATT_I]    = ED_M("Edit Disch I",  EUNIT_A,     5U,    1200,    4U, 2U),
+    [EDIT_BATT_CUT]  = ED_M("Edit Cutoff V", EUNIT_V,    10U,    6000,    4U, 2U),
+    [EDIT_DCR_I1]    = ED_M("Edit I1 Pulse", EUNIT_A,     5U,    1200,    4U, 2U),
+    [EDIT_DCR_I2]    = ED_M("Edit I2 Pulse", EUNIT_A,     5U,    1200,    4U, 2U),
+    [EDIT_TRAN_A]    = ED_M("TRAN Level A",  EUNIT_A,     0U,   12000,    5U, 3U),
+    [EDIT_TRAN_B]    = ED_M("TRAN Level B",  EUNIT_A,     0U,   12000,    5U, 3U),
+    [EDIT_TRAN_FREQ] = ED_M("TRAN Freq",     EUNIT_HZ,    1U,    5000,    4U, 1U),
+    [EDIT_TRAN_DUTY] = ED_M("TRAN Duty",     EUNIT_PCT,   1U,      99,    2U, 0U),
+    [EDIT_TRAN_PW]   = ED_M("TRAN Width",    EUNIT_S,     1U,   10000,    5U, 3U),
+    [EDIT_LIST_CNT]  = ED_M("LIST Steps",    EUNIT_NONE,  1U,      16,    2U, 0U),
+    [EDIT_LIST_REP]  = ED_M("LIST Repeat",   EUNIT_X,     0U,    9999,    4U, 0U),
+    [EDIT_TIMER_S]   = ED_M("Auto Timer",    EUNIT_S,     0U,   86400,    5U, 0U),
+    [EDIT_LIST_DWELL]= ED_M("Step Dwell",    EUNIT_S,     5U, 8640000,    7U, 2U),
+    [EDIT_PROF_CC]   = ED_M("Prof Curr",     EUNIT_A,     0U,   12000,    5U, 3U),
+    [EDIT_PROF_CV]   = ED_M("Prof Volt",     EUNIT_V,    10U,    6000,    4U, 2U),
+    [EDIT_PROF_CR]   = ED_M("Prof Res",      EUNIT_OHM,   1U,   75000,    5U, 1U),
+    [EDIT_PROF_CP]   = ED_M("Prof Pow",      EUNIT_W,     0U,   15000,    5U, 2U),
+    [EDIT_PROF_CUT]  = ED_M("Prof Cutoff",   EUNIT_V,    10U,    6000,    4U, 2U),
+    [EDIT_PROF_OVP]  = ED_M("Prof OVP",      EUNIT_V,    50U,    6200,    4U, 2U),
+    [EDIT_PROF_OCP]  = ED_M("Prof OCP",      EUNIT_A,    10U,    1250,    4U, 2U),
+    [EDIT_PROF_OPP]  = ED_M("Prof OPP",      EUNIT_W,     5U,    1530,    4U, 1U),
+    [EDIT_PROF_OTP]  = ED_M("Prof OTP",      EUNIT_DEGC, 50U,      90,    2U, 0U),
 };
 
 static __attribute__((noinline)) void vOpenNumEdit(uint8_t u8Target, float fCur, float fCapMax)
 {
     if (u8Target >= EDIT_COUNT) return;
     const el15_edit_meta_t *m = &k_asEditMeta[u8Target];
-    float fMin = m->fMin;
-    float fMax = (fCapMax > 0.0f && fCapMax < m->fMax) ? fCapMax : m->fMax;
-    if (fMax < fMin) fMax = fMin;
-    if (fCur > fMax) fCur = fMax;
-    if (fCur < fMin) fCur = fMin;
+    uint8_t u8Tot  = (uint8_t)(m->u8DigPack >> 4);
+    uint8_t u8Frac = (uint8_t)(m->u8DigPack & 0x0FU);
     float fScale = 1.0f;
-    for (uint8_t i = 0U; i < m->u8Frac; i++) fScale *= 10.0f;
+    for (uint8_t i = 0U; i < u8Frac; i++) fScale *= 10.0f;
+    int32_t i32Min = (int32_t)m->u16Min;
+    int32_t i32Max = m->i32Max;
+    if (fCapMax > 0.0f) {
+        int32_t i32Cap = (int32_t)(fCapMax * fScale + 0.5f);
+        if (i32Cap < i32Max) i32Max = i32Cap;
+    }
+    if (i32Max < i32Min) i32Max = i32Min;
+    int32_t i32Val = (int32_t)(fCur * fScale + 0.5f);
+    if (i32Val > i32Max) i32Val = i32Max;
+    if (i32Val < i32Min) i32Val = i32Min;
     el15_num_edit_t *e = &g_sUi.sEdit;
     e->bActive     = true;
     e->pcTitle     = m->pcTitle;
-    e->pcUnit      = m->pcUnit;
-    e->i32Val      = (int32_t)(fCur * fScale + 0.5f);
-    e->i32Min      = (int32_t)(fMin * fScale + 0.5f);
-    e->i32Max      = (int32_t)(fMax * fScale + 0.5f);
-    e->u8TotalDigs = m->u8Total;
-    e->u8FracDigs  = m->u8Frac;
-    e->u8CursorPos = (m->u8Frac > 0U) ? m->u8Frac : 0U;
+    e->pcUnit      = k_apcEditUnit[m->u8Unit];
+    e->i32Val      = i32Val;
+    e->i32Min      = i32Min;
+    e->i32Max      = i32Max;
+    e->u8TotalDigs = u8Tot;
+    e->u8FracDigs  = u8Frac;
+    e->u8CursorPos = u8Frac;
     e->u8TargetId  = u8Target;
 }
 
@@ -886,7 +903,7 @@ static __attribute__((noinline)) void vCommitNumEdit(void)
         g_sCtrl.u32TimerDur_ms = (uint32_t)e->i32Val * 1000UL;
     } else if (e->u8TargetId == EDIT_LIST_DWELL) {
         uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.sList.u8Count > 0U) ? g_sCtrl.sList.u8Count : 1U);
-        g_sCtrl.sList.asSteps[u8S].u32Dwell_ms = (uint32_t)(fVal * 1000.0f + 0.5f);
+        g_sCtrl.sList.asSteps[u8S].u32Dwell_ms = (uint32_t)e->i32Val * 10UL;
     }
     e->bActive = false;
     // EDIT_TIMER_S is strictly volatile (P1 safety); TRAN & LIST edits persist to /cfg/seq.bin
@@ -1466,7 +1483,11 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
                     g_sUi.sEdit.u8TargetId = EDIT_LIST_LVL;
                     g_sUi.sEdit.pcTitle    = "Step Level";
                 } else {
-                    vOpenNumEdit(EDIT_LIST_DWELL, (float)psS->u32Dwell_ms * 0.001f, 0.0f);
+                    vOpenNumEdit(EDIT_LIST_DWELL, 0.0f, 0.0f);
+                    int32_t i32Cs = (int32_t)((psS->u32Dwell_ms + 5UL) / 10UL);
+                    if (i32Cs < g_sUi.sEdit.i32Min) i32Cs = g_sUi.sEdit.i32Min;
+                    if (i32Cs > g_sUi.sEdit.i32Max) i32Cs = g_sUi.sEdit.i32Max;
+                    g_sUi.sEdit.i32Val = i32Cs;
                 }
             }
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
@@ -1668,9 +1689,15 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
     }
 
     case el15SCR_SYSTEM: {
-        uint8_t u8C = g_sUi.u8Focus % 6U;
-        if (bStepFocus(u8Key, 6U, 1U)) break;
+        uint8_t u8C = g_sUi.u8Focus % 7U;
+        if (bStepFocus(u8Key, 7U, 1U)) break;
         if (u8Key == (uint8_t)el15KEY_OK && u8C == 5U) {
+            if (g_sCtrl.bLoadOn) {
+                vShowToast("Stop load to edit", false);
+            } else {
+                vOpenNumEdit(EDIT_TIMER_S, (float)(g_sCtrl.u32TimerDur_ms / 1000UL), 0.0f);
+            }
+        } else if (u8Key == (uint8_t)el15KEY_OK && u8C == 6U) {
             vEl15CtrlReset(&g_sCtrl);
             vEl15DispPwrInit(&g_sDisp, g_u32Ms);
             (void)bPersistSettings();
@@ -1784,14 +1811,75 @@ static bool bScreenIsStatic(el15_screen_e eScr)
     case el15SCR_PROFILES:
     case el15SCR_PROF_EDIT:
     case el15SCR_COMM:
-    case el15SCR_SYSTEM:
     case el15SCR_DIAG:
     case el15SCR_SCPI_HELP:
     case el15SCR_SCPI_TOPIC:
         return true;
+    case el15SCR_SYSTEM:
+        return !(g_sCtrl.bLoadOn && g_sCtrl.u32TimerDur_ms > 0U);
     default:
         return false;
     }
+}
+
+static __attribute__((noinline)) void vUpdateFanDuty(uint32_t u32Now_ms)
+{
+    const el15_scpi_env_t *psEnv = psEl15ScpiEnv();
+    uint8_t u8FanTarget_pct = (psEnv && psEnv->i8FanPwmOverride >= 0)
+                                  ? (uint8_t)psEnv->i8FanPwmOverride
+                                  : (uint8_t)(g_sCtrl.sMeas.u8FanSpeed * 20U);
+    // D-01 / #2: Un-overridable P1 thermal safety floor bypasses ECO ramp immediately
+    bool bThermalFloor = (g_sCtrl.sMeas.fTemp_degC >= g_sCtrl.sSafety.sCfg.fOtp_degC - 10.0f) ||
+                         ((g_sCtrl.sSafety.u16ActiveFaults & (EL15_FLT_NTC | EL15_FLT_OTP)) != 0U);
+    static uint8_t  s_u8FanCur_pct      = 0U;
+    static uint32_t s_u32LastFanRamp_ms = 0U;
+    if (bThermalFloor || !g_sCtrl.bEcoEnabled || u8FanTarget_pct <= s_u8FanCur_pct ||
+        s_u8FanCur_pct == 0U || (u32Now_ms - s_u32LastFanRamp_ms) >= 50U) {
+        uint8_t u8Next_pct = u8El15FanSlewStep(s_u8FanCur_pct, u8FanTarget_pct,
+                                               g_sCtrl.bEcoEnabled, bThermalFloor);
+        if (u8Next_pct != s_u8FanCur_pct || (u32Now_ms - s_u32LastFanRamp_ms) >= 50U) {
+            s_u32LastFanRamp_ms = u32Now_ms;
+        }
+        s_u8FanCur_pct = u8Next_pct;
+    }
+    vEl15BspFanDuty_pct(s_u8FanCur_pct);
+}
+
+static __attribute__((noinline)) void vOtaTryCommit(void)
+{
+    vEl15ScpiClearOtaCommitReq(); // A-16: clear request unconditionally before commit attempt
+    vHwGateOff();
+    vEl15BspFanDuty_pct(0U);
+    uint32_t u32WaitStart = g_u32Ms;
+    while ((g_u32Ms - u32WaitStart) < 50U) {
+        vEl15UsbdCdcPoll();
+        WDT_CMD = WDT_CMD_RELOAD;
+    }
+    uint32_t u32OtaSz = g_sOta.u32ExpectedSize;
+    uint32_t u32OtaCrc = g_sOta.u32ExpectedCrc32;
+    uint8_t *pu8Ram = (uint8_t *)g_uHistOta.au32OtaWords;
+    lfs_file_t sF;
+    struct lfs_file_config sFc;
+    memset(&sFc, 0, sizeof(sFc));
+    sFc.buffer = g_sStorage.au8FileBuf;
+    if (u32OtaSz >= el15OTA_MIN_BYTES && u32OtaSz <= el15OTA_MAX_BYTES &&
+        lfs_file_opencfg(&g_sStorage.sLfs, &sF, "/ota/stage.bin", LFS_O_RDONLY, &sFc) == LFS_ERR_OK) {
+        uint32_t u32Got = 0U;
+        while (u32Got < u32OtaSz) {
+            uint32_t u32Chunk = (u32OtaSz - u32Got > 256U) ? 256U : (u32OtaSz - u32Got);
+            lfs_ssize_t xR = lfs_file_read(&g_sStorage.sLfs, &sF, pu8Ram + u32Got, u32Chunk);
+            WDT_CMD = WDT_CMD_RELOAD;
+            if (xR <= 0) break;
+            u32Got += (uint32_t)xR;
+        }
+        (void)lfs_file_close(&g_sStorage.sLfs, &sF);
+        if (u32Got == u32OtaSz && u32El15Crc32(pu8Ram, u32OtaSz) == u32OtaCrc) {
+            (void)xEl15FlashOtaCommitFromRam(pu8Ram, u32OtaSz);
+        }
+    }
+    vEl15OtaAbort(&g_sOta);
+    vEl15HistInit(&g_sHist);
+    vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
 }
 
 int main(void)
@@ -2168,15 +2256,7 @@ int main(void)
                 u32LastDrdy_ms = g_u32Ms;
                 vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after re-init
             }
-            uint8_t u8FanPct = (psEnv && psEnv->i8FanPwmOverride >= 0)
-                                   ? (uint8_t)psEnv->i8FanPwmOverride
-                                   : (uint8_t)(g_sCtrl.sMeas.u8FanSpeed * 20U);
-            // D-01: Un-overridable thermal safety floor overrides manual SYST:FAN:PWM
-            if (g_sCtrl.sMeas.fTemp_degC >= g_sCtrl.sSafety.sCfg.fOtp_degC - 10.0f ||
-                (g_sCtrl.sSafety.u16ActiveFaults & (EL15_FLT_NTC | EL15_FLT_OTP)) != 0U) {
-                u8FanPct = 100U;
-            }
-            vEl15BspFanDuty_pct(u8FanPct);
+            vUpdateFanDuty(u32Now_ms);
         }
 
         // P4-RT-01: Non-blocking strip-sliced UI (1 strip per main() iteration) to keep 200 Hz control exact
@@ -2254,45 +2334,25 @@ int main(void)
         }
 
         if (psEl15ScpiEnv()->bOtaCommitReq && bEl15OtaCanCommit(&g_sOta, &g_sCtrl)) {
-            vEl15ScpiClearOtaCommitReq(); // A-16: clear request unconditionally before commit attempt
-            vHwGateOff();
-            vEl15BspFanDuty_pct(0U);
-            uint32_t u32WaitStart = g_u32Ms;
-            while ((g_u32Ms - u32WaitStart) < 50U) {
-                vEl15UsbdCdcPoll();
-                WDT_CMD = WDT_CMD_RELOAD;
-            }
-            uint32_t u32OtaSz = g_sOta.u32ExpectedSize;
-            uint32_t u32OtaCrc = g_sOta.u32ExpectedCrc32;
-            uint8_t *pu8Ram = (uint8_t *)g_uHistOta.au32OtaWords;
-            lfs_file_t sF;
-            struct lfs_file_config sFc;
-            memset(&sFc, 0, sizeof(sFc));
-            sFc.buffer = g_sStorage.au8FileBuf;
-            if (u32OtaSz >= el15OTA_MIN_BYTES && u32OtaSz <= el15OTA_MAX_BYTES &&
-                lfs_file_opencfg(&g_sStorage.sLfs, &sF, "/ota/stage.bin", LFS_O_RDONLY, &sFc) == LFS_ERR_OK) {
-                uint32_t u32Got = 0U;
-                while (u32Got < u32OtaSz) {
-                    uint32_t u32Chunk = (u32OtaSz - u32Got > 256U) ? 256U : (u32OtaSz - u32Got);
-                    lfs_ssize_t xR = lfs_file_read(&g_sStorage.sLfs, &sF, pu8Ram + u32Got, u32Chunk);
-                    WDT_CMD = WDT_CMD_RELOAD;
-                    if (xR <= 0) break;
-                    u32Got += (uint32_t)xR;
-                }
-                (void)lfs_file_close(&g_sStorage.sLfs, &sF);
-                if (u32Got == u32OtaSz && u32El15Crc32(pu8Ram, u32OtaSz) == u32OtaCrc) {
-                    (void)xEl15FlashOtaCommitFromRam(pu8Ram, u32OtaSz);
-                }
-            }
-            vEl15OtaAbort(&g_sOta);
-            vEl15HistInit(&g_sHist);
-            vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
+            vOtaTryCommit();
         }
 
         if (g_sCtrl.bDfuRequested) {
             vHwGateOff();
             SCB_AIRCR = 0x05FA0004UL;
             while (1) {}
+        }
+
+        // #2: Safe guarded WFI idle sleep (wakes on 1 kHz SysTick or USART1 BT RX IRQ)
+        if (g_sCtrl.bEcoEnabled &&
+            !g_sCtrl.bLoadOn &&
+            !g_sUiFrame.bActive && !g_bUiDirty &&
+            !g_sSessLog.bFlushPending &&
+            g_sOta.eState == el15OTA_IDLE && !g_sStorage.bWebStaging &&
+            bEl15UsbdCdcIdle() &&
+            bEl15RxRingIdle(&g_sUsbRing) &&
+            bEl15RxRingIdle(&g_sBtRing)) {
+            __asm__ volatile("wfi");
         }
     }
 }

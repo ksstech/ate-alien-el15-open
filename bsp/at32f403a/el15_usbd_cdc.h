@@ -20,6 +20,9 @@ void vEl15UsbdCdcPoll(void);
 // Returns true once USB host has issued SET_CONFIGURATION(1) and bus is not suspended.
 bool bEl15UsbdCdcReady(void);
 
+// Returns true when USB-CDC RX/TX rings, EP0/EP1 transfers, and pending USBD IRQ flags are all idle.
+bool bEl15UsbdCdcIdle(void);
+
 // Returns true once when USB bus reset, suspend, or DTR drop occurred (for A-09/A-14).
 bool bEl15UsbdCdcTakeResetEvent(void);
 

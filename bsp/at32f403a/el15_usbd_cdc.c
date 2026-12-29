@@ -443,6 +443,15 @@ bool bEl15UsbdCdcReady(void)
     return (s_u8ConfigVal != 0U) && !s_bSuspended;
 }
 
+bool bEl15UsbdCdcIdle(void)
+{
+    if (s_u32RxHead != s_u32RxTail || s_u32TxHead != s_u32TxTail ||
+        s_bEp1TxBusy || s_u16Ep0TxLeft != 0U) {
+        return false;
+    }
+    return (USBD_INTSTS & (USB_INT_RST | USB_INT_SUSP | USB_INT_WKUP | USB_INT_TC)) == 0U;
+}
+
 bool bEl15UsbdCdcTakeResetEvent(void)
 {
     bool bEv = s_bResetEvent;

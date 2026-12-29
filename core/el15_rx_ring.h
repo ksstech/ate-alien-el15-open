@@ -3,6 +3,7 @@
 #ifndef EL15_RX_RING_H
 #define EL15_RX_RING_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -50,6 +51,14 @@ int           xEl15RxRingInit(el15_rx_ring_t *psRing, uint8_t *pu8Buf, uint32_t 
 size_t        xEl15RxRingPush(el15_rx_ring_t *psRing, const uint8_t *pu8Data, size_t xLen);
 void          vEl15RxRingMarkReset(el15_rx_ring_t *psRing);
 el15_rx_pop_t eEl15RxRingPop(el15_rx_ring_t *psRing, uint8_t *pu8OutByte);
+
+static inline bool bEl15RxRingIdle(const el15_rx_ring_t *psRing)
+{
+    return psRing &&
+           psRing->u32Head == psRing->u32Tail &&
+           psRing->u32OvfHead == psRing->u32OvfTail &&
+           psRing->u32ResetSeq == psRing->u32ResetAck;
+}
 
 #ifdef __cplusplus
 }

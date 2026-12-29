@@ -158,6 +158,7 @@ typedef struct {
     uint8_t           u8BuzzerLvl;        // 0..4
     uint8_t           u8BootMode;         // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR, 7=TRAN, 8=LIST
     uint8_t           u8HwRev10;          // Hardware revision x10 (20 = HW 2.0, 10 = HW 1.0)
+    bool              bEcoEnabled;        // Volatile SYST:POW:ECO (boot ON; guarded WFI + fan ramp)
     char              acSerial[16];       // Unit factory serial number from OEM sector 511
     el15_meas_t       sMeas;
     el15_state_slot_t asSav[EL15_SAV_SLOTS];
@@ -190,6 +191,9 @@ int      xEl15HexDecode(const char *pcHex, uint8_t *pu8Out, uint32_t u32Cap);
 uint16_t u16El15CtrlUpdateMeas(el15_ctrl_t *psCtrl, float fVolt_V, float fCurr_A,
                                float fTemp_degC, float fDt_s,
                                uint16_t u16HwFaultFlags);
+// #2: Progressive fan soft-start slew step (50 ms cadence; P1 thermal floor forces 100% immediately)
+uint8_t  u8El15FanSlewStep(uint8_t u8Cur_pct, uint8_t u8Target_pct,
+                           bool bEcoEnabled, bool bThermalFloor);
 
 // IEEE 488.2 / SCPI-99 status helpers
 uint32_t u32El15CtrlOperCond(const el15_ctrl_t *psCtrl);

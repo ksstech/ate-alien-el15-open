@@ -1581,7 +1581,7 @@ static void test_group_a_accuracy_and_migration(void)
             }
         }
     }
-    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0xF1A2EF55UL);
+    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x581AEC85UL);
     assert(u32ScpiLinesOn > u32ScpiLinesOff); // DIAG commands hidden when DIAG OFF
 
     uint32_t u32FocusHash = 2166136261UL;
@@ -1600,7 +1600,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x26DAFF46UL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x90A9B1C5UL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -3116,6 +3116,140 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
            (int)i16MaxFootW, (int)i16MaxStepW);
 }
 
+static void test_stage_f3_dwell_timer_and_eco(void)
+{
+    // 1. #7: Exact integer dwell conversion at 86400.00 s (zero FP32 rounding loss) + 7-digit popover bounds
+    int32_t i32DwellCs = 8640000; // 86400.00 s in centiseconds
+    uint32_t u32Dwell_ms = (uint32_t)i32DwellCs * 10UL;
+    assert(u32Dwell_ms == EL15_LIST_DWELL_MAX_MS && u32Dwell_ms == 86400000UL);
+    assert(bEl15ListStepValidHw(EL15_FUNC_CURR, 1.0f, u32Dwell_ms));
+    int32_t i32OddCs = 8639995; // 86399.95 s (would round in float*1000 above 16777 s)
+    assert(((uint32_t)i32OddCs * 10UL) == 86399950UL);
+    assert((int32_t)((86399950UL + 5UL) / 10UL) == i32OddCs);
+
+    int16_t i16UnitW = i16El15StripMeasureAa("s", el15FONT_MD);
+    int16_t i16PopW  = (int16_t)(7 * 23 + 12 + 8 + i16UnitW);
+    int16_t i16TitleW = i16El15StripMeasureAa("Step Dwell", el15FONT_MD);
+    int16_t i16RngW   = i16El15StripMeasureAa("0.1-86400.0s", el15FONT_MD);
+    assert(i16PopW <= 280); // Fits inside 300 px popover with >= 10 px per side
+    assert(i16TitleW + i16RngW + 16 <= 282); // Title + range inside 300 px header
+
+    // 2. #6: Worst-case timer display widths on LOAD/BATT ("T24:00:00") and TRAN ("T86400s") + SYSTEM 7-row render
+    int16_t i16PlotW = i16El15StripMeasureAa("PLOT▶", el15FONT_MD);
+    int16_t i16HmsW  = i16El15StripMeasureAa("T24:00:00", el15FONT_MD);
+    int16_t i16SecW  = i16El15StripMeasureAa("T86400s", el15FONT_MD);
+    assert(i16PlotW + i16HmsW + 4 <= 133); // Fits inside 144 px LOAD Row 2 Right (x=178..311)
+    assert(i16SecW <= 64);                 // Fits inside 68 px TRAN top-right hero box
+
+    static uint16_t au16FbRef[el15LCD_W * el15LCD_H];
+    static uint16_t au16FbSlice[el15LCD_W * el15LCD_H];
+    static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    static el15_hist_t sH;
+    el15_ctrl_t sUiCtrl;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+    el15_plot_ctrl_t sPlot;
+    vEl15CtrlInit(&sUiCtrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15HistInit(&sH);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15PlotInit(&sPlot, &sH, el15PLOT_DEFAULT_COLS);
+
+    sUiCtrl.u32TimerDur_ms = 86400000UL;
+    sUiCtrl.u32TimerRem_ms = 86400000UL;
+    sUiCtrl.sList.asSteps[0].u32Dwell_ms = 86400000UL;
+
+    // Render LIST + 7-digit EDIT_LIST_DWELL popover, SYSTEM rows 0..6, LOAD/BATT/TRAN with active timer
+    const struct { el15_screen_e eScr; uint8_t u8F; bool bPop; } akCases[] = {
+        { el15SCR_LIST,   5U, true  },
+        { el15SCR_SYSTEM, 5U, false },
+        { el15SCR_SYSTEM, 6U, false },
+        { el15SCR_LOAD,   0U, false },
+        { el15SCR_BATT,   0U, false },
+        { el15SCR_TRAN,   0U, false },
+    };
+    for (size_t i = 0U; i < sizeof(akCases) / sizeof(akCases[0]); i++) {
+        el15_ui_state_t sUi;
+        memset(&sUi, 0, sizeof(sUi));
+        sUi.eScreen = akCases[i].eScr;
+        sUi.u8Focus = akCases[i].u8F;
+        sUi.psPlot  = &sPlot;
+        if (akCases[i].bPop) {
+            sUi.sEdit.bActive     = true;
+            sUi.sEdit.pcTitle     = "Step Dwell";
+            sUi.sEdit.pcUnit      = "s";
+            sUi.sEdit.i32Val      = 8640000;
+            sUi.sEdit.i32Min      = 5;
+            sUi.sEdit.i32Max      = 8640000;
+            sUi.sEdit.u8TotalDigs = 7U;
+            sUi.sEdit.u8FracDigs  = 2U;
+            sUi.sEdit.u8CursorPos = 6U;
+        }
+        memset(au16FbRef, 0, sizeof(au16FbRef));
+        memset(au16FbSlice, 0, sizeof(au16FbSlice));
+        vEl15UiRenderFrame(&sUi, &sUiCtrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+        el15_ui_frame_ctx_t sCtx;
+        vEl15UiFrameBegin(&sCtx, &sUi, &sUiCtrl, &sH, false);
+        while (sCtx.bActive) {
+            (void)bEl15UiFrameStep(&sCtx, &sUi, &sUiCtrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+        }
+        assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+    }
+
+    // 3. #2: SYST:POW:ECO SCPI control (default 1, volatile, reset to 1 on *RST) + RX ring idle helper
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    assert(g_ctrl.bEcoEnabled == true);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    assert(strcmp(exec_scpi("SYST:POW:ECO?"), "1") == 0);
+    exec_scpi("SYST:POW:ECO OFF");
+    assert(strcmp(exec_scpi("SYST:POW:ECO?"), "0") == 0 && !g_ctrl.bEcoEnabled);
+    exec_scpi("SYST:POW:ECO 1");
+    assert(strcmp(exec_scpi("SYST:POW:ECO?"), "1") == 0 && g_ctrl.bEcoEnabled);
+    exec_scpi("SYST:POW:ECO 0");
+    assert(!g_ctrl.bEcoEnabled);
+    exec_scpi("*RST");
+    assert(g_ctrl.bEcoEnabled && strcmp(exec_scpi("SYST:POW:ECO?"), "1") == 0);
+    assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
+
+    uint8_t au8RingBuf[32];
+    el15_rx_ring_t sR;
+    assert(xEl15RxRingInit(&sR, au8RingBuf, 32U) == 0);
+    assert(bEl15RxRingIdle(&sR));
+    uint8_t u8B = 'A';
+    assert(xEl15RxRingPush(&sR, &u8B, 1U) == 1U);
+    assert(!bEl15RxRingIdle(&sR));
+    assert(eEl15RxRingPop(&sR, &u8B) == EL15_RX_POP_BYTE && bEl15RxRingIdle(&sR));
+
+    // 4. #2: Progressive fan soft-start slew + P1 thermal safety floor immediate 100% bypass
+    // 0 -> 100% with ECO ON: kick-start 25%, then +5% per 50 ms step -> 100% in 16 steps (800 ms)
+    uint8_t u8Fan = 0U;
+    uint8_t u8Steps = 0U;
+    u8Fan = u8El15FanSlewStep(u8Fan, 100U, true, false);
+    assert(u8Fan == 25U);
+    u8Steps++;
+    while (u8Fan < 100U) {
+        uint8_t u8Prev = u8Fan;
+        u8Fan = u8El15FanSlewStep(u8Fan, 100U, true, false);
+        assert(u8Fan == u8Prev + 5U);
+        u8Steps++;
+    }
+    assert(u8Fan == 100U && u8Steps == 16U);
+    // Low target kick-start cap: 0 -> 20% stops at 20% (no overshoot to 25%)
+    assert(u8El15FanSlewStep(0U, 20U, true, false) == 20U);
+    // Step-downs apply immediately
+    assert(u8El15FanSlewStep(100U, 40U, true, false) == 40U);
+    assert(u8El15FanSlewStep(40U, 0U, true, false) == 0U);
+    // ECO OFF jumps directly without ramp
+    assert(u8El15FanSlewStep(0U, 80U, false, false) == 80U);
+    // P1 Thermal Safety Floor Bypass: immediate 100% from 0% or mid-ramp even when target == 0%
+    assert(u8El15FanSlewStep(0U, 0U, true, true) == 100U);
+    assert(u8El15FanSlewStep(25U, 40U, true, true) == 100U);
+
+    printf("[PASS] test_stage_f3_dwell_timer_and_eco "
+           "(dwell=86400000ms popW=%dpx/280, T24=%dpx T86400s=%dpx/64, fanRamp=%u steps/800ms, P1 thermal bypass)\n",
+           (int)i16PopW, (int)i16HmsW, (int)i16SecW, (unsigned)u8Steps);
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -3200,6 +3334,7 @@ int main(void)
     test_list_and_timer_mode();
     test_web_bundle_hosting();
     test_stage_f1_seq_boot_and_list_ui();
+    test_stage_f3_dwell_timer_and_eco();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif
