@@ -915,6 +915,40 @@ static __attribute__((noinline)) void vHandleNumEditKey(uint8_t u8Key)
 
 // ###################################### UNIFIED KEY ROUTING ####################################
 
+// E6: Sync active UI operating screen to g_sCtrl.opmode (u8Act: 0=poll, 1=init, 2=force switch)
+static __attribute__((noinline)) void vSyncUiToCtrlMode(uint8_t u8Act)
+{
+    static el15_opmode_e s_ePrevOpMode;
+    static el15_func_e   s_ePrevFunc;
+    if (u8Act == 1U) {
+        s_ePrevOpMode = g_sCtrl.opmode;
+        s_ePrevFunc   = g_sCtrl.func;
+        return;
+    }
+    if (u8Act == 0U && g_sCtrl.opmode == s_ePrevOpMode && g_sCtrl.func == s_ePrevFunc) return;
+    s_ePrevOpMode = g_sCtrl.opmode;
+    s_ePrevFunc   = g_sCtrl.func;
+
+    static const uint8_t k_au8OpToScr[5] = {
+        el15SCR_LOAD, el15SCR_BATT, el15SCR_DCR, el15SCR_TRAN, el15SCR_LIST
+    };
+    const uint32_t u32OpMask = (1UL << el15SCR_MAIN) | (1UL << el15SCR_LOAD) | (1UL << el15SCR_BATT) |
+                               (1UL << el15SCR_DCR)  | (1UL << el15SCR_TRAN) | (1UL << el15SCR_LIST);
+    uint8_t u8Om = (uint8_t)g_sCtrl.opmode;
+    el15_screen_e eTarget = (u8Om < 5U) ? (el15_screen_e)k_au8OpToScr[u8Om] : el15SCR_LOAD;
+    g_eActiveOpScreen = eTarget;
+    el15_screen_e eCur = g_sUi.eScreen;
+    if (u8Act == 2U || (((u32OpMask >> (uint8_t)eCur) & 1UL) != 0UL &&
+        !g_sUi.sEdit.bActive && !g_sUi.sTextEdit.bActive &&
+        !g_sUi.sInline.bActive && g_sUi.u8HelpPage == 0U && eCur != eTarget)) {
+        g_u8NavDepth  = 0U;
+        g_sUi.eScreen = eTarget;
+        g_sUi.u8Focus = (eTarget == el15SCR_DCR) ? 2U : 0U;
+        if (eTarget == el15SCR_LIST) g_sUi.u8SubAction = 0U;
+        g_bUiDirty = true;
+    }
+}
+
 static void vActivateProfileSlot(uint8_t u8Slot)
 {
     if (xEl15ProfSelect(&g_sProf, u8Slot, &g_sCtrl) != 0) {
@@ -922,12 +956,7 @@ static void vActivateProfileSlot(uint8_t u8Slot)
         return;
     }
     (void)bPersistProfiles();
-    g_u8NavDepth = 0U;
-    if (g_sCtrl.opmode == EL15_OPMODE_BATT)      g_eActiveOpScreen = el15SCR_BATT;
-    else if (g_sCtrl.opmode == EL15_OPMODE_DCR)  g_eActiveOpScreen = el15SCR_DCR;
-    else                                         g_eActiveOpScreen = el15SCR_LOAD;
-    g_sUi.eScreen = g_eActiveOpScreen;
-    g_sUi.u8Focus = 0U;
+    vSyncUiToCtrlMode(2U);
     vShowToast("Profile loaded", true);
 }
 
@@ -1335,23 +1364,15 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
         if (bStepFocus(u8Key, 8U, 1U)) break;
         if (u8Key == (uint8_t)el15KEY_OK) {
             vHwGateOff(); // P1 safety: force load OFF on mode switch
-            g_u8NavDepth = 0U;
             if (u8C < 4U) {
                 el15_ctrl_set_func(&g_sCtrl, (el15_func_e)u8C);
-                g_eActiveOpScreen = el15SCR_LOAD;
             } else {
                 static const uint8_t k_au8OpMode[4] = {
                     EL15_OPMODE_BATT, EL15_OPMODE_DCR, EL15_OPMODE_TRAN, EL15_OPMODE_LIST
                 };
-                static const uint8_t k_au8OpScr[4] = {
-                    el15SCR_BATT, el15SCR_DCR, el15SCR_TRAN, el15SCR_LIST
-                };
                 el15_ctrl_set_opmode(&g_sCtrl, (el15_opmode_e)k_au8OpMode[u8C - 4U]);
-                g_eActiveOpScreen = (el15_screen_e)k_au8OpScr[u8C - 4U];
-                if (u8C == 7U) g_sUi.u8SubAction = 0U;
             }
-            g_sUi.eScreen = g_eActiveOpScreen;
-            g_sUi.u8Focus = (g_eActiveOpScreen == el15SCR_DCR) ? 2U : 0U;
+            vSyncUiToCtrlMode(2U);
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPop(el15SCR_MAIN);
         }
@@ -1823,6 +1844,7 @@ int main(void)
     uint8_t  u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
     bool     bBtEnabledHw    = true;
     bool     bBtConnPrev     = bEl15BspBtStatusPin();
+    vSyncUiToCtrlMode(1U);
 #if EL15_ENABLE_PERF
     COREDEBUG_DEMCR |= COREDEBUG_DEMCR_TRCENA;
     if ((DWT_CTRL & DWT_CTRL_NOCYCCNT) == 0UL) {
@@ -1858,6 +1880,7 @@ int main(void)
         }
         vPollChannel(&g_sUsbRing, &g_sUsbAsm, &g_sUsbCtx, NULL,    u32Now_ms);
         vPollChannel(&g_sBtRing,  &g_sBtAsm,  &g_sBtCtx,  &g_sAtk, u32Now_ms);
+        vSyncUiToCtrlMode(0U);
 
         // Poll 24-bit SPI4 ADC on active-low PE3 DRDY with adaptive MUX-settling discard
         if (g_sAdc.eType != el15ADC_NONE && bEl15BspSpi4Drdy()) {

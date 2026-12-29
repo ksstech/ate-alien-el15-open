@@ -172,6 +172,8 @@ size_t   xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const ch
 bool     bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg);
 // Validates a single LIST step against hardware limits (C-08)
 bool     bEl15ListStepValidHw(el15_func_e func, float level, uint32_t dwell_ms);
+// Returns 0=OK, 1=exceeds OxP, 2=hardware-invalid for LIST step u8Idx (E6)
+uint8_t  u8El15ListStepConflict(const el15_ctrl_t *c, uint8_t u8Idx);
 int      el15_ctrl_set_load(el15_ctrl_t *c, bool on);
 void     el15_ctrl_set_func(el15_ctrl_t *c, el15_func_e func);
 void     el15_ctrl_set_opmode(el15_ctrl_t *c, el15_opmode_e mode);

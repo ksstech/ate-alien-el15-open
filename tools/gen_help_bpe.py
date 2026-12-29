@@ -36,7 +36,7 @@ SCPI_TOPICS = [
         ("C", "STAT:PRES"),
         ("B", "  Zero OPER and QUES enable regs"),
     ]),
-    ("load", "LOAD/MODE", "INP CC/CV", [
+    ("load", "LOAD/MODE", "CC/TR/LIST", [
         ("C", "INP[:STAT] ON/OFF/1/0  /  INP?"),
         ("B", "  OUTP[:STAT] alias; blocked on fault"),
         ("C", "FUNC CURR/VOLT/RES/POW  /  FUNC?"),
@@ -297,7 +297,7 @@ FOCUS_CARDS = [
     ("MODE > LIST",
      "Programmable 1..16-step sequence.\nMixed CC/CV/CR/CP + dwell & repeat.\nPre-checks all steps vs OxP on ON.\nOK: Enter LIST (Load OFF first).\nSCPI: FUNC:MODE LIST ; LIST:STEP"),
     ("LIST & TIMER",
-     "STEPS 1..16, REPEAT (0=inf), TIMER.\nSTEP # selects step to edit LVL/DW.\nAuto-stops & wakes LCD on finish.\nStop Load before editing steps.\nSCPI: LIST:COUN/STEP/REP/STAT?"),
+     "STEPS 1..16, REPEAT (0=inf), TIMER.\nHold OK on STEP # cycles CC/CV/CR/CP.\nRAM-only (resets on reboot / *RST).\nStop Load before editing steps.\nSCPI: TIM ; LIST:COUN/STEP/REP/STAT?"),
     # 54: Global Page 2 (always last card)
     ("GLOBAL KEYS & SCPI",
      "⚙: MENU      Hold 1s: HELP\n⌂: Active    Hold 1s: LCD Sleep\n⏻: Load OFF  Hold 1s: Key Lock\n↩: 1 lvl up  Popover: Abort\nSCPI: SYST:HELP:TOP? / SYNT?"),

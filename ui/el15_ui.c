@@ -77,7 +77,7 @@ static __attribute__((noinline)) void vDrawPill(el15_strip_t *psSt, int16_t x, i
 }
 
 // Borderless elevated card when idle; crisp cyan outline + 3 px accent bar ONLY when focused
-static void vDrawFocusCard(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
+static __attribute__((noinline)) void vDrawFocusCard(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
                            bool bFocused, bool bTopAccent)
 {
     if (bFocused) {
@@ -93,7 +93,18 @@ static void vDrawFocusCard(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, 
 }
 
 // Borderless zebra list row (x=4..315); active row gets elevated fill + 3 px cyan bar
-static void vDrawListRow(el15_strip_t *psSt, int16_t y, int16_t h, uint8_t u8Idx, bool bSel)
+static __attribute__((noinline)) void vDrawScrollbar(el15_strip_t *psSt, int16_t x, int16_t y, int16_t h,
+                                                     uint8_t u8Vis, uint8_t u8Total, uint8_t u8Top)
+{
+    if (u8Total <= u8Vis) return;
+    vEl15StripRect(psSt, x, y, 3, h, COL_GRID);
+    int16_t thH = (int16_t)((h * (int16_t)u8Vis) / (int16_t)u8Total);
+    if (thH < 12) thH = 12;
+    int16_t thY = (int16_t)(y + ((h - thH) * (int16_t)u8Top) / (int16_t)(u8Total - u8Vis));
+    vEl15StripRect(psSt, x, thY, 3, thH, COL_SEL);
+}
+
+static __attribute__((noinline)) void vDrawListRow(el15_strip_t *psSt, int16_t y, int16_t h, uint8_t u8Idx, bool bSel)
 {
     if (bSel) {
         vEl15StripRoundRect(psSt, 4, y, 312, h, COL_CARD_HI);
@@ -537,20 +548,32 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
 {
     uint8_t u8F = psUi->u8Focus % 6U;
     uint8_t u8Cnt = (psCtrl->list.count >= 1U && psCtrl->list.count <= EL15_LIST_MAX_STEPS) ? psCtrl->list.count : 1U;
-    uint8_t u8Sel = psUi->u8SubAction % u8Cnt;
+    uint8_t u8Sel = psCtrl->list.running ? (psCtrl->list.active_step % u8Cnt)
+                                         : (psUi->u8SubAction % u8Cnt);
     const el15_list_step_t *psS = &psCtrl->list.steps[u8Sel];
     char acTop[16], acBuf[24];
 
+    // Scan active steps via shared helper (per-step LEVEL highlight + first-bad badge)
+    uint8_t u8FirstBad = 0U, u8CurCf = 0U;
+    for (uint8_t k = 0U; k < u8Cnt; k++) {
+        uint8_t u8Cf = u8El15ListStepConflict(psCtrl, k);
+        if (u8Cf != 0U && u8FirstBad == 0U) u8FirstBad = (uint8_t)(k + 1U);
+        if (k == u8Sel) u8CurCf = u8Cf;
+    }
+
+    const char *pcTop = "STATE", *pcPill = "IDLE";
+    uint16_t u16StTc = COL_MUTED, u16PBg = COL_PILL_BG, u16PFg = COL_MUTED;
     if (psCtrl->list.running) {
         snprintf(acTop, sizeof(acTop), "S%u/%u", (unsigned)(psCtrl->list.active_step + 1U), (unsigned)u8Cnt);
         float fRem = (float)psCtrl->list.step_rem_ms * 0.001f;
         xEl15FmtF(acBuf, sizeof(acBuf), fRem, (fRem < 100.0f) ? 1U : 0U, "s");
-        vDrawHeroViState(psSt, psCtrl, acTop, COL_GOOD, acBuf, COL_GOOD_BG, COL_DARK);
-    } else {
-        vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, "IDLE", COL_PILL_BG, COL_MUTED);
+        pcTop = acTop; u16StTc = COL_GOOD; pcPill = acBuf; u16PBg = COL_GOOD_BG; u16PFg = COL_DARK;
+    } else if (u8FirstBad != 0U) {
+        snprintf(acBuf, sizeof(acBuf), "S%u OxP", (unsigned)u8FirstBad);
+        pcTop = "CHECK"; u16StTc = COL_CRIT; pcPill = acBuf; u16PBg = COL_CRIT; u16PFg = COL_TEXT;
     }
+    vDrawHeroViState(psSt, psCtrl, pcTop, u16StTc, pcPill, u16PBg, u16PFg);
 
-    bool bConf = bEl15CtrlHasLimitConflict(psCtrl, NULL);
     for (uint8_t i = 0U; i < 6U; i++) {
         const char *pcT = "DWELL", *pcB = acBuf;
         uint16_t u16Tc = (i == u8F) ? COL_SEL : COL_MUTED;
@@ -579,10 +602,10 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
             u16Bc = COL_GOOD;
         } else if (i == 4U) {
             static const char *const kU[4] = { "A", "V", "Ω", "W" };
-            pcT = bConf ? ">OxP!" : "LEVEL";
+            pcT = (u8CurCf == 2U) ? "ERR!" : ((u8CurCf == 1U) ? ">OxP!" : "LEVEL");
             xEl15FmtF(acBuf, sizeof(acBuf), psS->level, (psS->func == EL15_FUNC_CURR) ? 2U : 1U, kU[(uint8_t)psS->func & 3U]);
-            if (bConf) { u16Tc = COL_CRIT; u16Bc = COL_CRIT; }
-            else       { u16Bc = COL_CYAN; }
+            if (u8CurCf != 0U) { u16Tc = COL_CRIT; u16Bc = COL_CRIT; }
+            else               { u16Bc = COL_CYAN; }
         } else {
             uint32_t u32Ms = psS->dwell_ms;
             bool bMs = (u32Ms < 1000UL);
@@ -592,7 +615,9 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
                      (int16_t)(74 + (int16_t)(i / 3U) * 39), 100, 36,
                      (i == u8F), 2, 18, pcT, u16Tc, pcB, u16Bc);
     }
-    vDrawFooter(psSt, "▲▼◀▶\tCard\tOK\tEdit/Step\t↩\tMode\t⏻\tRun");
+    vDrawFooter(psSt, (!psCtrl->list.running && u8F == 3U)
+                      ? "OK\tStep\tHoldOK\tCC-CP\t↩\tMode\t⏻\tRun"
+                      : "▲▼◀▶\tCard\tOK\tEdit\t↩\tMode\t⏻\tRun");
 }
 
 // ###################################### 5. MENU 2x4 GRID (Borderless Vector Tiles) #############
@@ -717,8 +742,9 @@ static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15
         vDrawListRow(psSt, y, 17, r, (i == u8Sel));
         vDrawPill(psSt, 10, (int16_t)(y + 1), 42, 15, au16Bg[i], au16Fg[i], apcCode[i]);
         vEl15StripTextAa(psSt, 56, y, apcName[i], COL_TEXT, el15FONT_MD);
-        vEl15StripTextRightAa(psSt, 309, y, apcRng[i], COL_MUTED, el15FONT_MD);
+        vEl15StripTextRightAa(psSt, 306, y, apcRng[i], COL_MUTED, el15FONT_MD);
     }
+    vDrawScrollbar(psSt, 313, 42, 105, 6U, 8U, u8First);
     vDrawFooter(psSt, "▲▼\tMode\tOK\tSelect\t↩\tReturn");
 }
 
@@ -938,7 +964,7 @@ static __attribute__((noinline)) void vRenderProtect(el15_strip_t *psSt, const e
 
 // ###################################### 9. PROFILES (Borderless + Dual Md10x16) ################
 
-static void vFmtMilli(char *pcOut, size_t xSz, uint32_t u32M, uint8_t u8Dec, const char *pcUnit)
+static __attribute__((noinline)) void vFmtMilli(char *pcOut, size_t xSz, uint32_t u32M, uint8_t u8Dec, const char *pcUnit)
 {
     uint32_t u32Int = u32M / 1000U;
     uint32_t u32Rem = u32M % 1000U;
@@ -951,7 +977,7 @@ static void vFmtMilli(char *pcOut, size_t xSz, uint32_t u32M, uint8_t u8Dec, con
     }
 }
 
-static void vFmtProfSetpoint(const el15_profile_t *psP, char *pcOut, size_t xSz)
+static __attribute__((noinline)) void vFmtProfSetpoint(const el15_profile_t *psP, char *pcOut, size_t xSz)
 {
     if (psP->eOpMode == EL15_OPMODE_BATT || (psP->eOpMode == EL15_OPMODE_FIXED && psP->eFunc == EL15_FUNC_CURR)) {
         vFmtMilli(pcOut, xSz, psP->u32Set_mA, 2U, "A");
@@ -1276,14 +1302,7 @@ static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const
         vEl15StripTextAa(psSt, 10, (int16_t)(26 + r * 17), acLn, u16Col, el15FONT_MD);
     }
 
-    if (u8Total > u8VisRows) {
-        int16_t sbY = 27, sbH = 117;
-        vEl15StripRect(psSt, 310, sbY, 3, sbH, COL_GRID);
-        int16_t thH = (int16_t)((sbH * (int16_t)u8VisRows) / (int16_t)u8Total);
-        if (thH < 12) thH = 12;
-        int16_t thY = (int16_t)(sbY + ((sbH - thH) * (int16_t)u8Top) / (int16_t)u8MaxTop);
-        vEl15StripRect(psSt, 310, thY, 3, thH, COL_SEL);
-    }
+    vDrawScrollbar(psSt, 310, 27, 117, u8VisRows, u8Total, u8Top);
     char acFoot[44];
     snprintf(acFoot, sizeof(acFoot), "▲▼\tLine\t◀▶\t%u-%u/%u\t↩\tTopics",
              (unsigned)(u8Top + 1U), (unsigned)u8End, (unsigned)u8Total);

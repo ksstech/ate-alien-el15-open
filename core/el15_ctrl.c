@@ -202,6 +202,17 @@ bool bEl15ListStepValidHw(el15_func_e func, float level, uint32_t dwell_ms)
     return (level >= kMin[u8F] && level <= kMax[u8F]);
 }
 
+uint8_t __attribute__((noinline)) u8El15ListStepConflict(const el15_ctrl_t *c, uint8_t u8Idx)
+{
+    if (!c || u8Idx >= EL15_LIST_MAX_STEPS) return 2U;
+    const el15_list_step_t *s = &c->list.steps[u8Idx];
+    if (!bEl15ListStepValidHw(s->func, s->level, s->dwell_ms)) return 2U;
+    float fLim = (s->func == EL15_FUNC_CURR) ? c->safety.cfg.ocp_a :
+                 (s->func == EL15_FUNC_VOLT) ? c->safety.cfg.ovp_v :
+                 (s->func == EL15_FUNC_POW)  ? c->safety.cfg.opp_w : 1e9f;
+    return (s->level > fLim + 1e-5f) ? 1U : 0U;
+}
+
 bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
 {
     if (!c) return false;
@@ -232,14 +243,9 @@ bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
             pcErr = "LIST ERR!";
         } else {
             for (uint8_t i = 0U; i < c->list.count && !pcErr; i++) {
-                const el15_list_step_t *s = &c->list.steps[i];
-                if (!bEl15ListStepValidHw(s->func, s->level, s->dwell_ms)) {
-                    pcErr = "LIST ERR!";
-                } else if ((s->func == EL15_FUNC_CURR && s->level > fOcp) ||
-                           (s->func == EL15_FUNC_VOLT && s->level > fOvp) ||
-                           (s->func == EL15_FUNC_POW  && s->level > fOpp)) {
-                    pcErr = "LIST > OxP!";
-                }
+                uint8_t u8Cf = u8El15ListStepConflict(c, i);
+                if (u8Cf == 2U)      pcErr = "LIST ERR!";
+                else if (u8Cf == 1U) pcErr = "LIST > OxP!";
             }
         }
     }

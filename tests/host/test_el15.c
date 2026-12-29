@@ -1600,7 +1600,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x0238F32AUL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x0707ACB1UL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -2081,6 +2081,42 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
         }
         assert(u32SynStrips == 11U);
         assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+
+        // 1d. E6 LIST running-state, per-step conflict + STEP # footer, and MODE scrollbar parity
+        el15_ctrl_t sListCtrl = g_ctrl;
+        sListCtrl.opmode = EL15_OPMODE_LIST;
+        sListCtrl.list.count = 3U;
+        sListCtrl.list.steps[0] = (el15_list_step_t){ EL15_FUNC_CURR, 0.5f, 1000U };
+        sListCtrl.list.steps[1] = (el15_list_step_t){ EL15_FUNC_VOLT, 11.5f, 1500U };
+        sListCtrl.list.steps[2] = (el15_list_step_t){ EL15_FUNC_CURR, 12.0f, 500U };
+        sListCtrl.safety.cfg.ocp_a = 5.0f; // Step 3 conflicts (>OCP), Step 1 valid!
+        const struct { el15_screen_e eScr; uint8_t u8Foc; uint8_t u8Sub; bool bRun; } k_asE6Cases[5] = {
+            { el15SCR_LIST, 3U, 0U, false }, // Conflict on S3 while viewing valid S1 + STEP # HoldOK footer
+            { el15SCR_LIST, 4U, 2U, false }, // Viewing conflicting S3 (>OxP! red LEVEL card)
+            { el15SCR_LIST, 0U, 0U, true  }, // Running LIST tracking active_step=1 live
+            { el15SCR_MODE, 0U, 0U, false }, // MODE scrollbar top (u8First=0)
+            { el15SCR_MODE, 7U, 0U, false }, // MODE scrollbar bottom (u8First=2)
+        };
+        for (uint8_t c = 0U; c < 5U; c++) {
+            sListCtrl.list.running     = k_asE6Cases[c].bRun;
+            sListCtrl.list.active_step = 1U;
+            sListCtrl.list.active_cyc  = 1U;
+            sListCtrl.list.step_rem_ms = 1200U;
+            el15_ui_state_t sE6 = { k_asE6Cases[c].eScr, k_asE6Cases[c].u8Foc, NULL, k_asE6Cases[c].u8Sub,
+                                    {0}, {0}, {0}, 0U, NULL, false };
+            memset(au16FbRef,   0, sizeof(au16FbRef));
+            memset(au16FbSlice, 0, sizeof(au16FbSlice));
+            vEl15UiRenderFrame(&sE6, &sListCtrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+            el15_ui_frame_ctx_t sE6Ctx;
+            vEl15UiFrameBegin(&sE6Ctx, &sE6, &sListCtrl, &sH, false);
+            uint32_t u32E6Strips = 0U;
+            while (sE6Ctx.bActive) {
+                (void)bEl15UiFrameStep(&sE6Ctx, &sE6, &sListCtrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+                u32E6Strips++;
+            }
+            assert(u32E6Strips == 11U);
+            assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+        }
     }
 
     // 2. Bit-exact parity on MENU + HELP overlay (Page 1 & Page 2) and TopBarOnly (exact 2 strips)
