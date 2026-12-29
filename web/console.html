@@ -77,7 +77,8 @@ a{color:var(--cy)}
   <div class="bar" id="connBar">
     <div class="row" style="flex:1">
       <select id="tSel" aria-label="Transport">
-        <option value="ble">Web Bluetooth (EL15_BLE)</option>
+        <option value="ble">WebBLE (Bluetooth LE)</option>
+        <option value="ble-all">WebBLE (All BLE devices)</option>
         <option value="serial">Web Serial (USB-C 115200)</option>
         <option value="ws">WebSocket (ws_bridge.py)</option>
       </select>
@@ -272,7 +273,7 @@ a{color:var(--cy)}
 (() => {
 const $ = id => document.getElementById(id);
 const IN_IFRAME = window.parent && window.parent !== window;
-const FFF0 = 0xfff0, FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
+const FFF0 = '0000fff0-0000-1000-8000-00805f9b34fb', FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
 const FLTS = [[1,'OVP'],[2,'OCP'],[8,'OPP'],[16,'OTP'],[512,'UVP'],[1024,'REV'],[2048,'LEAK'],[4096,'SUP_UV'],[8192,'NTC'],[16384,'EXT_IC']];
 const UNITS = { CURR: 'A', VOLT: 'V', RES: 'Ω', POW: 'W' };
 const fixVals = { CURR: 0.5, VOLT: 60, RES: 7500, POW: 0 };
@@ -413,13 +414,13 @@ function emergencyOff() {
 function onBleNotify(ev) {
   onRxText(new TextDecoder().decode(ev.target.value));
 }
-async function connectBleSync() {
+async function connectBleSync(allDevices = false) {
   if (!navigator.bluetooth) { $('beacioNote').classList.remove('hide'); log('Web Bluetooth unavailable'); return; }
   // CRITICAL for Safari / beacio: requestDevice MUST be first call inside click handler (no prior await)
-  const devPromise = navigator.bluetooth.requestDevice({
-    filters: [{ services: [FFF0] }, { namePrefix: 'EL15' }],
-    optionalServices: [FFF0]
-  });
+  const opts = allDevices
+    ? { acceptAllDevices: true, optionalServices: [FFF0] }
+    : { filters: [{ services: [FFF0] }, { namePrefix: 'EL15' }], optionalServices: [FFF0] };
+  const devPromise = navigator.bluetooth.requestDevice(opts);
   try {
     bleDev = await devPromise;
     bleDev.addEventListener('gattserverdisconnected', () => disconnect('BLE disconnected'));
@@ -435,9 +436,18 @@ async function connectBleSync() {
     bleRx.addEventListener('characteristicvaluechanged', onBleNotify);
     await bleRx.startNotifications();
     trKind = 'ble';
+    $('beacioNote').classList.add('hide');
     setConnUI(true, 'Connected BLE: ' + (bleDev.name || 'EL15'));
     await postConnect();
-  } catch (e) { log('BLE error: ' + e.message); disconnect(); }
+  } catch (e) {
+    const msg = (e && (e.message || e.name)) || 'Error';
+    log('BLE error: ' + msg);
+    if (/not enabled Web Bluetooth|Reload this page/i.test(msg)) {
+      $('beacioNote').textContent = 'Enable beacio for this site in Safari toolbar / Extensions, then reload the page.';
+      $('beacioNote').classList.remove('hide');
+    }
+    disconnect('BLE: ' + msg);
+  }
 }
 async function connectSerial() {
   if (!navigator.serial) { log('Web Serial unavailable (use Chrome/Edge desktop)'); return; }
@@ -461,7 +471,11 @@ async function connectSerial() {
       if (trKind === 'serial') disconnect('Serial closed');
     })();
     await postConnect();
-  } catch (e) { log('Serial error: ' + e.message); disconnect(); }
+  } catch (e) {
+    const msg = (e && (e.message || e.name)) || 'Error';
+    log('Serial error: ' + msg);
+    disconnect('Serial: ' + msg);
+  }
 }
 function connectWs() {
   const url = $('wsUrl').value.trim() || 'ws://127.0.0.1:8080';
@@ -696,11 +710,11 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
 $('tSel').onchange = () => {
   const v = $('tSel').value;
   $('wsUrl').classList.toggle('hide', v !== 'ws');
-  $('beacioNote').classList.toggle('hide', v !== 'ble' || !!navigator.bluetooth);
+  $('beacioNote').classList.toggle('hide', (v !== 'ble' && v !== 'ble-all') || !!navigator.bluetooth);
 };
 $('bConn').onclick = () => {
   const v = $('tSel').value;
-  if (v === 'ble') connectBleSync();
+  if (v === 'ble' || v === 'ble-all') connectBleSync(v === 'ble-all');
   else if (v === 'serial') connectSerial();
   else connectWs();
 };

@@ -31,7 +31,8 @@ a{color:var(--cy)}
   <div class="row">
     <b>EL15-OPEN</b>
     <select id="tSel" aria-label="Transport">
-      <option value="ble">WebBLE (EL15_BLE)</option>
+      <option value="ble">WebBLE (Bluetooth LE)</option>
+      <option value="ble-all">WebBLE (All BLE devices)</option>
       <option value="serial">Web Serial (USB-C)</option>
       <option value="ws">WebSocket</option>
     </select>
@@ -41,6 +42,9 @@ a{color:var(--cy)}
     <span class="stat" id="st">Idle</span>
   </div>
   <button class="estop" id="bEstop">⏻ EMERGENCY LOAD OFF</button>
+</div>
+<div id="beacioHint" class="hide" style="background:#451a03;border-bottom:2px solid #f59e0b;color:#fde68a;padding:10px 14px;font:600 14px/1.4 system-ui,-apple-system,sans-serif">
+  Enable the <b>beacio</b> extension for this site in Safari's toolbar / Extensions settings, then reload the page.
 </div>
 <div id="prog">
   <div id="progTxt">Downloading console from EL15 LittleFS...</div>
@@ -58,7 +62,7 @@ a{color:var(--cy)}
 <script>
 (() => {
 const $ = id => document.getElementById(id);
-const FFF0 = 0xfff0, FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
+const FFF0 = '0000fff0-0000-1000-8000-00805f9b34fb', FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
 // P1 BLE command blocklist enforced per semicolon-delimited segment before wire TX
 const BLE_BLOCK = /^\s*:?(?:SYST(?:EM)?:)?(?:DIAG|OTA|DFU|WEB:(?:BEG|DAT|FIN|CLE))/i;
 const isBleBlocked = cmd => String(cmd || '').split(';').some(seg => BLE_BLOCK.test(seg));
@@ -240,13 +244,14 @@ async function disconnect(why) {
 
 $('bConn').onclick = () => {
   const mode = $('tSel').value;
-  if (mode === 'ble') {
+  if (mode === 'ble' || mode === 'ble-all') {
     if (!navigator.bluetooth) { $('beacio').classList.remove('hide'); setSt('No WebBLE'); return; }
+    $('beacioHint').classList.add('hide');
     // Synchronous requestDevice inside click handler (beacio / Safari mandatory)
-    const p = navigator.bluetooth.requestDevice({
-      filters: [{ services: [FFF0] }, { namePrefix: 'EL15' }],
-      optionalServices: [FFF0]
-    });
+    const opts = mode === 'ble-all'
+      ? { acceptAllDevices: true, optionalServices: [FFF0] }
+      : { filters: [{ services: [FFF0] }, { namePrefix: 'EL15' }], optionalServices: [FFF0] };
+    const p = navigator.bluetooth.requestDevice(opts);
     (async () => {
       try {
         bleDev = await p;
@@ -262,7 +267,11 @@ $('bConn').onclick = () => {
         bleRx.addEventListener('characteristicvaluechanged', onBleNotify);
         await bleRx.startNotifications();
         await onConnected('ble', 'BLE: ' + (bleDev.name || 'EL15'));
-      } catch (e) { setSt('BLE: ' + e.message); disconnect('Idle'); }
+      } catch (e) {
+        const msg = (e && (e.message || e.name)) || 'Error';
+        if (/not enabled Web Bluetooth|Reload this page/i.test(msg)) $('beacioHint').classList.remove('hide');
+        disconnect('BLE: ' + msg);
+      }
     })();
   } else if (mode === 'serial') {
     (async () => {
@@ -278,7 +287,10 @@ $('bConn').onclick = () => {
           if (tr === 'serial') disconnect('Serial closed');
         })();
         await onConnected('serial', 'USB-CDC Serial');
-      } catch (e) { setSt('Serial: ' + e.message); disconnect('Idle'); }
+      } catch (e) {
+        const msg = (e && (e.message || e.name)) || 'Error';
+        disconnect('Serial: ' + msg);
+      }
     })();
   } else {
     const u = $('wsUrl').value.trim() || 'ws://127.0.0.1:8080';

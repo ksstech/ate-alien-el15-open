@@ -36,12 +36,19 @@ def static_web_checks() -> tuple[bytes, int]:
     crc = zlib.crc32(gz) & 0xFFFFFFFF
     assert len(gz) <= 16384, f"console.html.gz too large: {len(gz)} B > 16384 B"
 
-    # Verify required Stage W1.2 / W2.3 invariants
+    # Verify required Stage W1.2 / W2.3 / W-P1 invariants
+    sw_txt = open(os.path.join(ROOT, "web", "sw.js"), "r", encoding="utf-8").read()
+    assert "el15-pwa-v2" in sw_txt and "fetch(ev.request)" in sw_txt, "sw.js: expected v2 network-first SW"
     for name, txt in (("console.html", console_txt), ("index.html", index_txt)):
         assert "navigator.bluetooth.requestDevice" in txt, f"{name}: missing requestDevice"
         assert "https://beacio.com/setup" in txt, f"{name}: missing beacio link"
+        assert "0000fff0-0000-1000-8000-00805f9b34fb" in txt, f"{name}: missing canonical 128-bit FFF0"
         assert "0000fff1-0000-1000-8000-00805f9b34fb" in txt, f"{name}: missing FFF1"
         assert "0000fff3-0000-1000-8000-00805f9b34fb" in txt, f"{name}: missing FFF3"
+        assert "WebBLE (Bluetooth LE)" in txt and "WebBLE (All BLE devices)" in txt, f"{name}: missing W-P1 BLE labels"
+        assert "acceptAllDevices: true" in txt, f"{name}: missing acceptAllDevices fallback"
+        assert "EL15_BLE" not in txt, f"{name}: hardcoded EL15_BLE label still present"
+        assert "not enabled Web Bluetooth" in txt, f"{name}: missing beacio enable hint"
         assert "addEventListener('characteristicvaluechanged'" in txt and ".startNotifications()" in txt
         assert txt.index("addEventListener('characteristicvaluechanged'") < txt.index(".startNotifications()"), (
             f"{name}: notify listener must be attached before startNotifications()"
