@@ -289,23 +289,23 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     return -3;
 }
 
-static bool bSeqInRngF(float fVal, float fLo, float fHi)
+static __attribute__((noinline)) int xSaveSeqInternal(el15_storage_t *psSt, el15_seq_cfg_t *psSeq)
 {
-    return isfinite(fVal) && fVal >= fLo && fVal <= fHi;
+    psSeq->u32Magic = el15SEQ_MAGIC;
+    for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
+        psSeq->asSteps[i].au8Pad[0] = 0U;
+        psSeq->asSteps[i].au8Pad[1] = 0U;
+        psSeq->asSteps[i].au8Pad[2] = 0U;
+    }
+    psSeq->u32Crc32 = el15_crc32(psSeq, offsetof(el15_seq_cfg_t, u32Crc32));
+    return xWriteAtomic(psSt, "/cfg/seq.tmp", "/cfg/seq.bin", psSeq, sizeof(*psSeq));
 }
 
 int xEl15StorageSaveSeq(el15_storage_t *psSt, const el15_seq_cfg_t *psSeq)
 {
     if (!psSt || !psSt->bMounted || !psSeq) return -1;
-    el15_seq_cfg_t sOut;
-    memset(&sOut, 0, sizeof(sOut));
-    sOut = *psSeq;
-    sOut.u32Magic = el15SEQ_MAGIC;
-    for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
-        memset(sOut.asSteps[i].au8Pad, 0, sizeof(sOut.asSteps[i].au8Pad));
-    }
-    sOut.u32Crc32 = el15_crc32(&sOut, offsetof(el15_seq_cfg_t, u32Crc32));
-    return xWriteAtomic(psSt, "/cfg/seq.tmp", "/cfg/seq.bin", &sOut, sizeof(sOut));
+    el15_seq_cfg_t sOut = *psSeq;
+    return xSaveSeqInternal(psSt, &sOut);
 }
 
 int xEl15StorageLoadSeq(el15_storage_t *psSt, el15_seq_cfg_t *psSeq)
@@ -319,29 +319,27 @@ int xEl15StorageLoadSeq(el15_storage_t *psSt, el15_seq_cfg_t *psSeq)
     return 0;
 }
 
-int xEl15StorageSaveSeqCtrl(el15_storage_t *psSt, const el15_ctrl_t *psCtrl)
+int __attribute__((noinline)) xEl15StorageSaveSeqCtrl(el15_storage_t *psSt, const el15_ctrl_t *psCtrl)
 {
     // P1 safety gate: zero Flash writes while load is ON
     if (!psSt || !psSt->bMounted || !psCtrl || psCtrl->load_on) return -1;
+    _Static_assert(offsetof(el15_tran_cfg_t, pwidth_s) - offsetof(el15_tran_cfg_t, level_a_a) == 4U * sizeof(float), "tran float block");
+    _Static_assert(offsetof(el15_seq_cfg_t, fTranPw_s) - offsetof(el15_seq_cfg_t, fTranA_A) == 4U * sizeof(float), "seq float block");
     el15_seq_cfg_t sSeq;
     memset(&sSeq, 0, sizeof(sSeq));
     sSeq.u8TranMode    = (uint8_t)psCtrl->tran.mode;
     sSeq.u8ListCount   = psCtrl->list.count;
     sSeq.u16ListRepeat = psCtrl->list.repeat;
-    sSeq.fTranA_A      = psCtrl->tran.level_a_a;
-    sSeq.fTranB_A      = psCtrl->tran.level_b_a;
-    sSeq.fTranFreq_Hz  = psCtrl->tran.freq_hz;
-    sSeq.fTranDuty_pct = psCtrl->tran.duty_pct;
-    sSeq.fTranPw_s     = psCtrl->tran.pwidth_s;
+    memcpy(&sSeq.fTranA_A, &psCtrl->tran.level_a_a, 5U * sizeof(float));
     for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
         sSeq.asSteps[i].u8Func      = (uint8_t)psCtrl->list.steps[i].func;
         sSeq.asSteps[i].fLevel      = psCtrl->list.steps[i].level;
         sSeq.asSteps[i].u32Dwell_ms = psCtrl->list.steps[i].dwell_ms;
     }
-    return xEl15StorageSaveSeq(psSt, &sSeq);
+    return xSaveSeqInternal(psSt, &sSeq);
 }
 
-int xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15_ctrl_t *psCtrl)
+int __attribute__((noinline)) xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15_ctrl_t *psCtrl)
 {
     if (!psSt || !psSt->bMounted || !psCtrl) return -1;
     el15_seq_cfg_t sSeq;
@@ -351,11 +349,15 @@ int xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15_ctrl_t *psCtrl)
     if (sSeq.u8TranMode <= (uint8_t)EL15_TRAN_TOGG) {
         psCtrl->tran.mode = (el15_tran_mode_e)sSeq.u8TranMode;
     }
-    if (bSeqInRngF(sSeq.fTranA_A,      EL15_CURR_MIN,      EL15_CURR_MAX))      psCtrl->tran.level_a_a = sSeq.fTranA_A;
-    if (bSeqInRngF(sSeq.fTranB_A,      EL15_CURR_MIN,      EL15_CURR_MAX))      psCtrl->tran.level_b_a = sSeq.fTranB_A;
-    if (bSeqInRngF(sSeq.fTranFreq_Hz,  EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX)) psCtrl->tran.freq_hz   = sSeq.fTranFreq_Hz;
-    if (bSeqInRngF(sSeq.fTranDuty_pct, EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX)) psCtrl->tran.duty_pct  = sSeq.fTranDuty_pct;
-    if (bSeqInRngF(sSeq.fTranPw_s,     EL15_TRAN_PW_MIN,   EL15_TRAN_PW_MAX))   psCtrl->tran.pwidth_s  = sSeq.fTranPw_s;
+    static const float k_afLo[5] = { EL15_CURR_MIN, EL15_CURR_MIN, EL15_TRAN_FREQ_MIN, EL15_TRAN_DUTY_MIN, EL15_TRAN_PW_MIN };
+    static const float k_afHi[5] = { EL15_CURR_MAX, EL15_CURR_MAX, EL15_TRAN_FREQ_MAX, EL15_TRAN_DUTY_MAX, EL15_TRAN_PW_MAX };
+    const float *pfSrc = &sSeq.fTranA_A;
+    float       *pfDst = &psCtrl->tran.level_a_a;
+    for (uint8_t i = 0U; i < 5U; i++) {
+        if (isfinite(pfSrc[i]) && pfSrc[i] >= k_afLo[i] && pfSrc[i] <= k_afHi[i]) {
+            pfDst[i] = pfSrc[i];
+        }
+    }
     psCtrl->tran.active_lvl = (uint8_t)EL15_TRAN_LVL_OFF;
 
     if (sSeq.u8ListCount >= 1U && sSeq.u8ListCount <= EL15_LIST_MAX_STEPS) {
@@ -366,8 +368,7 @@ int xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15_ctrl_t *psCtrl)
     }
     for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
         const el15_seq_step_t *psIn = &sSeq.asSteps[i];
-        if (psIn->u8Func <= (uint8_t)EL15_FUNC_POW &&
-            bEl15ListStepValidHw((el15_func_e)psIn->u8Func, psIn->fLevel, psIn->u32Dwell_ms)) {
+        if (bEl15ListStepValidHw((el15_func_e)psIn->u8Func, psIn->fLevel, psIn->u32Dwell_ms)) {
             psCtrl->list.steps[i].func     = (el15_func_e)psIn->u8Func;
             psCtrl->list.steps[i].level    = psIn->fLevel;
             psCtrl->list.steps[i].dwell_ms = psIn->u32Dwell_ms;

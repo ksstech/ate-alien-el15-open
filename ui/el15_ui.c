@@ -479,7 +479,7 @@ static __attribute__((noinline)) void vDrawHeroViState(el15_strip_t *psSt, const
                     (psCtrl->meas.meas_i < 10.0f) ? 4U : 3U, "A");
     if (bStateFocused) {
         vEl15StripRoundCard(psSt, 248, 23, 68, 47, COL_CARD_HI, COL_SEL);
-        vEl15StripRectOutline(psSt, 249, 24, 66, 45, COL_SEL);
+        vEl15StripRoundCard(psSt, 249, 24, 66, 45, COL_CARD_HI, COL_SEL);
     } else {
         vEl15StripRoundRect(psSt, 248, 23, 68, 47, COL_CARD);
     }
@@ -554,8 +554,7 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
 {
     uint8_t u8F = psUi->u8Focus % 7U;
     uint8_t u8Cnt = (psCtrl->list.count >= 1U && psCtrl->list.count <= EL15_LIST_MAX_STEPS) ? psCtrl->list.count : 1U;
-    bool bStepInline = !psCtrl->list.running && !psCtrl->load_on &&
-                       psUi->sInline.bActive && psUi->sInline.u8Row == 3U && u8F == 3U;
+    bool bStepInline = !psCtrl->load_on && psUi->sInline.bActive && psUi->sInline.u8Row == 3U && u8F == 3U;
     uint8_t u8Sel = psCtrl->list.running ? (psCtrl->list.active_step % u8Cnt)
                   : (bStepInline         ? ((uint8_t)(psUi->sInline.i32Draft & 0x0F) % u8Cnt)
                                          : (psUi->u8SubAction % u8Cnt));
@@ -609,14 +608,10 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
             else                            { snprintf(acBuf, sizeof(acBuf), "%lus", (unsigned long)u32S); u16Bc = COL_POW; }
         } else if (i == 3U) {
             pcT = "STEP #";
-            if (bStepInline) {
-                snprintf(acBuf, sizeof(acBuf), "◀ S%u %s ▶", (unsigned)(u8Sel + 1U), pcFuncTag(eDispFunc));
-                u16Tc = COL_WARN;
-                u16Bc = COL_WARN;
-            } else {
-                snprintf(acBuf, sizeof(acBuf), "S%u %s", (unsigned)(u8Sel + 1U), pcFuncTag(eDispFunc));
-                u16Bc = COL_GOOD;
-            }
+            snprintf(acBuf, sizeof(acBuf), bStepInline ? "◀ S%u %s ▶" : "S%u %s",
+                     (unsigned)(u8Sel + 1U), pcFuncTag(eDispFunc));
+            if (bStepInline) u16Tc = COL_WARN;
+            u16Bc = bStepInline ? COL_WARN : COL_GOOD;
         } else if (i == 4U) {
             static const char *const kU[4] = { "A", "V", "Ω", "W" };
             pcT = (u8CurCf == 2U) ? "ERR!" : ((u8CurCf == 1U) ? ">OxP!" : "LEVEL");

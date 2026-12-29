@@ -688,42 +688,20 @@ static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
-static __attribute__((noinline)) uint32_t u32ToMilli(float fV)
-{
-    return (uint32_t)(fV * 1000.0f + 0.5f);
-}
-
 static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
     if (!s_sEnv.psProf || !s_ctrl) return -221;
     uint8_t u8Slot = (uint8_t)psV[0].i;
-    el15_profile_t sP;
-    memset(&sP, 0, sizeof(sP));
+    const char *pcName = NULL;
     if (bScpiGiven(psC, 1)) {
         if (!bValidProfName(psV[1].s)) return -222;
-        strncpy(sP.acName, psV[1].s, el15PROF_NAME_MAX - 1U);
+        pcName = psV[1].s;
     } else if (s_sEnv.psProf->asProf[u8Slot].u8Valid) {
-        strncpy(sP.acName, s_sEnv.psProf->asProf[u8Slot].acName, el15PROF_NAME_MAX - 1U);
-    } else {
-        snprintf(sP.acName, sizeof(sP.acName), "PROF P%u", (unsigned)u8Slot);
+        pcName = s_sEnv.psProf->asProf[u8Slot].acName;
     }
-    sP.eFunc         = s_ctrl->func;
-    sP.eOpMode       = s_ctrl->opmode;
-    sP.u32Set_mV     = u32ToMilli(s_ctrl->volt_v);
-    sP.u32Set_mA     = u32ToMilli(s_ctrl->opmode == EL15_OPMODE_BATT ? s_ctrl->batt_a : s_ctrl->curr_a);
-    sP.u32Set_mOhm   = u32ToMilli(s_ctrl->res_ohm);
-    sP.u32Set_mW     = u32ToMilli(s_ctrl->pow_w);
-    sP.u32Ovp_mV     = u32ToMilli(s_ctrl->safety.cfg.ovp_v);
-    sP.u32Ocp_mA     = u32ToMilli(s_ctrl->safety.cfg.ocp_a);
-    sP.u32Opp_mW     = u32ToMilli(s_ctrl->safety.cfg.opp_w);
-    sP.u16Otp_degC   = (uint16_t)(s_ctrl->safety.cfg.otp_c + 0.5f);
-    sP.u32Uvp_mV     = s_ctrl->safety.cfg.uvp_enabled ? u32ToMilli(s_ctrl->safety.cfg.uvp_v) : 0U;
-    sP.u32BattCut_mV = u32ToMilli(s_ctrl->batt_cutoff_v);
-    sP.u32DcrI1_mA   = u32ToMilli(s_ctrl->dcr_i1_a);
-    sP.u32DcrI2_mA   = u32ToMilli(s_ctrl->dcr_i2_a);
-    sP.u8Sense4W     = s_ctrl->remote_sense ? 1U : 0U;
-    sP.u8Valid       = 1U;
+    el15_profile_t sP;
+    vEl15ProfFromCtrl(&sP, s_ctrl, pcName, u8Slot);
     if (xEl15ProfSave(s_sEnv.psProf, u8Slot, &sP) != 0) return -221;
     if (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
         (void)xEl15StorageSaveProfiles(s_sEnv.psStorage, s_sEnv.psProf);

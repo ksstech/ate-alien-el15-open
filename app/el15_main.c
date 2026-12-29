@@ -612,18 +612,9 @@ static bool bPersistSettingsCb(void *pvUd)
     return bPersistSettings();
 }
 
-static __attribute__((noinline)) bool bPersistSeq(void)
-{
-    if (!g_sStorage.bMounted || g_sCtrl.load_on) return false;
-    WDT_CMD = WDT_CMD_RELOAD;
-    int iRv = xEl15StorageSaveSeqCtrl(&g_sStorage, &g_sCtrl);
-    WDT_CMD = WDT_CMD_RELOAD;
-    return (iRv == 0);
-}
-
 static __attribute__((noinline)) void vPersistSeqToast(void)
 {
-    bool bOk = bPersistSeq();
+    bool bOk = (xEl15StorageSaveSeqCtrl(&g_sStorage, &g_sCtrl) == 0);
     vShowToast(bOk ? "Saved" : "Applied (RAM)", bOk);
 }
 
@@ -983,28 +974,7 @@ static void vActivateProfileSlot(uint8_t u8Slot)
 static __attribute__((noinline)) void vSaveCurrentToProfileSlot(uint8_t u8Slot, const char *pcName)
 {
     el15_profile_t sP;
-    memset(&sP, 0, sizeof(sP));
-    if (pcName && pcName[0]) {
-        strncpy(sP.acName, pcName, el15PROF_NAME_MAX - 1U);
-    } else {
-        snprintf(sP.acName, sizeof(sP.acName), "PROF P%u", (unsigned)u8Slot);
-    }
-    sP.eFunc         = g_sCtrl.func;
-    sP.eOpMode       = g_sCtrl.opmode;
-    sP.u32Set_mV     = (uint32_t)(g_sCtrl.volt_v * 1000.0f + 0.5f);
-    sP.u32Set_mA     = (uint32_t)((g_sCtrl.opmode == EL15_OPMODE_BATT ? g_sCtrl.batt_a : g_sCtrl.curr_a) * 1000.0f + 0.5f);
-    sP.u32Set_mOhm   = (uint32_t)(g_sCtrl.res_ohm * 1000.0f + 0.5f);
-    sP.u32Set_mW     = (uint32_t)(g_sCtrl.pow_w * 1000.0f + 0.5f);
-    sP.u32Ovp_mV     = (uint32_t)(g_sCtrl.safety.cfg.ovp_v * 1000.0f + 0.5f);
-    sP.u32Ocp_mA     = (uint32_t)(g_sCtrl.safety.cfg.ocp_a * 1000.0f + 0.5f);
-    sP.u32Opp_mW     = (uint32_t)(g_sCtrl.safety.cfg.opp_w * 1000.0f + 0.5f);
-    sP.u16Otp_degC   = (uint16_t)(g_sCtrl.safety.cfg.otp_c + 0.5f);
-    sP.u32Uvp_mV     = g_sCtrl.safety.cfg.uvp_enabled ? (uint32_t)(g_sCtrl.safety.cfg.uvp_v * 1000.0f + 0.5f) : 0U;
-    sP.u32BattCut_mV = (uint32_t)(g_sCtrl.batt_cutoff_v * 1000.0f + 0.5f);
-    sP.u32DcrI1_mA   = (uint32_t)(g_sCtrl.dcr_i1_a * 1000.0f + 0.5f);
-    sP.u32DcrI2_mA   = (uint32_t)(g_sCtrl.dcr_i2_a * 1000.0f + 0.5f);
-    sP.u8Sense4W     = g_sCtrl.remote_sense ? 1U : 0U;
-    sP.u8Valid       = 1U;
+    vEl15ProfFromCtrl(&sP, &g_sCtrl, pcName, u8Slot);
     if (xEl15ProfSave(&g_sProf, u8Slot, &sP) == 0) {
         vPersistProfileToast();
     }
@@ -1456,17 +1426,19 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
             }
             break;
         }
-        if (u8Key == (uint8_t)el15KEY_LEFT) {
-            g_sUi.u8Focus = (u8F == 0U) ? 6U : (uint8_t)(u8F - 1U);
-            break;
-        } else if (u8Key == (uint8_t)el15KEY_RIGHT) {
-            g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 7U);
-            break;
-        } else if (u8Key == (uint8_t)el15KEY_UP) {
-            g_sUi.u8Focus = (u8F == 6U) ? 5U : ((u8F < 3U) ? 6U : (uint8_t)(u8F - 3U));
-            break;
-        } else if (u8Key == (uint8_t)el15KEY_DOWN) {
-            g_sUi.u8Focus = (u8F == 6U) ? 2U : ((u8F >= 3U) ? 6U : (uint8_t)(u8F + 3U));
+        // Compact 4x7 2D focus map for {LEFT, RIGHT, UP, DOWN} across cards 0..5 + hero box 6
+        static const uint8_t k_au8ListNav[4][7] = {
+            { 6U, 0U, 1U, 2U, 3U, 4U, 5U }, // LEFT
+            { 1U, 2U, 3U, 4U, 5U, 6U, 0U }, // RIGHT
+            { 6U, 6U, 6U, 0U, 1U, 2U, 5U }, // UP
+            { 3U, 4U, 5U, 6U, 6U, 6U, 2U }, // DOWN
+        };
+        int8_t i8Dir = (u8Key == (uint8_t)el15KEY_LEFT)  ? 0 :
+                       (u8Key == (uint8_t)el15KEY_RIGHT) ? 1 :
+                       (u8Key == (uint8_t)el15KEY_UP)    ? 2 :
+                       (u8Key == (uint8_t)el15KEY_DOWN)  ? 3 : -1;
+        if (i8Dir >= 0) {
+            g_sUi.u8Focus = k_au8ListNav[(uint8_t)i8Dir][u8F];
             break;
         }
         if (u8Key == (uint8_t)el15KEY_OK) {

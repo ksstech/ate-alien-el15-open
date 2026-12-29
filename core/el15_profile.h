@@ -49,6 +49,7 @@ typedef struct {
 
 void                  vEl15ProfInit(el15_prof_store_t *psStore);
 int                   xEl15ProfSave(el15_prof_store_t *psStore, uint8_t u8Idx, const el15_profile_t *psProf);
+void                  vEl15ProfFromCtrl(el15_profile_t *psOut, const el15_ctrl_t *psCtrl, const char *pcName, uint8_t u8Slot);
 int                   xEl15ProfDelete(el15_prof_store_t *psStore, uint8_t u8Idx);
 int                   xEl15ProfSelect(el15_prof_store_t *psStore, uint8_t u8Idx, el15_ctrl_t *psCtrl);
 uint8_t               u8El15ProfStepValid(const el15_prof_store_t *psStore, uint8_t u8Cur, int8_t i8Dir);

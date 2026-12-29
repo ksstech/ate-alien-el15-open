@@ -112,7 +112,7 @@ arm-fw: | build
 	for f in $(ARM_NOLTO_SRCS); do \
 		$(ARM_CC) $(ARM_FLAGS) -c $$f -o build/arm_obj_atk$(ATK_PROTO)/$$(basename $$f .c).o || exit 1; \
 	done
-	$(ARM_CC) $(ARM_FLAGS) -flto=auto -fno-jump-tables $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
+	$(ARM_CC) $(ARM_FLAGS) -flto=auto -flto-partition=one -fno-jump-tables $(ARM_LDFLAGS) -Wl,-Map=build/el15_open.map \
 		build/arm_obj_atk$(ATK_PROTO)/*.o \
 		$(ARM_LTO_SRCS) \
 		-o build/el15_open.elf -lgcc
