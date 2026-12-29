@@ -17,7 +17,7 @@
 
 Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `EOPB0 = 0xFE`) and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md), [el15_flash_nzw.h](../bsp/at32f403a/el15_flash_nzw.h)):
 - With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash.
-- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete open firmware (**pinned CI `14.2.rel1`:** `124,340 B` / `121.4 KiB` with `ATK_PROTO=1`, `122,536 B` / `119.7 KiB` with `ATK_PROTO=0`; **local GCC `16.2`:** `123,968 B` / `122,184 B`) fits inside the **`124 KiB` (`126,976 B`) ZW app slot** with **`2,636 B` (`2.57 KiB`) / `4,440 B` (`4.34 KiB`) free** (CI `14.2.rel1`) using `-flto=auto -flto-partition=one`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, strip-sliced UI rendering (`P4-RT-01`), and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
+- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete open firmware (**pinned CI `14.2.rel1`:** `124,900 B` / `122.0 KiB` with `ATK_PROTO=1`, `123,096 B` / `120.2 KiB` with `ATK_PROTO=0`; **local GCC `16.2`:** `124,520 B` / `122,752 B`) fits inside the **`124 KiB` (`126,976 B`) ZW app slot** with **`2,076 B` (`2.03 KiB`) / `3,880 B` (`3.79 KiB`) free** (CI `14.2.rel1`) using `-flto=auto -flto-partition=one`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, strip-sliced UI rendering (`P4-RT-01`), and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
 
 | Region | Address Range | Size | Wait States | Owner / Purpose |
 | --- | --- | --- | --- | --- |
@@ -141,11 +141,11 @@ Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `E
   - Direct XMC LCD strip buffer (`320 × 16` RGB565, Option A): **`10,240 B` (`10.0 KiB`)**
   - Guaranteed main stack (`._user_stack`): **`8,196 B` (`8.0 KiB`)**
   - P1-safe RAM session log producer (`g_sSessLog`, `256 × 24 B` records + header): **`6,168 B` (`6.0 KiB`)**
-  - Transport rings (`USB` + `BT`), SCPI contexts (`2` channels, `16`-deep error queues), LittleFS static buffers (`-DLFS_NO_MALLOC`), dedicated `256 B` OTA cache, `.ramfunc` (`780 B`), `.data` (`296 B`), UI state (`g_sUiFrame = 20 B`, `sInline = 8 B`), web bundle metadata (`32 B`), and control/`TRAN`/`LIST`/profile/cal structs: **`14,344 B` (`14.0 KiB`)**
-  - **Total verified static SRAM (`EL15_PERF=0`):** **`165,924 B` (`162.0 KiB`, `72.3%`)** — zero heap, **`63,452 B` (`62.0 KiB`) free** (`+120 B` when `EL15_PERF=1`).
+  - Transport rings (`USB` + `BT`), SCPI contexts (`2` channels, `16`-deep error queues), LittleFS static buffers (`-DLFS_NO_MALLOC`), dedicated `256 B` OTA cache, `.ramfunc` (`780 B`), `.data` (`296 B`), UI state (`g_sUiFrame = 20 B`, `sInline = 8 B`), web bundle metadata (`32 B`), fan soft-start state (`8 B`), and control/`TRAN`/`LIST`/profile/cal structs: **`14,352 B` (`14.0 KiB`)**
+  - **Total verified static SRAM (`EL15_PERF=0`):** **`165,932 B` (`162.0 KiB`, `72.3%`)** — zero heap, **`63,444 B` (`62.0 KiB`) free** (`+120 B` when `EL15_PERF=1`).
 - **Flash usage** (of `124 KiB` = `126,976 B` ZW app slot, matching Section 0):
-  - **Pinned CI `14.2.rel1` (`EL15_PERF=0`):** **`124,340 B` (`121.4 KiB`, `2,636 B` / `2.57 KiB` free)** with `ATK_PROTO=1`, **`122,536 B` (`119.7 KiB`, `4,440 B` / `4.34 KiB` free)** with `ATK_PROTO=0` (`125,100 B` with `EL15_PERF=1`; `el15_dumper.bin = 3,524 B`).
-  - **Local GCC `16.2` (`EL15_PERF=0`):** **`123,968 B` (`121.1 KiB`, `3,008 B` / `2.94 KiB` free)** with `ATK_PROTO=1`, **`122,184 B` (`119.3 KiB`, `4,792 B` / `4.68 KiB` free)** with `ATK_PROTO=0`.
+  - **Pinned CI `14.2.rel1` (`EL15_PERF=0`):** **`124,900 B` (`122.0 KiB`, `2,076 B` / `2.03 KiB` free)** with `ATK_PROTO=1`, **`123,096 B` (`120.2 KiB`, `3,880 B` / `3.79 KiB` free)** with `ATK_PROTO=0` (`125,604 B` with `EL15_PERF=1`; `el15_dumper.bin = 3,524 B`).
+  - **Local GCC `16.2` (`EL15_PERF=0`):** **`124,520 B` (`121.6 KiB`, `2,456 B` / `2.40 KiB` free)** with `ATK_PROTO=1`, **`122,752 B` (`119.9 KiB`, `4,224 B` / `4.13 KiB` free)** with `ATK_PROTO=0`.
 
 ---
 

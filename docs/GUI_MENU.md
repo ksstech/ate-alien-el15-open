@@ -47,7 +47,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
                                ├─ 4. PROFILES  ── P0..P7 NVS Load / Direct Field Editor (`EDIT PROFILE P#`)
                                ├─ 5. SENSE     ── 2-Wire (INT) / 4-Wire XT30 (EXT) toggle
                                ├─ 6. COMM      ── USB-CDC / BT (BLE+SPP) / Name / Failsafe
-                               ├─ 7. SYSTEM    ── Brightness, Dim, Saver, Buzzer, Boot Mode, *RST
+                               ├─ 7. SYSTEM    ── Brightness, Dim, Saver, Buzzer, Boot Mode, Auto Timer, *RST
                                └─ 8. DIAG      ── About, IDN, SYST:DIAG Unlock, SCPI HELP (9 Topics), DFU
 ```
 
@@ -69,7 +69,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 └────────────────────────────────────────────────────────────────┘
 ```
 - **Left column (large hero digits):** Live `V`, `I`, `W`, `Ω` (5-digit `V`/`I`).
-- **Right column:** Active setpoint, active protection summary, elapsed time, `Ah`/`Wh`.
+- **Right column:** Active setpoint, active protection summary, elapsed time (or `T00:00:00` countdown in `COL_POW` when `Auto Timer` is armed; `BATT` middle bar and `TRAN` top-right hero label `T<sec>s` surface the active timer similarly), `Ah`/`Wh`.
 - **Bottom hint bar (20 px, `y = 150..169`):** Context-sensitive soft-key hints.
 
 ### B. `MODE` Submenu (8-Mode Scrollable List with 3 px Scrollbar & Profile Banner)
@@ -81,7 +81,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - `BATT (Capacity Test)` — enters battery discharge view with `Ah`, `Wh`, cutoff voltage
 - `DCR (Internal Resistance)` — 2-step pulse measurement returning `mΩ`
 - `TRAN (Dynamic Pulse)` — Hardware `TMR5` (`10 µs` tick) CC transient load (`CONT` `0.1–500 Hz` / `1–99%` duty, `PULS` `1 ms–10 s` one-shot, `TOGG` `A ↔ B` toggle) with 2×3 borderless cards (`MODE`, `LVL A`, `LVL B`, timing/`TRIG ▶`, `PLOT ▶`), live `OFF`/`LVL A`/`LVL B` status pill, and automatic Load-OFF persistence to LittleFS `/cfg/seq.bin`
-- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence persisted to LittleFS `/cfg/seq.bin` (Load-OFF gated; `*RST` resets volatile working state without erasing `/cfg/seq.bin`), with repeat (`0 = INF`, `1..9999`), volatile timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps (top-right red `CHECK` + `S# OxP` pill and per-step red `>OxP!`/`ERR!` on offending `LEVEL` cards while Load is OFF), live active-step tracking while running (preserving edited step index on stop), and a `7`-item Focus Ring (`0..5` = 2×3 cards `STEPS`/`REPEAT`/`TIMER`/`STEP #`/`LEVEL`/`DWELL`, `6` = top-right `STATE`/`CHECK` hero box with `2 px` cyan Focus Ring):
+- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence (`0.05..86400.00 s` dwell, exact `7`-digit `10 ms` integer popover) persisted to LittleFS `/cfg/seq.bin` (Load-OFF gated; `*RST` resets volatile working state without erasing `/cfg/seq.bin`), with repeat (`0 = INF`, `1..9999`), volatile timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps (top-right red `CHECK` + `S# OxP` pill and per-step red `>OxP!`/`ERR!` on offending `LEVEL` cards while Load is OFF), live active-step tracking while running (preserving edited step index on stop), and a `7`-item Focus Ring (`0..5` = 2×3 cards `STEPS`/`REPEAT`/`TIMER`/`STEP #`/`LEVEL`/`DWELL`, `6` = top-right `STATE`/`CHECK` hero box with `2 px` cyan Focus Ring):
   - **Card `3` (`STEP #`, Load OFF):** Pressing `OK` enters amber `◀ S# MODE ▶` inline stepper (`◀/▶` step backward/forward modulo `STEPS`, `▲/▼` cycle `CC ↔ CV ↔ CR ↔ CP`, `OK` confirm & persist `/cfg/seq.bin` if mode changed, `↩` cancel restoring pre-edit step/mode); `Hold OK >= 1.0 s` remains a direct `CC→CV→CR→CP` shortcut.
   - **Focus `6` (Top-Right `STATE` / `CHECK` Hero Box):** When clean (`STATE IDLE` / running), `OK` opens `PLOT` and `Hold OK` opens `PROTECT` (`OK Plot  HoldOK Prot  ↩ Mode`). When a step conflicts (`CHECK S# OxP`), `OK` opens `PROTECT` and `Hold OK` opens `PLOT` (`OK Prot  HoldOK Plot  ↩ Mode`). Returning via `↩` restores `LIST` focus `6`.
 
@@ -111,14 +111,15 @@ Unified inline stepper on editable rows (`Bluetooth`, `BT Disconnect Failsafe`, 
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety default) — `◀/▶` step, `OK` save
 - `Kelvin Sense`: `2-Wire (INT)` / `4-Wire (EXT)` (`VOLT:SENS`) — `◀/▶` step, `OK` save
 
-### F. `SYSTEM` Submenu
-Unified inline stepper on rows `0–4` (`Brightness`, `Dim Level`, `Screen Saver`, `Buzzer`, `Boot Screen`): `◀ / ▶` steps in RAM with live backlight PWM preview on `Brightness` and live piezo tone preview on `Buzzer` (zero Flash writes), `OK` confirms and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts immediately.
+### F. `SYSTEM` Submenu (`7`-Row Scrollable List with `3 px` Scrollbar)
+Unified inline stepper on rows `0–4` (`Brightness`, `Dim Level`, `Screen Saver`, `Buzzer`, `Boot Screen`): `◀ / ▶` steps in RAM with live backlight PWM preview on `Brightness` and live piezo tone preview on `Buzzer` (zero Flash writes), `OK` confirms and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts immediately. A `3 px` vertical scrollbar at `x = 313` indicates the `6/7` visible scroll window.
 - `Brightness (Active)`: `1 – 10` (`TMR3_CH4` `PC9` PWM: `19% – 100%`, default `7` = `73%`) — `◀/▶` live preview, `OK` save
 - `Dim Level`: `0 – 10` (default `1` = `19%`; `0` = backlight OFF) — `◀/▶` step, `OK` save
 - `Dim / Screen Saver Period`: `OFF / 1 / 5 / 10 / 30 min` — `◀/▶` step, `OK` save
 - `Auto-Wakeup Triggers`: Immediate full-brightness wake on **alarm/trip**, **system error**, **end of timed test cycle** (timer / battery cutoff / LIST), or **any key press** (first key press wakes only and does not toggle Load ON)
 - `Buzzer`: `OFF / 1 – 4` — `◀/▶` live tone preview, `OK` save
 - `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` / `TRAN` / `LIST` — `◀/▶` step, `OK` save (Load always boots OFF)
+- `Auto Timer`: `OFF` / `1 – 86400 s` (volatile RAM-only auto-stop timer across `CC`/`CV`/`CR`/`CP`/`BATT`/`TRAN`/`LIST`; `OK` opens `EDIT_TIMER_S` popover while Load OFF, blocked with `"Stop load to edit"` while Load ON)
 - `Test Profiles / State Slots`: Load or directly edit 8 persisted NVS profiles (`P0..P7`, CRC32 verified) via `MENU → PROFILES → EDIT` (`Mode` and `Sense 2W/4W` use the same `◀/▶` step + `OK` save + `↩` cancel inline stepper; numeric setpoints/limits and `Name` open popovers)
 - `Factory Reset (*RST)`: Restores defaults & persists on `OK`
 
