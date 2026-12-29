@@ -1775,9 +1775,6 @@ int main(void)
     g_sHwDiag.u8CalFlags = (uint8_t)((g_sCal.bLoadedFromOem ? 1U : 0U) |
                                      (g_sCal.bDacLoadedFromOem ? 2U : 0U) |
                                      (bUidFromOem ? 4U : 0U));
-    // C-02: Set dynamic per-unit USB serial descriptor BEFORE enabling USB D+ pull-up
-    vEl15UsbdCdcSetSerial(g_sCtrl.serial);
-    vEl15UsbdCdcInit();
 
     snprintf(g_acIdn, sizeof(g_acIdn), "ALIENTEK,EL15-OPEN,%s,%s-HW%u.%u",
              g_sCtrl.serial, EL15_FW_VERSION,
@@ -1817,6 +1814,10 @@ int main(void)
     vEl15BspBtBindRing(&g_sBtRing); // A-08: Enable interrupt-driven USART1 RX ring
     vScpiAsmInit(&g_sUsbAsm);
     vScpiAsmInit(&g_sBtAsm);
+
+    // C-02 + P2: Enable USB D+ pull-up only after LittleFS mount, first LCD frame, and rings are ready
+    vEl15UsbdCdcSetSerial(g_sCtrl.serial);
+    vEl15UsbdCdcInit();
 
     memset(&g_sUsbCtx, 0, sizeof(g_sUsbCtx));
     g_sUsbCtx.pfWrite = xUsbWrite; g_sUsbCtx.Chan = 0;
