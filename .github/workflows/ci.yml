@@ -52,11 +52,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install pinned Arm GNU Toolchain (14.2.rel1)
+      - name: Install pinned Arm GNU Toolchain (15.2.rel1)
         env:
-          ARM_TC_VER: 14.2.rel1
-          ARM_TC_ARCHIVE: arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz
-          ARM_TC_SHA256: 62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823
+          ARM_TC_VER: 15.2.rel1
+          ARM_TC_ARCHIVE: arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz
+          ARM_TC_SHA256: 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
         run: |
           curl -fsSL "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TC_VER}/binrel/${ARM_TC_ARCHIVE}" -o "/tmp/${ARM_TC_ARCHIVE}"
           echo "${ARM_TC_SHA256}  /tmp/${ARM_TC_ARCHIVE}" | sha256sum -c -

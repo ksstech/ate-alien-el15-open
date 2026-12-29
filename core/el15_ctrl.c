@@ -193,81 +193,59 @@ void el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void))
 
 bool bEl15ListStepValidHw(el15_func_e func, float level, uint32_t dwell_ms)
 {
-    if (!isfinite(level) || dwell_ms < EL15_LIST_DWELL_MIN_MS || dwell_ms > EL15_LIST_DWELL_MAX_MS) {
+    static const float kMin[4] = { EL15_CURR_MIN, EL15_VOLT_MIN, EL15_RES_MIN, EL15_POW_MIN };
+    static const float kMax[4] = { EL15_CURR_MAX, EL15_VOLT_MAX, EL15_RES_MAX, EL15_POW_MAX };
+    uint8_t u8F = (uint8_t)func;
+    if (u8F >= 4U || !isfinite(level) || dwell_ms < EL15_LIST_DWELL_MIN_MS || dwell_ms > EL15_LIST_DWELL_MAX_MS) {
         return false;
     }
-    switch (func) {
-    case EL15_FUNC_CURR: return level >= EL15_CURR_MIN && level <= EL15_CURR_MAX;
-    case EL15_FUNC_VOLT: return level >= EL15_VOLT_MIN && level <= EL15_VOLT_MAX;
-    case EL15_FUNC_RES:  return level >= EL15_RES_MIN  && level <= EL15_RES_MAX;
-    case EL15_FUNC_POW:  return level >= EL15_POW_MIN  && level <= EL15_POW_MAX;
-    default:             return false;
-    }
+    return (level >= kMin[u8F] && level <= kMax[u8F]);
 }
 
 bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
 {
-    if (!c) {
-        return false;
-    }
+    if (!c) return false;
+    const char *pcErr = NULL;
+    float fOcp = c->safety.cfg.ocp_a + 1e-5f;
+    float fOvp = c->safety.cfg.ovp_v + 1e-5f;
+    float fOpp = c->safety.cfg.opp_w + 1e-5f;
+
     if (c->opmode == EL15_OPMODE_FIXED) {
-        if (c->func == EL15_FUNC_VOLT && c->volt_v > c->safety.cfg.ovp_v + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "SET > OVP!";
-            return true;
-        }
-        if (c->func == EL15_FUNC_CURR && c->curr_a > c->safety.cfg.ocp_a + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "SET > OCP!";
-            return true;
-        }
-        if (c->func == EL15_FUNC_POW && c->pow_w > c->safety.cfg.opp_w + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "SET > OPP!";
-            return true;
-        }
+        if (c->func == EL15_FUNC_VOLT && c->volt_v > fOvp)      pcErr = "SET > OVP!";
+        else if (c->func == EL15_FUNC_CURR && c->curr_a > fOcp) pcErr = "SET > OCP!";
+        else if (c->func == EL15_FUNC_POW  && c->pow_w  > fOpp) pcErr = "SET > OPP!";
     } else if (c->opmode == EL15_OPMODE_BATT) {
-        if (c->batt_a > c->safety.cfg.ocp_a + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "DISCH > OCP!";
-            return true;
-        }
-        if (c->batt_cutoff_v > c->safety.cfg.ovp_v + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "CUT > OVP!";
-            return true;
-        }
+        if (c->batt_a > fOcp)             pcErr = "DISCH > OCP!";
+        else if (c->batt_cutoff_v > fOvp) pcErr = "CUT > OVP!";
     } else if (c->opmode == EL15_OPMODE_DCR) {
-        if (c->dcr_i1_a > c->safety.cfg.ocp_a + 1e-5f || c->dcr_i2_a > c->safety.cfg.ocp_a + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "PULSE > OCP!";
-            return true;
-        }
+        if (c->dcr_i1_a > fOcp || c->dcr_i2_a > fOcp) pcErr = "PULSE > OCP!";
     } else if (c->opmode == EL15_OPMODE_TRAN) {
-        if (c->tran.level_a_a > c->safety.cfg.ocp_a + 1e-5f || c->tran.level_b_a > c->safety.cfg.ocp_a + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "TRAN > OCP!";
-            return true;
-        }
-        if (c->tran.level_a_a > EL15_CURR_MAX + 1e-5f || c->tran.level_b_a > EL15_CURR_MAX + 1e-5f) {
-            if (ppcMsg) *ppcMsg = "TRAN > MAX!";
-            return true;
-        }
-        if (c->tran.level_a_a <= 0.0f && c->tran.level_b_a <= 0.0f) {
-            if (ppcMsg) *ppcMsg = "TRAN I=0!";
-            return true;
+        if (c->tran.level_a_a > fOcp || c->tran.level_b_a > fOcp) {
+            pcErr = "TRAN > OCP!";
+        } else if (c->tran.level_a_a > EL15_CURR_MAX + 1e-5f || c->tran.level_b_a > EL15_CURR_MAX + 1e-5f) {
+            pcErr = "TRAN > MAX!";
+        } else if (c->tran.level_a_a <= 0.0f && c->tran.level_b_a <= 0.0f) {
+            pcErr = "TRAN I=0!";
         }
     } else if (c->opmode == EL15_OPMODE_LIST) {
         if (c->list.count < 1U || c->list.count > EL15_LIST_MAX_STEPS) {
-            if (ppcMsg) *ppcMsg = "LIST ERR!";
-            return true;
-        }
-        for (uint8_t i = 0U; i < c->list.count; i++) {
-            const el15_list_step_t *s = &c->list.steps[i];
-            if (!bEl15ListStepValidHw(s->func, s->level, s->dwell_ms)) {
-                if (ppcMsg) *ppcMsg = "LIST ERR!";
-                return true;
-            }
-            if ((s->func == EL15_FUNC_CURR && s->level > c->safety.cfg.ocp_a + 1e-5f) ||
-                (s->func == EL15_FUNC_VOLT && s->level > c->safety.cfg.ovp_v + 1e-5f) ||
-                (s->func == EL15_FUNC_POW  && s->level > c->safety.cfg.opp_w + 1e-5f)) {
-                if (ppcMsg) *ppcMsg = "LIST > OxP!";
-                return true;
+            pcErr = "LIST ERR!";
+        } else {
+            for (uint8_t i = 0U; i < c->list.count && !pcErr; i++) {
+                const el15_list_step_t *s = &c->list.steps[i];
+                if (!bEl15ListStepValidHw(s->func, s->level, s->dwell_ms)) {
+                    pcErr = "LIST ERR!";
+                } else if ((s->func == EL15_FUNC_CURR && s->level > fOcp) ||
+                           (s->func == EL15_FUNC_VOLT && s->level > fOvp) ||
+                           (s->func == EL15_FUNC_POW  && s->level > fOpp)) {
+                    pcErr = "LIST > OxP!";
+                }
             }
         }
+    }
+    if (pcErr) {
+        if (ppcMsg) *ppcMsg = pcErr;
+        return true;
     }
     return false;
 }

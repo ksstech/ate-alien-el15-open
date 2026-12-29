@@ -1032,7 +1032,7 @@ static __attribute__((noinline)) void vHandleTextEditKey(uint8_t u8Key, uint32_t
     }
 }
 
-static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
 {
     if (u8Key == (uint8_t)el15KEY_POWER) {
         g_sCtrl.panel_locked = !g_sCtrl.panel_locked;
@@ -1043,6 +1043,20 @@ static void vHandleLongPress(uint8_t u8Key, uint32_t u32Now_ms)
         vEl15BspBacklightDuty_pct(0U);
     } else if (u8Key == (uint8_t)el15KEY_GEAR && !g_sCtrl.panel_locked) {
         g_sUi.u8HelpPage = (g_sUi.u8HelpPage == 0U) ? 1U : 0U;
+    } else if (u8Key == (uint8_t)el15KEY_OK && !g_sCtrl.panel_locked &&
+               g_sUi.eScreen == el15SCR_LIST && !g_sUi.sEdit.bActive &&
+               !g_sUi.sTextEdit.bActive && g_sUi.u8HelpPage == 0U &&
+               (g_sUi.u8Focus % 6U) == 3U && !g_sCtrl.load_on) {
+        uint8_t u8Cnt = (g_sCtrl.list.count >= 1U && g_sCtrl.list.count <= EL15_LIST_MAX_STEPS)
+                        ? g_sCtrl.list.count : 1U;
+        el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
+        psS->func = (el15_func_e)(((uint8_t)psS->func + 1U) % 4U);
+        if (!bEl15ListStepValidHw(psS->func, psS->level, psS->dwell_ms)) {
+            static const float k_afDef[4] = { 0.5f, 12.0f, 100.0f, 10.0f };
+            psS->level = k_afDef[(uint8_t)psS->func & 3U];
+        }
+        vShowToast("Applied (RAM)", true, u32Now_ms);
+        g_bUiDirty = true;
     }
 }
 
@@ -1822,10 +1836,15 @@ int main(void)
             }
         }
 
-        if ((u32Now_ms - u32LastCtrl_ms) >= 5U) { // 200 Hz control, keypad & history tick
-            u32LastCtrl_ms = u32Now_ms;
+        if ((uint32_t)(u32Now_ms - u32LastCtrl_ms) >= 5U) { // Phase-locked 200 Hz control, keypad & history tick
+            u32LastCtrl_ms += 5U;
+            if ((uint32_t)(u32Now_ms - u32LastCtrl_ms) > 50U) {
+                u32LastCtrl_ms = u32Now_ms; // Prevent runaway catch-up after Flash/OTA stall
+            }
 
             // Debounced 9-button scan (20 ms stability) with long-press & D-pad auto-repeat
+            const uint16_t u16LongMask = (uint16_t)((1U << el15KEY_POWER) | (1U << el15KEY_HOME) |
+                                                    (1U << el15KEY_GEAR)  | (1U << el15KEY_OK));
             uint16_t u16KeyRaw = u16El15BspKeysSample();
             g_sHwDiag.u16KeyMask = u16KeyRaw;
             if (u16KeyRaw == u16KeyRawPrev) {
@@ -1848,13 +1867,12 @@ int main(void)
                                     vHandleKeyAction(k, u32Now_ms);
                                     g_bUiDirty = true;
                                 }
-                            } else if (k != (uint8_t)el15KEY_HOME && k != (uint8_t)el15KEY_GEAR) {
+                            } else if ((u16Bit & u16LongMask) == 0U) {
                                 vHandleKeyAction(k, u32Now_ms);
                                 g_bUiDirty = true;
                             }
                         } else if (u16Fall & u16Bit) {
-                            if ((k == (uint8_t)el15KEY_POWER || k == (uint8_t)el15KEY_HOME ||
-                                 k == (uint8_t)el15KEY_GEAR) && !(u16LongFired & u16Bit)) {
+                            if ((u16Bit & u16LongMask) != 0U && !(u16LongFired & u16Bit)) {
                                 vHandleKeyAction(k, u32Now_ms);
                                 g_bUiDirty = true;
                             }
@@ -1867,11 +1885,11 @@ int main(void)
                 u8KeyStableCnt = 0U;
             }
 
-            // Hold handlers: >= 1000 ms long-press (Power=Lock, Home=Sleep, Gear=Help) & D-pad repeat
+            // Hold handlers: >= 1000 ms long-press (Power=Lock, Home=Sleep, Gear=Help, OK=LIST func) & D-pad repeat
             for (uint8_t k = 0U; k < (uint8_t)el15KEY_COUNT; k++) {
                 uint16_t u16Bit = (uint16_t)(1U << k);
                 if (!(u16KeyStable & u16Bit)) continue;
-                if (k == (uint8_t)el15KEY_POWER || k == (uint8_t)el15KEY_HOME || k == (uint8_t)el15KEY_GEAR) {
+                if ((u16Bit & u16LongMask) != 0U) {
                     if (!(u16LongFired & u16Bit) && (u32Now_ms - au32KeyDown_ms[k]) >= 1000U) {
                         u16LongFired |= u16Bit;
                         vHandleLongPress(k, u32Now_ms);
