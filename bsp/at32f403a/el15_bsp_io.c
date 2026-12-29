@@ -427,7 +427,7 @@ static void vBtSendAt(const char *pcCmd)
     uint32_t u32Len = 0U;
     while (pcCmd[u32Len] != '\0') u32Len++;
     vEl15BspBtWrite((const uint8_t *)pcCmd, u32Len);
-    vSpi4Delay_ms(40U, NULL);
+    vSpi4Delay_ms(100U, NULL);
     uint8_t au8Drain[64];
     while (u32El15BspBtPollRead(au8Drain, sizeof(au8Drain)) > 0U) {}
     if (s_psBtRing) {
@@ -470,6 +470,8 @@ void vEl15BspBtSetName(const char *pcName)
     vBtSendAt(acCmd);
     (void)snprintf(acCmd, sizeof(acCmd), "AT+SSN%s_SPP\r\n", acClean);
     vBtSendAt(acCmd);
+    // Apply NV name immediately via BT module soft reset (v2_seg1:0x080041BC / 0x08016554)
+    vBtSendAt("AT+RESET\r\n");
 }
 
 void vEl15BspBtIrqMask(bool bMask)
