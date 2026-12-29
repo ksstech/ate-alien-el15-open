@@ -179,11 +179,10 @@ static void cb_rst(void)
     if (s_ctrl) {
         el15_ctrl_reset(s_ctrl);
     }
-    vEl15StorageWebAbort(s_sEnv.psStorage);
-    s_i8LockOwner           = -1;
-    s_sEnv.i8FanPwmOverride = -1;
-    s_sEnv.bOtaCommitReq    = false;
-    s_sEnv.bTraceFrozen     = false;
+    vDiagLockCleanup();
+    s_i8LockOwner        = -1;
+    s_sEnv.bOtaCommitReq = false;
+    s_sEnv.bTraceFrozen  = false;
 }
 
 static void cb_cls(void)

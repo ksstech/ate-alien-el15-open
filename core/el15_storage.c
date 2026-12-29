@@ -387,8 +387,8 @@ int xEl15StorageClearEvents(el15_storage_t *psSt)
 
 void vEl15StorageWebAbort(el15_storage_t *psSt)
 {
-    if (!psSt) return;
-    if (psSt->bMounted && psSt->bWebStaging) {
+    if (!psSt || !psSt->bWebStaging) return;
+    if (psSt->bMounted) {
         (void)lfs_remove(&psSt->sLfs, kWebTmpPath);
     }
     psSt->bWebStaging = false;
