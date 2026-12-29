@@ -147,6 +147,9 @@ static void vHwGateOff(void)
     vEl15TranDisarm(&g_sTranRt, &g_sCtrl);
     vEl15BspGateForceOff();
     g_sCtrl.load_on      = false;
+    g_sCtrl.list.running = false;
+    g_sCtrl.list.step_rem_ms = 0U;
+    g_sCtrl.timer_rem_ms = 0U;
     g_bRegActive         = false;
     g_u8RegFineCnt       = 0U;
     g_u8DcrPhase         = 0U;
@@ -228,7 +231,7 @@ static bool bTranTrigCb(void *pvUd)
     return bOk;
 }
 
-static void vShowToast(const char *pcMsg, bool bOk, uint32_t u32Now_ms);
+static __attribute__((noinline)) void vShowToast(const char *pcMsg, bool bOk, uint32_t u32Now_ms);
 
 static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms, float fV, float fI)
 {
@@ -249,11 +252,14 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
             vHwGateOff();
             return;
         }
-        bool bCv = (g_sCtrl.opmode == EL15_OPMODE_FIXED && g_sCtrl.func == EL15_FUNC_VOLT);
-    float fTarget = 0.0f;
-    if (bCv) {
-        fTarget = g_sCtrl.volt_v;
-    } else if (g_sCtrl.opmode == EL15_OPMODE_BATT) {
+        bool bFromList = (g_sCtrl.opmode == EL15_OPMODE_LIST && g_sCtrl.list.running);
+        el15_func_e eActFunc = bFromList ? g_sCtrl.list.steps[g_sCtrl.list.active_step].func : g_sCtrl.func;
+        float fActLvl = bFromList ? g_sCtrl.list.steps[g_sCtrl.list.active_step].level : 0.0f;
+        bool bCv = ((g_sCtrl.opmode == EL15_OPMODE_FIXED || bFromList) && eActFunc == EL15_FUNC_VOLT);
+        float fTarget = 0.0f;
+        if (bCv) {
+            fTarget = bFromList ? fActLvl : g_sCtrl.volt_v;
+        } else if (g_sCtrl.opmode == EL15_OPMODE_BATT) {
         fTarget = g_sCtrl.batt_a;
     } else if (g_sCtrl.opmode == EL15_OPMODE_DCR) {
         // 2-step DCR pulse sequencer: 250 ms @ I1 + 250 ms @ I2 -> auto-OFF + mOhm result
@@ -310,12 +316,14 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
                 return;
             }
         }
-    } else if (g_sCtrl.func == EL15_FUNC_CURR) {
-        fTarget = g_sCtrl.curr_a;
-    } else if (g_sCtrl.func == EL15_FUNC_RES) {
-        fTarget = (fV > 0.05f && g_sCtrl.res_ohm >= 0.1f) ? (fV / g_sCtrl.res_ohm) : 0.0f;
+    } else if (eActFunc == EL15_FUNC_CURR) {
+        fTarget = bFromList ? fActLvl : g_sCtrl.curr_a;
+    } else if (eActFunc == EL15_FUNC_RES) {
+        float fR = bFromList ? fActLvl : g_sCtrl.res_ohm;
+        fTarget = (fV > 0.05f && fR >= 0.1f) ? (fV / fR) : 0.0f;
     } else {
-        fTarget = (fV > 0.1f && g_sCtrl.pow_w > 0.0f) ? (g_sCtrl.pow_w / fV) : 0.0f;
+        float fW = bFromList ? fActLvl : g_sCtrl.pow_w;
+        fTarget = (fV > 0.1f && fW > 0.0f) ? (fW / fV) : 0.0f;
     }
 
     if (!bCv) {
@@ -539,7 +547,7 @@ static float fNtcTempFromAdc2(uint16_t u16AvgRaw, bool *pbFault)
 
 // ###################################### PERSISTENCE HELPERS ####################################
 
-static void vShowToast(const char *pcMsg, bool bGood, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vShowToast(const char *pcMsg, bool bGood, uint32_t u32Now_ms)
 {
     g_sUi.pcToast      = pcMsg;
     g_sUi.bToastGood   = bGood;
@@ -690,6 +698,7 @@ enum {
     EDIT_BATT_I, EDIT_BATT_CUT,
     EDIT_DCR_I1, EDIT_DCR_I2,
     EDIT_TRAN_A, EDIT_TRAN_B, EDIT_TRAN_FREQ, EDIT_TRAN_DUTY, EDIT_TRAN_PW,
+    EDIT_LIST_CNT, EDIT_LIST_REP, EDIT_TIMER_S, EDIT_LIST_LVL, EDIT_LIST_DWELL,
     EDIT_DISP_BRIG, EDIT_DISP_DIM,
     EDIT_PROF_CC, EDIT_PROF_CV, EDIT_PROF_CR, EDIT_PROF_CP,
     EDIT_PROF_CUT, EDIT_PROF_OVP, EDIT_PROF_OCP, EDIT_PROF_OPP, EDIT_PROF_OTP,
@@ -724,6 +733,11 @@ static const el15_edit_meta_t k_asEditMeta[EDIT_COUNT] = {
     [EDIT_TRAN_FREQ] = { "TRAN Freq",     "Hz",  EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX, 4U, 1U },
     [EDIT_TRAN_DUTY] = { "TRAN Duty",     "%",   EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX, 2U, 0U },
     [EDIT_TRAN_PW]   = { "TRAN Width",    "s",   EL15_TRAN_PW_MIN,   EL15_TRAN_PW_MAX,   5U, 3U },
+    [EDIT_LIST_CNT]  = { "LIST Steps",    "",    1.0f,  (float)EL15_LIST_MAX_STEPS, 2U, 0U },
+    [EDIT_LIST_REP]  = { "LIST Repeat",   "x",   0.0f,  (float)EL15_LIST_REP_MAX,   4U, 0U },
+    [EDIT_TIMER_S]   = { "Auto Timer",    "s",   0.0f,  (float)EL15_TIMER_MAX_S,    5U, 0U },
+    [EDIT_LIST_LVL]  = { "Step Level",    "",    0.0f,  (float)EL15_RES_MAX,        5U, 2U },
+    [EDIT_LIST_DWELL]= { "Step Dwell",    "s",   0.05f, 3600.0f,                    6U, 2U },
     [EDIT_DISP_BRIG] = { "Brightness",    "/10", 1.0f,  10.0f,  2U, 0U },
     [EDIT_DISP_DIM]  = { "Dim Level",     "/10", 0.0f,  10.0f,  2U, 0U },
     [EDIT_PROF_CC]   = { "Prof Curr",     "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
@@ -821,7 +835,20 @@ static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
     case EDIT_TRAN_B:    g_sCtrl.tran.level_b_a = fVal; break;
     case EDIT_TRAN_FREQ: g_sCtrl.tran.freq_hz   = fVal; break;
     case EDIT_TRAN_DUTY: g_sCtrl.tran.duty_pct  = fVal; break;
-    case EDIT_TRAN_PW:   g_sCtrl.tran.pwidth_s  = fVal; break;
+    case EDIT_TRAN_PW:    g_sCtrl.tran.pwidth_s  = fVal; break;
+    case EDIT_LIST_CNT:   g_sCtrl.list.count     = (uint8_t)e->i32Val; break;
+    case EDIT_LIST_REP:   g_sCtrl.list.repeat    = (uint16_t)e->i32Val; break;
+    case EDIT_TIMER_S:    g_sCtrl.timer_dur_ms   = (uint32_t)e->i32Val * 1000UL; break;
+    case EDIT_LIST_LVL: {
+        uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.list.count > 0U) ? g_sCtrl.list.count : 1U);
+        g_sCtrl.list.steps[u8S].level = fVal;
+        break;
+    }
+    case EDIT_LIST_DWELL: {
+        uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.list.count > 0U) ? g_sCtrl.list.count : 1U);
+        g_sCtrl.list.steps[u8S].dwell_ms = (uint32_t)(fVal * 1000.0f + 0.5f);
+        break;
+    }
     case EDIT_DISP_BRIG: g_sDisp.u8ActiveLvl = (uint8_t)e->i32Val; break;
     case EDIT_DISP_DIM:  g_sDisp.u8DimLvl    = (uint8_t)e->i32Val; break;
     }
@@ -1134,9 +1161,9 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
     }
 
     case el15SCR_MODE: {
-        uint8_t u8C = g_sUi.u8Focus % 7U;
-        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8Focus = (uint8_t)((u8C + 6U) % 7U);
-        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 7U);
+        uint8_t u8C = g_sUi.u8Focus % 8U;
+        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8Focus = (uint8_t)((u8C + 7U) % 8U);
+        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 8U);
         else if (u8Key == (uint8_t)el15KEY_OK) {
             vHwGateOff(); // P1 safety: force load OFF on mode switch
             g_u8NavDepth = 0U;
@@ -1149,14 +1176,52 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
             } else if (u8C == 5U) {
                 el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_DCR);
                 g_eActiveOpScreen = el15SCR_DCR;
-            } else {
+            } else if (u8C == 6U) {
                 el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_TRAN);
                 g_eActiveOpScreen = el15SCR_TRAN;
+            } else {
+                el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_LIST);
+                g_eActiveOpScreen = el15SCR_LIST;
+                g_sUi.u8SubAction = 0U;
             }
             g_sUi.eScreen = g_eActiveOpScreen;
             g_sUi.u8Focus = (g_eActiveOpScreen == el15SCR_DCR) ? 2U : 0U;
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPop(el15SCR_MAIN);
+        }
+        break;
+    }
+
+    case el15SCR_LIST: {
+        uint8_t u8F = g_sUi.u8Focus % 6U;
+        uint8_t u8Cnt = (g_sCtrl.list.count >= 1U) ? g_sCtrl.list.count : 1U;
+        if (u8Key == (uint8_t)el15KEY_LEFT)       g_sUi.u8Focus = (uint8_t)((u8F + 5U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_RIGHT) g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
+            g_sUi.u8Focus = (uint8_t)((u8F + 3U) % 6U);
+        } else if (u8Key == (uint8_t)el15KEY_OK) {
+            if (g_sCtrl.load_on) {
+                vShowToast("Stop load to edit", false, u32Now_ms);
+            } else if (u8F == 0U) {
+                vOpenNumEdit(EDIT_LIST_CNT, (float)u8Cnt, 0.0f);
+            } else if (u8F == 1U) {
+                vOpenNumEdit(EDIT_LIST_REP, (float)g_sCtrl.list.repeat, 0.0f);
+            } else if (u8F == 2U) {
+                vOpenNumEdit(EDIT_TIMER_S, (float)(g_sCtrl.timer_dur_ms / 1000UL), 0.0f);
+            } else if (u8F == 3U) {
+                g_sUi.u8SubAction = (uint8_t)((g_sUi.u8SubAction + 1U) % u8Cnt);
+            } else if (u8F == 4U) {
+                const el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
+                float fCap = (psS->func == EL15_FUNC_CURR) ? g_sCtrl.safety.cfg.ocp_a :
+                             (psS->func == EL15_FUNC_VOLT) ? g_sCtrl.safety.cfg.ovp_v :
+                             (psS->func == EL15_FUNC_POW)  ? g_sCtrl.safety.cfg.opp_w : EL15_RES_MAX;
+                vOpenNumEdit(EDIT_LIST_LVL, psS->level, fCap);
+            } else {
+                const el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
+                vOpenNumEdit(EDIT_LIST_DWELL, (float)psS->dwell_ms * 0.001f, 0.0f);
+            }
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            vNavPush(el15SCR_MODE, 7U);
         }
         break;
     }
@@ -1516,7 +1581,7 @@ static void vDiagInjectKey(uint8_t u8Code, void *pvUd)
 static void vDiagSetScreen(uint8_t u8Scr, void *pvUd)
 {
     (void)pvUd;
-    if (u8Scr > (uint8_t)el15SCR_TRAN) return;
+    if (u8Scr > (uint8_t)el15SCR_LIST) return;
     (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_KEY, g_u32Ms);
     g_sUi.sEdit.bActive     = false;
     g_sUi.sTextEdit.bActive = false;
@@ -1871,11 +1936,15 @@ int main(void)
             vEl15HistPush(&g_sHist, (int32_t)(fV * 10000.0f + 0.5f), (int32_t)(fI * 10000.0f + 0.5f));
             el15PERF_END(el15PERF_CTRL_200HZ, u32CtrlT0);
 
-            if (g_sCtrl.batt_cutoff_event) {
+            if (g_sCtrl.batt_cutoff_event || g_sCtrl.timer_done_event || g_sCtrl.list_done_event) {
+                const char *pcEv = g_sCtrl.batt_cutoff_event ? "BATT cutoff reached"
+                                 : (g_sCtrl.list_done_event  ? "LIST complete" : "Timer complete");
                 g_sCtrl.batt_cutoff_event = false;
+                g_sCtrl.timer_done_event  = false;
+                g_sCtrl.list_done_event   = false;
                 (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_CYCLE_END, u32Now_ms);
                 vBeepStart(120U, u32Now_ms);
-                vShowToast("BATT cutoff reached", true, u32Now_ms);
+                vShowToast(pcEv, true, u32Now_ms);
                 g_bUiDirty = true;
             }
 

@@ -42,7 +42,7 @@ SCPI_TOPICS = [
         ("C", "INP[:STAT] ON/OFF/1/0  /  INP?"),
         ("B", "  OUTP[:STAT] alias; blocked on fault"),
         ("C", "FUNC CURR/VOLT/RES/POW  /  FUNC?"),
-        ("C", "FUNC:MODE FIX/BATT/DCR/TRAN / ?"),
+        ("C", "FUNC:MODE FIX/BATT/DCR/TRAN/LIST"),
         ("C", "CURR <0..12A/MIN/MAX/DEF>  /  ?"),
         ("C", "VOLT <0.1..60V/MIN/MAX/DEF> / ?"),
         ("C", "RES <0.1..7500/MIN/MAX/DEF> / ?"),
@@ -58,6 +58,10 @@ SCPI_TOPICS = [
         ("C", "TRAN:FREQ <0.1..500Hz> / ?"),
         ("C", "TRAN:DCYC <1..99%> PWID <1m..10s>"),
         ("C", "TRAN:STAT?  /  *TRG  /  TRIG"),
+        ("C", "TIM <0..86400s> / ?  TIM:REM?"),
+        ("C", "LIST:COUN <1..16> / REP <0..9999>"),
+        ("C", "LIST:STEP <n>,<fn>,<lvl>,<s_dw>"),
+        ("C", "LIST:STAT?  (run,step,cyc,rem_s)"),
     ]),
     ("prot", "PROTECT", "OVP OCP OPP", [
         ("H", "PROTECTION LIMITS (P1)"),
@@ -304,7 +308,12 @@ FOCUS_CARDS = [
      "Dynamic / Transient CC Load.\nCONT (0.1-500Hz), PULS (1ms-10s),\nor TOGG (A<->B on *TRG/OK).\nOK: Enter TRAN (Load OFF first).\nSCPI: FUNC:MODE TRAN ; TRAN:MODE"),
     ("TRANSIENT PULSE",
      "MODE: CONT/PULS/TOGG (Load OFF).\nLVL A/B: 0-12A same-bank locked.\nCONT: Freq/Duty. PULS: Width/TRIG.\nTOGG: TRIG flips A <-> B.\nSCPI: TRAN:ALEV/BLEV/FREQ ; *TRG"),
-    # 55: Global Page 2 (always last card)
+    # 55..56: LIST & TIMER mode cards
+    ("MODE > LIST",
+     "Programmable 1..16-step sequence.\nMixed CC/CV/CR/CP + dwell & repeat.\nPre-checks all steps vs OxP on ON.\nOK: Enter LIST (Load OFF first).\nSCPI: FUNC:MODE LIST ; LIST:STEP"),
+    ("LIST & TIMER",
+     "STEPS 1..16, REPEAT (0=inf), TIMER.\nSTEP # selects step to edit LVL/DW.\nAuto-stops & wakes LCD on finish.\nStop Load before editing steps.\nSCPI: LIST:COUN/STEP/REP/STAT?"),
+    # 57: Global Page 2 (always last card)
     ("GLOBAL KEYS & SCPI",
      "⚙: MENU      Hold 1s: HELP\n⌂: Active    Hold 1s: LCD Sleep\n⏻: Load OFF  Hold 1s: Key Lock\n↩: 1 lvl up  Popover: Abort\nSCPI: SYST:HELP:TOP? / SYNT?"),
 ]

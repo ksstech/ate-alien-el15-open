@@ -129,6 +129,8 @@ void el15_ctrl_reset(el15_ctrl_t *c)
     c->load_on             = false;
     c->load_started_remote = false;
     c->batt_cutoff_event   = false;
+    c->timer_done_event    = false;
+    c->list_done_event     = false;
     c->leak_ms             = 0U;
     c->func                = EL15_FUNC_CURR;
     c->opmode              = EL15_OPMODE_FIXED;
@@ -147,6 +149,19 @@ void el15_ctrl_reset(el15_ctrl_t *c)
     c->tran.duty_pct       = 50.0f;
     c->tran.pwidth_s       = 0.05f;
     c->tran.active_lvl     = (uint8_t)EL15_TRAN_LVL_OFF;
+    c->timer_dur_ms        = 0U;
+    c->timer_rem_ms        = 0U;
+    c->list.count          = 2U;
+    c->list.repeat         = 1U;
+    c->list.active_step    = 0U;
+    c->list.active_cyc     = 0U;
+    c->list.step_rem_ms    = 0U;
+    c->list.running        = false;
+    for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
+        c->list.steps[i].func     = EL15_FUNC_CURR;
+        c->list.steps[i].level    = (i == 1U) ? 1.5f : 0.5f;
+        c->list.steps[i].dwell_ms = 2000UL;
+    }
     c->buzzer_level        = 1U;
     c->boot_mode           = 0U;
     c->panel_locked        = false;
@@ -174,6 +189,20 @@ void el15_ctrl_init(el15_ctrl_t *c, void (*gate_off_cb)(void))
     strncpy(c->serial, "SN000000", sizeof(c->serial) - 1);
     c->meas.temp_c = 25.0f;
     el15_ctrl_reset(c);
+}
+
+bool bEl15ListStepValidHw(el15_func_e func, float level, uint32_t dwell_ms)
+{
+    if (!isfinite(level) || dwell_ms < EL15_LIST_DWELL_MIN_MS || dwell_ms > EL15_LIST_DWELL_MAX_MS) {
+        return false;
+    }
+    switch (func) {
+    case EL15_FUNC_CURR: return level >= EL15_CURR_MIN && level <= EL15_CURR_MAX;
+    case EL15_FUNC_VOLT: return level >= EL15_VOLT_MIN && level <= EL15_VOLT_MAX;
+    case EL15_FUNC_RES:  return level >= EL15_RES_MIN  && level <= EL15_RES_MAX;
+    case EL15_FUNC_POW:  return level >= EL15_POW_MIN  && level <= EL15_POW_MAX;
+    default:             return false;
+    }
 }
 
 bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
@@ -221,35 +250,71 @@ bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
             if (ppcMsg) *ppcMsg = "TRAN I=0!";
             return true;
         }
+    } else if (c->opmode == EL15_OPMODE_LIST) {
+        if (c->list.count < 1U || c->list.count > EL15_LIST_MAX_STEPS) {
+            if (ppcMsg) *ppcMsg = "LIST ERR!";
+            return true;
+        }
+        for (uint8_t i = 0U; i < c->list.count; i++) {
+            const el15_list_step_t *s = &c->list.steps[i];
+            if (!bEl15ListStepValidHw(s->func, s->level, s->dwell_ms)) {
+                if (ppcMsg) *ppcMsg = "LIST ERR!";
+                return true;
+            }
+            if ((s->func == EL15_FUNC_CURR && s->level > c->safety.cfg.ocp_a + 1e-5f) ||
+                (s->func == EL15_FUNC_VOLT && s->level > c->safety.cfg.ovp_v + 1e-5f) ||
+                (s->func == EL15_FUNC_POW  && s->level > c->safety.cfg.opp_w + 1e-5f)) {
+                if (ppcMsg) *ppcMsg = "LIST > OxP!";
+                return true;
+            }
+        }
     }
     return false;
 }
 
-int el15_ctrl_set_load(el15_ctrl_t *c, bool on)
+static void __attribute__((noinline)) vCtrlStopLoad(el15_ctrl_t *c, bool bCallGate)
+{
+    c->load_on             = false;
+    c->load_started_remote = false;
+    c->list.running        = false;
+    c->list.step_rem_ms    = 0U;
+    c->timer_rem_ms        = 0U;
+    if (bCallGate && c->safety.gate_off_cb) {
+        c->safety.gate_off_cb();
+    }
+}
+
+int __attribute__((noinline)) el15_ctrl_set_load(el15_ctrl_t *c, bool on)
 {
     if (!c) {
         return -1;
     }
     if (on && (el15_safety_is_tripped(&c->safety) || bEl15CtrlHasLimitConflict(c, NULL))) {
         // P1: Refuse to turn load ON while any fault is latched or setpoint exceeds OxP limit
-        c->load_on             = false;
-        c->load_started_remote = false;
-        if (c->safety.gate_off_cb) {
-            c->safety.gate_off_cb();
-        }
+        vCtrlStopLoad(c, true);
         return -1;
     }
     c->load_on = on;
-    if (!on) {
-        c->load_started_remote = false;
-        if (c->safety.gate_off_cb) {
-            c->safety.gate_off_cb();
+    if (on) {
+        c->timer_done_event = false;
+        c->list_done_event  = false;
+        c->timer_rem_ms     = (c->opmode != EL15_OPMODE_DCR) ? c->timer_dur_ms : 0U;
+        if (c->opmode == EL15_OPMODE_LIST) {
+            c->list.running     = true;
+            c->list.active_step = 0U;
+            c->list.active_cyc  = 1U;
+            c->list.step_rem_ms = c->list.steps[0].dwell_ms;
+        } else {
+            c->list.running     = false;
+            c->list.step_rem_ms = 0U;
         }
+    } else {
+        vCtrlStopLoad(c, true);
     }
     return 0;
 }
 
-void el15_ctrl_set_func(el15_ctrl_t *c, el15_func_e func)
+void __attribute__((noinline)) el15_ctrl_set_func(el15_ctrl_t *c, el15_func_e func)
 {
     if (!c) {
         return;
@@ -260,7 +325,7 @@ void el15_ctrl_set_func(el15_ctrl_t *c, el15_func_e func)
     c->opmode = EL15_OPMODE_FIXED;
 }
 
-void el15_ctrl_set_opmode(el15_ctrl_t *c, el15_opmode_e mode)
+void __attribute__((noinline)) el15_ctrl_set_opmode(el15_ctrl_t *c, el15_opmode_e mode)
 {
     if (!c) {
         return;
@@ -306,7 +371,7 @@ int el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot)
         return -1;
     }
     // A-05: Validate recalled enums and numeric bounds before applying
-    if (s->func > EL15_FUNC_POW || s->opmode > EL15_OPMODE_TRAN ||
+    if (s->func > EL15_FUNC_POW || s->opmode > EL15_OPMODE_LIST ||
         !bInRngF(s->curr_a, EL15_CURR_MIN, EL15_CURR_MAX) ||
         !bInRngF(s->volt_v, EL15_VOLT_MIN, EL15_VOLT_MAX) ||
         !bInRngF(s->res_ohm, EL15_RES_MIN, EL15_RES_MAX) ||
@@ -353,8 +418,7 @@ uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, float v, float i,
 
     uint16_t flt = el15_safety_check(&c->safety, v, i, temp_c, c->load_on, eff_hw_flt);
     if (flt != EL15_FLT_NONE || el15_safety_is_tripped(&c->safety)) {
-        c->load_on             = false;
-        c->load_started_remote = false;
+        vCtrlStopLoad(c, false);
     }
 
     c->meas.meas_v = v;
@@ -412,11 +476,40 @@ uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, float v, float i,
         c->meas.wh = (float)c->meas.u32Energy_Wh +
                      ((float)c->meas.u32Energy_uWh + (float)(uint32_t)c->meas.u64EnergyRem_100pWs * (1.0f / 3.6e7f)) * 1e-6f;
         if (c->opmode == EL15_OPMODE_BATT && v <= c->batt_cutoff_v) {
-            c->load_on             = false;
-            c->load_started_remote = false;
-            c->batt_cutoff_event   = true; // A-23: Notify UI/display wake + beep
-            if (c->safety.gate_off_cb) {
-                c->safety.gate_off_cb();
+            c->batt_cutoff_event = true; // A-23: Notify UI/display wake + beep
+            vCtrlStopLoad(c, true);
+        } else {
+            uint32_t u32Dt_ms = (u32Dt_us + 500UL) / 1000UL;
+            if (u32Dt_ms == 0U) u32Dt_ms = 1U;
+            // C-08: Timed auto-stop countdown (integer ms, zero float drift)
+            if (c->timer_dur_ms > 0U && c->opmode != EL15_OPMODE_DCR) {
+                if (u32Dt_ms >= c->timer_rem_ms) {
+                    c->timer_done_event = true;
+                    vCtrlStopLoad(c, true);
+                } else {
+                    c->timer_rem_ms -= u32Dt_ms;
+                }
+            }
+            // C-08: Programmable sequence LIST step/cycle advancement
+            if (c->load_on && c->opmode == EL15_OPMODE_LIST && c->list.running) {
+                if (u32Dt_ms >= c->list.step_rem_ms) {
+                    uint8_t u8Next = (uint8_t)(c->list.active_step + 1U);
+                    if (u8Next >= c->list.count) {
+                        if (c->list.repeat > 0U && c->list.active_cyc >= c->list.repeat) {
+                            c->list_done_event = true;
+                            vCtrlStopLoad(c, true);
+                        } else {
+                            c->list.active_step = 0U;
+                            c->list.active_cyc  = (c->list.active_cyc < 65535U) ? (uint16_t)(c->list.active_cyc + 1U) : 1U;
+                            c->list.step_rem_ms = c->list.steps[0].dwell_ms;
+                        }
+                    } else {
+                        c->list.active_step = u8Next;
+                        c->list.step_rem_ms = c->list.steps[u8Next].dwell_ms;
+                    }
+                } else {
+                    c->list.step_rem_ms -= u32Dt_ms;
+                }
             }
         }
     }

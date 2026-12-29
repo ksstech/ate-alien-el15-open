@@ -58,7 +58,7 @@
 |---|---|---|---|
 | `INPut[:STATe] <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (`OUTPut[:STATe]` alias) | Enable/disable load input. Refused (`-221`) if any fault is latched or active setpoint exceeds `OVP`/`OCP`/`OPP` (`bEl15CtrlHasLimitConflict`) | `-221`, `-224` |
 | `[SOURce:]FUNCtion <CURR\|VOLT\|RES\|POW>` / `?` | `CURR \| VOLT \| RES \| POW` | Select fixed load regulation mode | `-224` |
-| `[SOURce:]FUNCtion:MODE <FIX\|BATT\|DCR\|TRAN>` / `?` | `FIX \| BATT \| DCR \| TRAN` | Select operating mode (Fixed, Battery discharge, DCR pulse, Transient dynamic pulse) | `-224` |
+| `[SOURce:]FUNCtion:MODE <FIX\|BATT\|DCR\|TRAN\|LIST>` / `?` | `FIX \| BATT \| DCR \| TRAN \| LIST` | Select operating mode (Fixed, Battery discharge, DCR pulse, Transient dynamic pulse, Programmable sequence list) | `-224` |
 | `[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]` | `0.0..12.0 A` (`MIN\|MAX\|DEF` = `0\|12\|0`) | Set/query CC target current | `-222` |
 | `[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]` | `0.1..60.0 V` (`MIN\|MAX\|DEF` = `0.1\|60\|60`) | Set/query CV target voltage (`60 V` = least-load default) | `-222` |
 | `[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]` | `0.1..7500.0 Ω` (`MIN\|MAX\|DEF` = `0.1\|7500\|7500`) | Set/query CR target resistance | `-222` |
@@ -75,6 +75,12 @@
 | `[SOURce:]TRANsient:PWIDth` | `0.001..10.0 s` (`MIN\|MAX\|DEF` = `0.001\|10\|0.05`) | Set/query `PULSe` Level B pulse width (`1 ms .. 10 s`) | `-222` |
 | `[SOURce:]TRANsient:STATe?` | `OFF \| A \| B` | Query active transient output level | — |
 | `TRIGger[:IMMediate]` | — | Trigger `PULSe` or `TOGGle` transition (`*TRG` alias; rejected `-221` when Load OFF, faulted, non-`TRAN`, or `CONT`) | `-221` |
+| `[SOURce:]TIMer[:LEVel]` | `0..86400 s` (`MIN\|MAX\|DEF` = `0\|86400\|0`) | Set/query timed auto-stop duration (`0` = OFF; works in `FIX`, `BATT`, `TRAN`, `LIST`; rejected `-221` while Load ON; forces Load OFF, wakes LCD, and flushes session log on expiry) | `-221`, `-222` |
+| `[SOURce:]TIMer:REMaining?` | seconds (`0.00` when OFF) | Query remaining countdown time in seconds | — |
+| `[SOURce:]LIST:COUNt` | `1..16` (def `2`) | Set/query number of active steps in programmable sequence (rejected `-221` while `LIST` running) | `-221`, `-222` |
+| `[SOURce:]LIST:STEP <n>,<func>,<lvl>,<dwell>` / `? <n>` | `n=1..16`, `CURR\|VOLT\|RES\|POW`, `dwell=0.05..86400 s` | Configure or query sequence step `n`; validates hardware bounds per `func`, pre-flights ALL active steps against `OVP`/`OCP`/`OPP` on `INP ON`, rejected `-221` while `LIST` running | `-221`, `-222`, `-224` |
+| `[SOURce:]LIST:REPeat` | `0..9999` (def `1`, `0` = infinite) | Set/query sequence repeat count (`>= 1` auto-stops, wakes LCD, and flushes session log on completion; rejected `-221` while `LIST` running) | `-221`, `-222` |
+| `[SOURce:]LIST:STATe?` | `<run 0\|1>,<step>,<cyc>,<rem_s>` | Query running state, 1-based active step, 1-based cycle count, and remaining step dwell (s) | — |
 
 ---
 
@@ -161,7 +167,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `DIAGnostic:HW?` | `lcdId,adcType,keys,lastKey,adc2,ch0,ch1,pb8,ch2,pb9,dacDual` | Hardware bring-up telemetry (**USB only**) | `-221` |
 | `DIAGnostic:CALibration?` | `adc_oem,dac_oem,uid_oem,adc_type` | OEM factory calibration source flags & detected ADC type (**USB only**) | `-221` |
 | `DIAGnostic:KEY <0..8\|10..18>` | `0..8` short / `10..18` 1 s hold | Inject virtual front-panel key press (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
-| `DIAGnostic:SCReen <0..16>` | `el15_screen_e` index | Jump directly to UI screen `0..16` (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
+| `DIAGnostic:SCReen <0..17>` | `el15_screen_e` index | Jump directly to UI screen `0..17` (**USB + `SYST:DIAG ON`**) | `-221`, `-222` |
 | `DIAGnostic:FAULt <0..65535>` | fault bitmask (`0` = clear injected) | Force Load OFF and inject simulated fault bits (`0` clears injected bits without clobbering active faults; **USB + `SYST:DIAG ON`**) | `-221`, `-222` |
 | `DIAGnostic:PERF? [<0..5>]` | `<idx>,<name>,<cnt>,<min>,<max>,<sum_hex>[;...]` | Query Cortex-M4 `DWT->CYCCNT` cycle buckets (`0=ctrl_200hz`, `1=sess_tick`, `2=ui_frame`, `3=ui_topbar`, `4=scpi_exec`, `5=loop_iter`); **USB only**, compiled in only when `EL15_PERF=1` | `-221`, `-222` |
 | `DIAGnostic:PERF:RESet` | — | Zero all `DWT->CYCCNT` performance buckets (**USB + `SYST:DIAG ON`**, compiled in only when `EL15_PERF=1`) | `-221` |
@@ -177,7 +183,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
 | `DATA:LOG:EVENt? [<idx>]` | `<ms>,<code>,0x<mask>` / `EMPTY` | Read persisted fault/event record at `<idx>` (or latest when omitted) | `-221`, `-222` |
 | `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted). `<ms>` is relative to boot (no RTC). Samples buffer in static RAM while Load is ON (`0` Flash writes while Load ON; abrupt power loss during an active run discards unflushed RAM samples by P1 design) and flush in one batch when Load turns OFF. `<flg>` bits: `0x01` load ON, `0x02` 4W sense, `0x04` fault, `0x08` run-end summary | `-221`, `-222` |
-| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L808-L815)) | `-221` |
+| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L905-L912)) | `-221` |
 | `TRACe:FREEze <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Freeze a tear-free `60 KiB` snapshot of live `Tier 1` + `Tier 2` history into the shared freeze buffer (`0 B` extra SRAM) while live `200 Hz` capture continues. Rejected (`-221`) if front-panel `PLOT HOLD` owns the snapshot buffer or OTA commit is pending; front-panel `PLOT HOLD` is blocked while `TRAC:FREEze` is active; cleared on `*RST` | `-221`, `-224` |
 | `TRACe:POINts? [<1\|2>]` | `<t1>,<t2>,200,10` or `<cnt>` | Query available oldest-first sample counts in the active trace source (frozen snapshot if `TRAC:FREEze ON`, else live ring). No arg returns `<t1_cnt>,<t2_cnt>,<t1_hz>,<t2_hz>`; `1` returns Tier 1 count (`0..3000`); `2` returns Tier 2 count (`0..3000`) | `-221`, `-222` |
 | `TRACe:DATA? [<tier>[,<start>[,<count>]]]` | `<tier>,<start>,<ret>,<total>[\|<samples>]` | Paged oldest-first waveform/history export (`0` `%f`, bounded `< scpiREPLY_MAX`). Defaults: `tier=1`, `start=0`, `count=32` (T1 max `32`) or `16` (T2 max `16`). `start == total` returns `<tier>,<start>,0,<total>` (EOF); `start > total` or invalid `tier`/`count` returns `-222`. **T1 (`200 Hz`):** `<V>,<I>;...` (4 dec, V & A). **T2 (`10 Hz`):** `<Vmin>,<Vmax>,<Vavg>,<Imin>,<Imax>,<Iavg>;...` (3 dec, V & A) | `-221`, `-222` |

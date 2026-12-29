@@ -513,7 +513,7 @@ static void test_ui_all_screens_strip_render(void)
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT,
         el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG,
         el15SCR_PROFILES, el15SCR_SYSTEM, el15SCR_PROF_EDIT, el15SCR_SCPI_HELP, el15SCR_SCPI_TOPIC,
-        el15SCR_TRAN
+        el15SCR_TRAN, el15SCR_LIST
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
         el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
@@ -1581,11 +1581,11 @@ static void test_group_a_accuracy_and_migration(void)
             }
         }
     }
-    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x95A73B87UL);
+    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x02F11B8DUL);
     assert(u32ScpiLinesOn > u32ScpiLinesOff); // DIAG commands hidden when DIAG OFF
 
     uint32_t u32FocusHash = 2166136261UL;
-    assert(u8El15HelpFocusCardCount() == 56U);
+    assert(u8El15HelpFocusCardCount() == 58U);
     for (uint8_t c = 0U; c < u8El15HelpFocusCardCount(); c++) {
         char acCard[256];
         const char *pcBody = NULL;
@@ -1600,7 +1600,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0xFA98AA87UL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x92725A92UL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -2020,8 +2020,8 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
         vEl15HistPush(&sH, (i == 300U) ? 240000 : 123450, 25000);
     }
 
-    // 1. Bit-exact pixel & CRC32 parity across all 17 screens (exact 11 strips each)
-    for (uint8_t s = 0U; s <= (uint8_t)el15SCR_TRAN; s++) {
+    // 1. Bit-exact pixel & CRC32 parity across all 18 screens (exact 11 strips each)
+    for (uint8_t s = 0U; s <= (uint8_t)el15SCR_LIST; s++) {
         el15_ui_state_t sUi = { (el15_screen_e)s, 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
         memset(au16FbRef,   0, sizeof(au16FbRef));
         memset(au16FbSlice, 0, sizeof(au16FbSlice));
@@ -2096,7 +2096,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
     vEl15UiRenderFrame(&sLoad, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
     assert(el15_crc32(au16FbSlice, sizeof(au16FbSlice)) == el15_crc32(au16FbRef, sizeof(au16FbRef)));
     assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
-    printf("[PASS] test_ui_strip_sliced_parity_and_preemption (17 screens + HELP + TopBar + P1 fault preempt)\n");
+    printf("[PASS] test_ui_strip_sliced_parity_and_preemption (18 screens + HELP + TopBar + P1 fault preempt)\n");
 }
 
 static void test_trace_data_export(void)
@@ -2480,6 +2480,188 @@ static void test_transient_mode_and_safety(void)
     printf("[PASS] test_transient_mode_and_safety (CONT/PULS/TOGG, dual-bank lock, 60001/1M chunks, P1 fault preempt)\n");
 }
 
+static void test_list_and_timer_mode(void)
+{
+    static guarded_nor_t sNor;
+    static el15_sess_log_t sLog;
+    el15_storage_t sSt;
+    el15_ota_t sOta;
+    int iCode = 0;
+    char acMsg[64];
+
+    memset(sNor.au8Mem, 0xFF, sizeof(sNor.au8Mem));
+    sNor.u32ProgCnt = sNor.u32EraseCnt = 0U;
+    sNor.i32FailProgAfter = -1;
+    sNor.psGuardCtrl = &g_ctrl;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
+    assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
+    vEl15OtaInit(&sOta, &sSt);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.2.0-HW2.0") == 0);
+    vEl15ScpiBindStorage(&sSt, &sOta);
+    vEl15SessLogInit(&sLog);
+
+    // 1. SOURce:TIMer defaults, bounds, countdown expiry, G-07 flush, TIM 0 disable, *RST
+    assert(strcmp(exec_scpi("TIM?"), "0") == 0);
+    assert(strcmp(exec_scpi("TIM:REM?"), "0.00") == 0);
+    exec_scpi("TIM MAX"); assert(strcmp(exec_scpi("TIM?"), "86400") == 0);
+    exec_scpi("TIM MIN"); assert(strcmp(exec_scpi("TIM?"), "0") == 0);
+    exec_scpi("TIM DEF"); assert(strcmp(exec_scpi("TIM?"), "0") == 0);
+    exec_scpi("*CLS");
+    exec_scpi("TIM -1");    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+    exec_scpi("TIM 86401"); assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+
+    exec_scpi("CURR 1.0; TIM 1; INP ON");
+    assert(g_ctrl.load_on && strcmp(exec_scpi("TIM:REM?"), "1.00") == 0);
+    // Reject TIM mutation while load is active (-221)
+    exec_scpi("TIM 5");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+
+    uint32_t u32Er0 = sNor.u32EraseCnt, u32Pr0 = sNor.u32ProgCnt;
+    for (uint32_t k = 0U; k < 100U; k++) { // 500 ms
+        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        vEl15SessLogTick(&sLog, &g_ctrl, k * 5U);
+    }
+    assert(g_ctrl.load_on && !g_ctrl.timer_done_event && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
+    assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0); // Zero Flash I/O while load ON
+    for (uint32_t k = 100U; k < 200U; k++) { // Reach exact 1,000 ms
+        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        vEl15SessLogTick(&sLog, &g_ctrl, k * 5U);
+    }
+    assert(!g_ctrl.load_on && g_ctrl.timer_done_event && strcmp(exec_scpi("TIM:REM?"), "0.00") == 0);
+    vEl15SessLogTick(&sLog, &g_ctrl, 1005U);
+    assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) >= 1);
+
+    // TIM works in BATT and TRAN modes too
+    exec_scpi("FUNC:MODE BATT; BATT:LEV 0.5; BATT:CUT 3.0; TIM 1; INP ON");
+    for (uint32_t k = 0U; k < 200U; k++) el15_ctrl_update_meas(&g_ctrl, 4.0f, 0.5f, 30.0f, 0.005f, 0U);
+    assert(!g_ctrl.load_on && g_ctrl.timer_done_event);
+    exec_scpi("FUNC:MODE TRAN; TRAN:ALEV 0.2; TRAN:BLEV 0.8; TIM 1; INP ON");
+    for (uint32_t k = 0U; k < 200U; k++) el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.5f, 30.0f, 0.005f, 0U);
+    assert(!g_ctrl.load_on && g_ctrl.timer_done_event);
+
+    // TIM 0 disables timer; *RST resets timer
+    exec_scpi("FUNC:MODE FIX; TIM 0; INP ON");
+    for (uint32_t k = 0U; k < 400U; k++) el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 30.0f, 0.005f, 0U);
+    assert(g_ctrl.load_on && !g_ctrl.timer_done_event);
+    exec_scpi("INP OFF; TIM 10; *RST");
+    assert(strcmp(exec_scpi("TIM?"), "0") == 0 && !g_ctrl.timer_done_event);
+
+    // 2. LIST:* defaults, mixed CC/CV/CR/CP steps, finite repeat=2 auto-stop & G-07 flush
+    assert(strcmp(exec_scpi("LIST:COUN?"), "2") == 0);
+    assert(strcmp(exec_scpi("LIST:REP?"), "1") == 0);
+    assert(strcmp(exec_scpi("LIST:STEP? 1"), "1,CURR,0.500,2.000") == 0);
+    assert(strcmp(exec_scpi("LIST:STEP? 2"), "2,CURR,1.500,2.000") == 0);
+    assert(strcmp(exec_scpi("LIST:STAT?"), "0,0,0,0.00") == 0);
+
+    exec_scpi("FUNC:MODE LIST");
+    assert(strcmp(exec_scpi("FUNC:MODE?"), "LIST") == 0);
+    exec_scpi("LIST:COUN 4; LIST:REP 2");
+    exec_scpi("LIST:STEP 1,CURR,1.0,0.10");
+    exec_scpi("LIST:STEP 2,VOLT,12.0,0.10");
+    exec_scpi("LIST:STEP 3,RES,50.0,0.10");
+    exec_scpi("LIST:STEP 4,POW,20.0,0.10");
+    assert(strcmp(exec_scpi("LIST:STEP? 2"), "2,VOLT,12.000,0.100") == 0);
+    assert(strcmp(exec_scpi("LIST:STEP? 3"), "3,RES,50.000,0.100") == 0);
+    assert(strcmp(exec_scpi("LIST:STEP? 4"), "4,POW,20.000,0.100") == 0);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on && g_ctrl.list.running);
+    assert(strcmp(exec_scpi("LIST:STAT?"), "1,1,1,0.10") == 0);
+    // Reject LIST mutations while running (-221)
+    exec_scpi("LIST:COUN 2");          assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi("LIST:REP 3");           assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi("LIST:STEP 1,CURR,2,1"); assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+
+    // Step through 2 full cycles (8 steps * 20 ticks = 160 ticks @ 5 ms = 800 ms)
+    vEl15SessLogInit(&sLog);
+    for (uint32_t k = 0U; k < 20U; k++) { // Step 1 -> Step 2 (cyc 1)
+        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);
+    }
+    assert(g_ctrl.list.running && g_ctrl.list.active_step == 1U && g_ctrl.list.active_cyc == 1U);
+    assert(strcmp(exec_scpi("LIST:STAT?"), "1,2,1,0.10") == 0);
+    for (uint32_t k = 20U; k < 80U; k++) { // Step 2, 3, 4 -> Cycle 2 Step 1
+        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);
+    }
+    assert(g_ctrl.list.running && g_ctrl.list.active_step == 0U && g_ctrl.list.active_cyc == 2U);
+    assert(strcmp(exec_scpi("LIST:STAT?"), "1,1,2,0.10") == 0);
+    for (uint32_t k = 80U; k < 160U; k++) { // Finish Cycle 2 -> auto-stop!
+        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);
+    }
+    assert(!g_ctrl.load_on && !g_ctrl.list.running && g_ctrl.list_done_event);
+    assert(strcmp(exec_scpi("LIST:STAT?"), "0,0,0,0.00") == 0);
+    vEl15SessLogTick(&sLog, &g_ctrl, 3000U);
+    assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) >= 1);
+
+    // 3. Infinite repeat (REP 0) wraps cleanly across 5 full cycles
+    exec_scpi("LIST:COUN 2; LIST:REP 0; LIST:STEP 1,CURR,0.5,0.05; LIST:STEP 2,CURR,1.0,0.05; INP ON");
+    for (uint32_t k = 0U; k < 100U; k++) { // 500 ms = 5 full 2-step cycles
+        el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.8f, 32.0f, 0.005f, 0U);
+    }
+    assert(g_ctrl.load_on && g_ctrl.list.running && g_ctrl.list.active_cyc == 6U && !g_ctrl.list_done_event);
+    exec_scpi("INP OFF");
+    assert(!g_ctrl.load_on && !g_ctrl.list.running);
+
+    // 4. P1 pre-flight atomic validation rejects ANY step > OxP before gate turns ON
+    const char *pcMsg = NULL;
+    exec_scpi("LIST:COUN 4; LIST:REP 1");
+    exec_scpi("LIST:STEP 1,CURR,0.5,0.1; LIST:STEP 2,VOLT,10.0,0.1; LIST:STEP 3,CURR,5.0,0.1; LIST:STEP 4,POW,10.0,0.1");
+    exec_scpi("CURR:PROT 2.0");
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "LIST > OxP!") == 0);
+    exec_scpi("*CLS");
+    exec_scpi("INP ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.load_on && !g_ctrl.list.running);
+    exec_scpi("CURR:PROT 12.5");
+
+    exec_scpi("VOLT:PROT 8.0"); // Step 2 VOLT 10 V > 8 V OVP
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "LIST > OxP!") == 0);
+    exec_scpi("INP ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.load_on);
+    exec_scpi("VOLT:PROT 62.0");
+
+    exec_scpi("POW:PROT 5.0"); // Step 4 POW 10 W > 5 W OPP
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "LIST > OxP!") == 0);
+    exec_scpi("INP ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.load_on);
+    exec_scpi("POW:PROT 153.0");
+
+    // 5. Mid-sequence protection fault aborts immediately + *RST aborts cleanly
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on && g_ctrl.list.running);
+    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 1.0f, 32.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(!g_ctrl.load_on && !g_ctrl.list.running && strcmp(exec_scpi("LIST:STAT?"), "0,0,0,0.00") == 0);
+    el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.0f, 32.0f, 0.005f, 0U);
+    exec_scpi("INP:PROT:CLE; INP ON");
+    assert(g_ctrl.load_on && g_ctrl.list.running);
+    exec_scpi("*RST");
+    assert(!g_ctrl.load_on && !g_ctrl.list.running && g_ctrl.opmode == EL15_OPMODE_FIXED);
+
+    // 6. SCPI -222 / -224 bounds validation
+    const char *apcBad222[] = {
+        "LIST:COUN 0", "LIST:COUN 17", "LIST:REP -1", "LIST:REP 10000",
+        "LIST:STEP 0,CURR,1,1", "LIST:STEP 17,CURR,1,1",
+        "LIST:STEP 1,CURR,12.5,1", "LIST:STEP 1,VOLT,0.05,1", "LIST:STEP 1,VOLT,61.0,1",
+        "LIST:STEP 1,RES,0.05,1", "LIST:STEP 1,POW,155.0,1",
+        "LIST:STEP 1,CURR,1.0,0.01", "LIST:STEP? 17"
+    };
+    for (size_t k = 0U; k < sizeof(apcBad222) / sizeof(apcBad222[0]); k++) {
+        exec_scpi("*CLS");
+        (void)exec_scpi(apcBad222[k]);
+        assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+    }
+    exec_scpi("*CLS");
+    exec_scpi("LIST:STEP 1,BOGUS,1,1");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -224);
+
+    vEl15StorageUnmount(&sSt);
+    printf("[PASS] test_list_and_timer_mode (TIM countdown+flush, 4-mode LIST, REP 0/2, pre-flight OxP, fault abort)\n");
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -2561,6 +2743,7 @@ int main(void)
     test_ui_strip_sliced_parity_and_preemption();
     test_trace_data_export();
     test_transient_mode_and_safety();
+    test_list_and_timer_mode();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif

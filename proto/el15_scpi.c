@@ -207,8 +207,8 @@ static uint32_t cb_ques(void)
 
 static const char *const KW_FUNC[]   = { "CURRent", "VOLTage", "RESistance", "POWer", NULL };
 static const char *const KW_FUNC_S[] = { "CURR", "VOLT", "RES", "POW" };
-static const char *const KW_MODE[]    = { "FIXed", "BATTery", "DCR", "TRANsient", NULL };
-static const char *const KW_MODE_S[]  = { "FIX", "BATT", "DCR", "TRAN" };
+static const char *const KW_MODE[]    = { "FIXed", "BATTery", "DCR", "TRANsient", "LIST", NULL };
+static const char *const KW_MODE_S[]  = { "FIX", "BATT", "DCR", "TRAN", "LIST" };
 static const char *const KW_TMODE[]   = { "CONTinuous", "PULSe", "TOGGle", NULL };
 static const char *const KW_TMODE_S[] = { "CONT", "PULS", "TOGG" };
 static const char *const KW_SENSE[]   = { "INTernal", "EXTernal", NULL };
@@ -257,7 +257,7 @@ static const scpi_par_t P_OTA_BEG[] = {
 static const scpi_par_t P_HEXSTR[]  = { { "hex", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1, NULL } };
 static const scpi_par_t P_DKEY[]    = { { "code", scpiT_INT, 0, NULL, 0, 18, 0, NULL } };
-static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 16, 0, NULL } };
+static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 17, 0, NULL } };
 static const scpi_par_t P_DFLT[]    = { { "mask", scpiT_INT, 0, NULL, 0, 65535, 0, NULL } };
 #if EL15_ENABLE_PERF
 static const scpi_par_t P_PERF_IDX[] = { { "idx", scpiT_INT, scpiPF_OPT, NULL, 0, (float)(el15PERF_COUNT - 1U), 0, NULL } };
@@ -269,6 +269,16 @@ static const scpi_par_t P_TBLEV[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", E
 static const scpi_par_t P_TFREQ[]   = { { "hz",   scpiT_REAL, scpiPF_MMD, "HZ", EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX, 10.0f, NULL } };
 static const scpi_par_t P_TDUTY[]   = { { "pct",  scpiT_REAL, scpiPF_MMD, NULL, EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX, 50.0f, NULL } };
 static const scpi_par_t P_TPWID[]   = { { "sec",  scpiT_REAL, scpiPF_MMD, "S",  EL15_TRAN_PW_MIN, EL15_TRAN_PW_MAX, 0.05f, NULL } };
+static const scpi_par_t P_TIM_DUR[] = { { "sec",  scpiT_INT,  scpiPF_MMD, "S",  0, (float)EL15_TIMER_MAX_S, 0, NULL } };
+static const scpi_par_t P_LCNT[]    = { { "cnt",  scpiT_INT,  0, NULL, 1, (float)EL15_LIST_MAX_STEPS, 2, NULL } };
+static const scpi_par_t P_LREP[]    = { { "cyc",  scpiT_INT,  0, NULL, 0, (float)EL15_LIST_REP_MAX, 1, NULL } };
+static const scpi_par_t P_LSTEP_Q[] = { { "step", scpiT_INT,  0, NULL, 1, (float)EL15_LIST_MAX_STEPS, 1, NULL } };
+static const scpi_par_t P_LSTEP_S[] = {
+    { "step",  scpiT_INT,  0, NULL, 1, (float)EL15_LIST_MAX_STEPS, 1, NULL },
+    { "func",  scpiT_KW,   0, NULL, 0, 0, 0, KW_FUNC },
+    { "level", scpiT_REAL, 0, NULL, 0.0f, EL15_RES_MAX, 0.0f, NULL },
+    { "dwell", scpiT_REAL, 0, "S",  0.05f, (float)EL15_TIMER_MAX_S, 2.0f, NULL },
+};
 static const scpi_par_t P_LOG_IDX[] = { { "index", scpiT_INT, scpiPF_OPT, NULL, 0, (int32_t)(el15LOG_MAX_SESSION_REC - 1U), 0, NULL } };
 static const scpi_par_t P_TRAC_TIER[] = { { "tier", scpiT_INT, scpiPF_OPT, NULL, 1, 2, 1, NULL } };
 static const scpi_par_t P_TRAC_DATA[] = {
@@ -409,6 +419,93 @@ static int xCmdTrigImm(scpi_t *c, const scpi_val_t *v, int n)
         return -221;
     }
     return s_sEnv.pfTranTrig(s_sEnv.pvTranTrigUd) ? 0 : -221;
+}
+
+static int xCmdTimSet(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    if (s_ctrl->load_on) return -221; // P1: reject timer mutation while active
+    s_ctrl->timer_dur_ms = (uint32_t)v[0].i * 1000UL;
+    return 0;
+}
+static int xCmdTimQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%lu", (unsigned long)(s_ctrl->timer_dur_ms / 1000UL));
+    return 0;
+}
+static int xCmdTimRemQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    uint32_t u32Ms = s_ctrl->load_on ? s_ctrl->timer_rem_ms : 0U;
+    vScpiReply(c, "%lu.%02lu", (unsigned long)(u32Ms / 1000UL), (unsigned long)((u32Ms % 1000UL) / 10UL));
+    return 0;
+}
+static int xCmdListCntSet(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    if (s_ctrl->list.running) return -221; // P1: reject sequence mutation while running
+    s_ctrl->list.count = (uint8_t)v[0].i;
+    return 0;
+}
+static int xCmdListCntQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%u", (unsigned)s_ctrl->list.count);
+    return 0;
+}
+static int xCmdListRepSet(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    if (s_ctrl->list.running) return -221;
+    s_ctrl->list.repeat = (uint16_t)v[0].i;
+    return 0;
+}
+static int xCmdListRepQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    vScpiReply(c, "%u", (unsigned)s_ctrl->list.repeat);
+    return 0;
+}
+static int xCmdListStepSet(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    if (s_ctrl->list.running) return -221;
+    uint8_t u8Idx = (uint8_t)(v[0].i - 1);
+    el15_func_e eFunc = (el15_func_e)v[1].i;
+    float fLvl = v[2].d;
+    uint32_t u32Dw = (uint32_t)(v[3].d * 1000.0f + 0.5f);
+    if (u8Idx >= EL15_LIST_MAX_STEPS || !bEl15ListStepValidHw(eFunc, fLvl, u32Dw)) {
+        return -222;
+    }
+    s_ctrl->list.steps[u8Idx].func     = eFunc;
+    s_ctrl->list.steps[u8Idx].level    = fLvl;
+    s_ctrl->list.steps[u8Idx].dwell_ms = u32Dw;
+    return 0;
+}
+static int xCmdListStepQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)n;
+    uint8_t u8Idx = (uint8_t)(v[0].i - 1);
+    if (u8Idx >= EL15_LIST_MAX_STEPS) return -222;
+    const el15_list_step_t *s = &s_ctrl->list.steps[u8Idx];
+    char acLvl[20];
+    xEl15FmtF(acLvl, sizeof(acLvl), s->level, 3U, NULL);
+    vScpiReply(c, "%u,%s,%s,%lu.%03lu",
+               (unsigned)(u8Idx + 1U), KW_FUNC_S[s->func], acLvl,
+               (unsigned long)(s->dwell_ms / 1000UL), (unsigned long)(s->dwell_ms % 1000UL));
+    return 0;
+}
+static int xCmdListStatQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    uint32_t u32Rem = s_ctrl->list.running ? s_ctrl->list.step_rem_ms : 0U;
+    vScpiReply(c, "%u,%u,%u,%lu.%02lu",
+               s_ctrl->list.running ? 1U : 0U,
+               s_ctrl->list.running ? (unsigned)(s_ctrl->list.active_step + 1U) : 0U,
+               s_ctrl->list.running ? (unsigned)s_ctrl->list.active_cyc : 0U,
+               (unsigned long)(u32Rem / 1000UL), (unsigned long)((u32Rem % 1000UL) / 10UL));
+    return 0;
 }
 
 // Native firmware advantage: FULL protection levels over SCPI!
@@ -1284,7 +1381,7 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, cmd_prot_tripped,"Query if any fault is latched"),
 
     EL15_CMD("[SOURce:]FUNCtion",                      0, P_FUNC,    1, cmd_func_set,   NULL, 0, cmd_func_qry,   "CC/CV/CR/CP mode"),
-    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIX/BATT/DCR/TRAN mode"),
+    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIX/BATT/DCR/TRAN/LIST"),
 
     EL15_CMD("[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, P_CURR, 1, cmd_curr_set, NULL, 0, cmd_curr_qry, "CC setpoint (A)"),
     EL15_CMD("[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, P_VOLT, 1, cmd_volt_set, NULL, 0, cmd_volt_qry, "CV setpoint (V)"),
@@ -1314,6 +1411,12 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("[SOURce:]TRANsient:DCYCle",              0, P_TDUTY,   1, xCmdTranDutySet,NULL, 0, xCmdTranDutyQry,"TRAN duty (%)"),
     EL15_CMD("[SOURce:]TRANsient:PWIDth",              0, P_TPWID,   1, xCmdTranPwSet,  NULL, 0, xCmdTranPwQry,  "TRAN width (s)"),
     EL15_CMD("[SOURce:]TRANsient:STATe",               0, NULL,      0, NULL,           NULL, 0, xCmdTranStatQry,"TRAN state"),
+    EL15_CMD("[SOURce:]TIMer[:LEVel]",                 0, P_TIM_DUR, 1, xCmdTimSet,     NULL, 0, xCmdTimQry,     "Auto-stop timer (s)"),
+    EL15_CMD("[SOURce:]TIMer:REMaining",               0, NULL,      0, NULL,           NULL, 0, xCmdTimRemQry,  "Timer remaining (s)"),
+    EL15_CMD("[SOURce:]LIST:COUNt",                    0, P_LCNT,    1, xCmdListCntSet, NULL, 0, xCmdListCntQry, "LIST steps 1..16"),
+    EL15_CMD("[SOURce:]LIST:STEP",                     0, P_LSTEP_S, 4, xCmdListStepSet,P_LSTEP_Q,1,xCmdListStepQry,"LIST step cfg"),
+    EL15_CMD("[SOURce:]LIST:REPeat",                   0, P_LREP,    1, xCmdListRepSet, NULL, 0, xCmdListRepQry, "LIST repeats (0=inf)"),
+    EL15_CMD("[SOURce:]LIST:STATe",                    0, NULL,      0, NULL,           NULL, 0, xCmdListStatQry,"LIST status"),
 
     EL15_CMD("MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Measured voltage (V)"),
     EL15_CMD("MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Measured current (A)"),

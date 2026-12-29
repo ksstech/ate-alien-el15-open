@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// el15_ui.c — Option A zero-heap 17-screen strip UI renderer (320x170 RGB565)
+// el15_ui.c — Option A zero-heap 18-screen strip UI renderer (320x170 RGB565)
 // Borderless flat elevated-surface design with AvenirNext-DemiBold hollow-zero fonts,
 // physical EL15 keycap icons (▲▼◀▶↩⚙⌂⏻), equal-height grid symmetry, and WCAG AA contrast.
 #include "el15_ui.h"
@@ -458,6 +458,18 @@ static __attribute__((noinline)) void vRenderDcr(el15_strip_t *psSt, const el15_
     vDrawFooter(psSt, acFoot);
 }
 
+static __attribute__((noinline)) void vDrawHeroViState(el15_strip_t *psSt, const el15_ctrl_t *psCtrl,
+                                                       const char *pcTop, uint16_t u16TopCol,
+                                                       const char *pcPill, uint16_t u16PBg, uint16_t u16PFg)
+{
+    vDrawHeroViCard(psSt, 4,   23, 118, COL_VOLT, "VOLT", psCtrl->meas.meas_v, 3U, "V");
+    vDrawHeroViCard(psSt, 126, 23, 118, COL_CYAN, "CURR", psCtrl->meas.meas_i,
+                    (psCtrl->meas.meas_i < 10.0f) ? 4U : 3U, "A");
+    vEl15StripRoundRect(psSt, 248, 23, 68, 47, COL_CARD);
+    vEl15StripTextCenterAa(psSt, 282, 26, pcTop, u16TopCol, el15FONT_MD);
+    vDrawPill(psSt, 252, 45, 60, 20, u16PBg, u16PFg, pcPill);
+}
+
 // ###################################### 4b. HOME TRANSIENT (70+ 2x3 Borderless Grid) ###########
 
 static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
@@ -465,18 +477,12 @@ static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15
     uint8_t u8F = psUi->u8Focus % 6U;
     el15_tran_mode_e eTm = psCtrl->tran.mode;
 
-    vDrawHeroViCard(psSt, 4,   23, 118, COL_VOLT, "VOLT", psCtrl->meas.meas_v, 3U, "V");
-    vDrawHeroViCard(psSt, 126, 23, 118, COL_CYAN, "CURR", psCtrl->meas.meas_i,
-                    (psCtrl->meas.meas_i < 10.0f) ? 4U : 3U, "A");
-
-    vEl15StripRoundRect(psSt, 248, 23, 68, 47, COL_CARD);
-    vEl15StripTextCenterAa(psSt, 282, 26, "STATE", COL_MUTED, el15FONT_MD);
     static const uint16_t kStBg[3] = { COL_PILL_BG, COL_CYAN, COL_GOOD_BG };
     static const uint16_t kStFg[3] = { COL_MUTED,   COL_DARK, COL_TEXT    };
     static const char *const kStLbl[3] = { "OFF", "LVL A", "LVL B" };
     uint8_t u8Lvl = psCtrl->load_on ? psCtrl->tran.active_lvl : (uint8_t)EL15_TRAN_LVL_OFF;
     if (u8Lvl > 2U) u8Lvl = 0U;
-    vDrawPill(psSt, 252, 45, 60, 20, kStBg[u8Lvl], kStFg[u8Lvl], kStLbl[u8Lvl]);
+    vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, kStLbl[u8Lvl], kStBg[u8Lvl], kStFg[u8Lvl]);
 
     char acBuf[20];
     bool bZero = (psCtrl->tran.level_a_a <= 0.0f && psCtrl->tran.level_b_a <= 0.0f);
@@ -523,6 +529,65 @@ static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15
                      (i == u8F), 2, 18, pcT, u16Tc, pcB, u16Bc);
     }
     vDrawFooter(psSt, "▲▼◀▶\tCard\tOK\tEdit/Trig\t↩\tMode\t⏻\tRun");
+}
+
+// ###################################### 4c. HOME LIST & TIMER (70+ 2x3 Borderless Grid) ########
+
+static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
+{
+    uint8_t u8F = psUi->u8Focus % 6U;
+    uint8_t u8Cnt = (psCtrl->list.count >= 1U && psCtrl->list.count <= EL15_LIST_MAX_STEPS) ? psCtrl->list.count : 1U;
+    uint8_t u8Sel = psUi->u8SubAction % u8Cnt;
+    const el15_list_step_t *psS = &psCtrl->list.steps[u8Sel];
+    char acTop[16], acBuf[24];
+
+    if (psCtrl->list.running) {
+        snprintf(acTop, sizeof(acTop), "S%u/%u C%u", (unsigned)(psCtrl->list.active_step + 1U),
+                 (unsigned)u8Cnt, (unsigned)psCtrl->list.active_cyc);
+        uint32_t u32Ds = (psCtrl->list.step_rem_ms + 50UL) / 100UL;
+        snprintf(acBuf, sizeof(acBuf), "%lu.%lus", (unsigned long)(u32Ds / 10UL), (unsigned long)(u32Ds % 10UL));
+        vDrawHeroViState(psSt, psCtrl, acTop, COL_GOOD, acBuf, COL_GOOD_BG, COL_TEXT);
+    } else {
+        vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, "IDLE", COL_PILL_BG, COL_MUTED);
+    }
+
+    bool bConf = bEl15CtrlHasLimitConflict(psCtrl, NULL);
+    for (uint8_t i = 0U; i < 6U; i++) {
+        const char *pcT = "DWELL";
+        uint16_t u16Tc = (i == u8F) ? COL_SEL : COL_MUTED;
+        uint16_t u16Bc = COL_TEXT;
+        if (i == 0U) {
+            pcT = "STEPS"; snprintf(acBuf, sizeof(acBuf), "%u", (unsigned)u8Cnt); u16Bc = COL_CYAN;
+        } else if (i == 1U) {
+            pcT = "REPEAT";
+            if (psCtrl->list.repeat == 0U) snprintf(acBuf, sizeof(acBuf), "INF");
+            else                           snprintf(acBuf, sizeof(acBuf), "%ux", (unsigned)psCtrl->list.repeat);
+            u16Bc = COL_VOLT;
+        } else if (i == 2U) {
+            pcT = "TIMER";
+            uint32_t u32S = psCtrl->load_on ? ((psCtrl->timer_rem_ms + 999UL) / 1000UL) : (psCtrl->timer_dur_ms / 1000UL);
+            if (psCtrl->timer_dur_ms == 0U) { snprintf(acBuf, sizeof(acBuf), "OFF"); u16Bc = COL_MUTED; }
+            else                            { snprintf(acBuf, sizeof(acBuf), "%lus", (unsigned long)u32S); u16Bc = COL_POW; }
+        } else if (i == 3U) {
+            pcT = "STEP #"; snprintf(acBuf, sizeof(acBuf), "S%u %s", (unsigned)(u8Sel + 1U), pcFuncTag(psS->func));
+            u16Bc = COL_GOOD;
+        } else if (i == 4U) {
+            static const char *const kU[4] = { "A", "V", "Ω", "W" };
+            pcT = bConf ? ">OxP!" : "LEVEL";
+            xEl15FmtF(acBuf, sizeof(acBuf), psS->level, (psS->func == EL15_FUNC_CURR) ? 2U : 1U, kU[(uint8_t)psS->func & 3U]);
+            if (bConf) { u16Tc = COL_CRIT; u16Bc = COL_CRIT; }
+            else       { u16Bc = COL_CYAN; }
+        } else {
+            uint32_t u32Ms = psS->dwell_ms;
+            if (u32Ms < 1000UL) snprintf(acBuf, sizeof(acBuf), "%lums", (unsigned long)u32Ms);
+            else                snprintf(acBuf, sizeof(acBuf), "%lu.%lus", (unsigned long)(u32Ms / 1000UL), (unsigned long)((u32Ms % 1000UL) / 100UL));
+            u16Bc = COL_TEXT;
+        }
+        vDrawValCard(psSt, (int16_t)(4 + (int16_t)(i % 3U) * 106),
+                     (int16_t)(74 + (int16_t)(i / 3U) * 39), 100, 36,
+                     (i == u8F), 2, 18, pcT, u16Tc, acBuf, u16Bc);
+    }
+    vDrawFooter(psSt, "▲▼◀▶\tCard\tOK\tEdit/Step\t↩\tMode\t⏻\tRun");
 }
 
 // ###################################### 5. MENU 2x4 GRID (Borderless Vector Tiles) #############
@@ -623,23 +688,23 @@ static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15
         vEl15StripTextRightAa(psSt, 309, 23, acBuf, COL_WARN, el15FONT_MD);
     }
 
-    static const char *const apcCode[7] = { "CC", "CV", "CR", "CP", "BATT", "DCR", "TRAN" };
-    static const char *const apcName[7] = {
+    static const char *const apcCode[8] = { "CC", "CV", "CR", "CP", "BATT", "DCR", "TRAN", "LIST" };
+    static const char *const apcName[8] = {
         "Constant Current", "Constant Voltage", "Constant Resist.",
         "Constant Power",   "Battery Capacity", "Internal Resist.",
-        "Dynamic Pulse"
+        "Dynamic Pulse",    "Sequence List"
     };
-    static const char *const apcRng[7] = {
-        "0-12.0A", "0.1-60V", "0.1-7500Ω", "0-150W", "Ah/CutV", "2-Step mΩ", "0.1-500Hz"
+    static const char *const apcRng[8] = {
+        "0-12.0A", "0.1-60V", "0.1-7500Ω", "0-150W", "Ah/CutV", "2-Step mΩ", "0.1-500Hz", "1-16 Steps"
     };
-    static const uint16_t au16Bg[7] = {
-        COL_GOOD_BG, COL_VOLT, COL_CYAN, COL_POW, COL_WARN, COL_BLUE_DEEP, COL_POW
+    static const uint16_t au16Bg[8] = {
+        COL_GOOD_BG, COL_VOLT, COL_CYAN, COL_POW, COL_WARN, COL_BLUE_DEEP, COL_POW, COL_CYAN
     };
-    static const uint16_t au16Fg[7] = {
-        COL_TEXT, COL_DARK, COL_DARK, COL_DARK, COL_DARK, COL_TEXT, COL_DARK
+    static const uint16_t au16Fg[8] = {
+        COL_TEXT, COL_DARK, COL_DARK, COL_DARK, COL_DARK, COL_TEXT, COL_DARK, COL_DARK
     };
 
-    uint8_t u8Sel = psUi->u8Focus % 7U;
+    uint8_t u8Sel = psUi->u8Focus % 8U;
     uint8_t u8First = (u8Sel >= 6U) ? (uint8_t)(u8Sel - 5U) : 0U;
     for (uint8_t r = 0U; r < 6U; r++) {
         uint8_t i = (uint8_t)(u8First + r);
@@ -1314,12 +1379,13 @@ static uint8_t u8FocusHelpCardIdx(el15_screen_e eScr, const el15_ui_state_t *psU
     uint8_t f = psUi->u8Focus;
     switch (eScr) {
     case el15SCR_MENU:      return (uint8_t)(0U  + (f % 8U));
-    case el15SCR_MODE:      return ((f % 7U) < 6U) ? (uint8_t)(8U + (f % 7U)) : 53U;
+    case el15SCR_MODE:      { uint8_t m = f % 8U; return (m < 6U) ? (uint8_t)(8U + m) : ((m == 6U) ? 53U : 55U); }
     case el15SCR_PROT:      return (uint8_t)(14U + (f % 6U));
     case el15SCR_LOAD:      return (uint8_t)(20U + (f % 3U));
     case el15SCR_BATT:      return (uint8_t)(23U + (f % 4U));
     case el15SCR_DCR:       return (uint8_t)(27U + (f % 3U));
     case el15SCR_TRAN:      return 54U;
+    case el15SCR_LIST:      return 56U;
     case el15SCR_MAIN:      return (uint8_t)(30U + (f % 2U));
     case el15SCR_SYSTEM:    return (uint8_t)(32U + (f % 6U));
     case el15SCR_COMM:      return (uint8_t)(38U + (f % 6U));
@@ -1397,6 +1463,7 @@ static const char *pcScreenTopTag(el15_screen_e eScr, const el15_ctrl_t *psCtrl,
     case el15SCR_SCPI_HELP:  *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "HELP";
     case el15SCR_SCPI_TOPIC: *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "SCPI";
     case el15SCR_TRAN:       *pu16Bg = COL_POW;     *pu16Fg = COL_DARK; return "TRAN";
+    case el15SCR_LIST:       *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "LIST";
     default:                 *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "IDLE";
     }
 }
@@ -1471,6 +1538,7 @@ bool bEl15UiFrameStep(el15_ui_frame_ctx_t *psCtx,
         case el15SCR_SCPI_HELP:  vRenderScpiHelpMatrix(&sSt, psUi); break;
         case el15SCR_SCPI_TOPIC: vRenderScpiTopic(&sSt, psUi, psCtrl); break;
         case el15SCR_TRAN:       vRenderTran(&sSt, psUi, psCtrl); break;
+        case el15SCR_LIST:       vRenderList(&sSt, psUi, psCtrl); break;
         }
         if (eScr != el15SCR_FAULT && psUi->u8HelpPage > 0U) {
             vRenderHelpOverlay(&sSt, eScr, psUi);

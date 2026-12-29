@@ -30,6 +30,11 @@ extern "C" {
 #define EL15_TRAN_DUTY_MAX 99.0f
 #define EL15_TRAN_PW_MIN   0.001f
 #define EL15_TRAN_PW_MAX   10.0f
+#define EL15_LIST_MAX_STEPS    16U
+#define EL15_LIST_DWELL_MIN_MS 50UL
+#define EL15_LIST_DWELL_MAX_MS 86400000UL
+#define EL15_LIST_REP_MAX      9999U
+#define EL15_TIMER_MAX_S       86400UL
 
 typedef enum {
     EL15_FUNC_CURR = 0, // CC
@@ -43,6 +48,7 @@ typedef enum {
     EL15_OPMODE_BATT  = 1,
     EL15_OPMODE_DCR   = 2,
     EL15_OPMODE_TRAN  = 3,
+    EL15_OPMODE_LIST  = 4,
 } el15_opmode_e;
 
 typedef enum {
@@ -66,6 +72,22 @@ typedef struct {
     float            pwidth_s;
     volatile uint8_t active_lvl; // el15_tran_lvl_e
 } el15_tran_cfg_t;
+
+typedef struct {
+    el15_func_e func;
+    float       level;
+    uint32_t    dwell_ms;
+} el15_list_step_t;
+
+typedef struct {
+    el15_list_step_t steps[EL15_LIST_MAX_STEPS];
+    uint8_t          count;
+    uint16_t         repeat;      // 0 = infinite, 1..9999 = finite cycles
+    uint8_t          active_step; // 0-based active step
+    uint16_t         active_cyc;  // 1-based active cycle
+    uint32_t         step_rem_ms;
+    bool             running;
+} el15_list_t;
 
 typedef struct {
     bool          valid;
@@ -117,6 +139,8 @@ typedef struct {
     bool              bt_failsafe_off; // A-14: Force Load OFF on remote link drop (P1 default ON)
     bool              ble_name_dirty;  // C-01: Program AT+SBN/AT+SSN and persist
     bool              batt_cutoff_event; // A-23: Set when BATT auto-stops at cutoff V
+    bool              timer_done_event;  // C-08: Set when SOURce:TIMer auto-stops
+    bool              list_done_event;   // C-08: Set when LIST finite sequence ends
     uint16_t          leak_ms;         // C-03: Consecutive ms of off-state leakage > 50 mA
     char              ble_name[12];
     float             curr_a;
@@ -128,6 +152,9 @@ typedef struct {
     float             dcr_i1_a;
     float             dcr_i2_a;
     el15_tran_cfg_t   tran;
+    uint32_t          timer_dur_ms;    // C-08: 0 = disabled, 1000..86400000 ms
+    uint32_t          timer_rem_ms;
+    el15_list_t       list;
     uint8_t           buzzer_level; // 0..4
     uint8_t           boot_mode;    // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
     uint8_t           hw_rev10;     // Hardware revision x10 (20 = HW 2.0, 10 = HW 1.0)
@@ -143,6 +170,8 @@ void     vEl15CtrlResetCounters(el15_ctrl_t *c);
 size_t   xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const char *pcSuffix);
 // Returns true if active operating setpoint exceeds its OVP/OCP/OPP guardrail (P1 safety)
 bool     bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg);
+// Validates a single LIST step against hardware limits (C-08)
+bool     bEl15ListStepValidHw(el15_func_e func, float level, uint32_t dwell_ms);
 int      el15_ctrl_set_load(el15_ctrl_t *c, bool on);
 void     el15_ctrl_set_func(el15_ctrl_t *c, el15_func_e func);
 void     el15_ctrl_set_opmode(el15_ctrl_t *c, el15_opmode_e mode);

@@ -74,6 +74,14 @@ static void sim_step_physics(float src_v, float dt_s)
             }
             i = (g_ctrl.tran.active_lvl == (uint8_t)EL15_TRAN_LVL_B)
                     ? g_ctrl.tran.level_b_a : g_ctrl.tran.level_a_a;
+        } else if (g_ctrl.opmode == EL15_OPMODE_LIST && g_ctrl.list.running) {
+            const el15_list_step_t *psS = &g_ctrl.list.steps[g_ctrl.list.active_step];
+            switch (psS->func) {
+            case EL15_FUNC_CURR: i = psS->level; break;
+            case EL15_FUNC_VOLT: i = (v > psS->level) ? (v - psS->level) * 2.0f : 0.0f; break;
+            case EL15_FUNC_RES:  i = (psS->level > 0.01f) ? v / psS->level : 0.0f; break;
+            case EL15_FUNC_POW:  i = (v > 0.05f) ? psS->level / v : 0.0f; break;
+            }
         } else {
             switch (g_ctrl.func) {
             case EL15_FUNC_CURR: i = g_ctrl.curr_a; break;
