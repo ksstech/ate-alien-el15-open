@@ -3209,6 +3209,19 @@ static void test_stage_f3_dwell_timer_and_eco(void)
     assert(!g_ctrl.bEcoEnabled);
     exec_scpi("*RST");
     assert(g_ctrl.bEcoEnabled && strcmp(exec_scpi("SYST:POW:ECO?"), "1") == 0);
+
+    // 3b. P2-SCPI-01: Explicit SOUR:/SOURCE: prefixes on [SOURce:] commands (used by web/console.html)
+    exec_scpi("SOUR:TIM 120");
+    assert(strcmp(exec_scpi("SOUR:TIM?"), "120") == 0);
+    assert(strcmp(exec_scpi("SOURCE:TIMER:REM?"), "0.00") == 0);
+    assert(strcmp(exec_scpi("TIM?"), "120") == 0);
+    exec_scpi("SOUR:TIM 0");
+    assert(strcmp(exec_scpi("SOUR:TIM?"), "0") == 0);
+    exec_scpi("SOUR:CURR 1.25");
+    assert(strcmp(exec_scpi("SOUR:CURR?"), "1.25000") == 0);
+    assert(strcmp(exec_scpi("SOURCE:FUNCTION:MODE?"), "FIX") == 0);
+    assert(strcmp(exec_scpi("SOUR:LIST:COUN?"), "2") == 0);
+    assert(strcmp(exec_scpi("SOUR:TRAN:MODE?"), "CONT") == 0);
     assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
 
     uint8_t au8RingBuf[32];
