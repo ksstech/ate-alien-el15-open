@@ -63,7 +63,7 @@ typedef struct {
 } el15_scpi_env_t;
 
 // Backward-compatible init (optional prof/disp/hist/storage/ota/diag attached via Bind helpers)
-int  el15_scpi_init(el15_ctrl_t *ctrl, const char *idn);
+int  xEl15ScpiInit(el15_ctrl_t *psCtrl, const char *pcIdn);
 void vEl15ScpiBindEnv(el15_prof_store_t *psProf, el15_disp_pwr_t *psDisp, el15_hist_t *psHist);
 void vEl15ScpiBindTraceFreeze(el15_hist_t *psHistFreeze, const bool *pbPlotPaused);
 void vEl15ScpiBindStorage(el15_storage_t *psStorage, el15_ota_t *psOta);

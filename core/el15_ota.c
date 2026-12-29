@@ -28,13 +28,13 @@ int xEl15OtaBegin(el15_ota_t *psOta, el15_ctrl_t *psCtrl, uint32_t u32Size, uint
         return -1;
     }
     // P1: Require boot-locked SYST:DIAG ON and force load OFF before OTA staging
-    if (!psCtrl->diag_unlocked) {
+    if (!psCtrl->bDiagUnlocked) {
         return -2;
     }
     if (u32Size < el15OTA_MIN_BYTES || u32Size > el15OTA_MAX_BYTES) {
         return -3;
     }
-    el15_ctrl_set_load(psCtrl, false);
+    xEl15CtrlSetLoad(psCtrl, false);
     (void)xCloseStageFile(psOta);
     (void)lfs_remove(&psOta->psStorage->sLfs, "/ota/stage.bin");
     // A-17: Reclaim rotated archive logs and orphan web staging so OTA never hits ENOSPC
@@ -78,7 +78,7 @@ int xEl15OtaWriteChunk(el15_ota_t *psOta, const uint8_t *pu8Data, uint32_t u32Le
         return -4;
     }
     psOta->u32Received  += u32Len;
-    psOta->u32CalcCrc32  = el15_crc32_step(psOta->u32CalcCrc32, pu8Data, u32Len);
+    psOta->u32CalcCrc32  = u32El15Crc32Step(psOta->u32CalcCrc32, pu8Data, u32Len);
     // Periodic sync every 4 KiB (or on final byte)
     if ((psOta->u32Received - psOta->u32LastSyncPos) >= 4096U ||
         psOta->u32Received == psOta->u32ExpectedSize) {
@@ -96,7 +96,7 @@ int xEl15OtaWriteHex(el15_ota_t *psOta, const char *pcHex)
 {
     if (!psOta || !pcHex) return -1;
     uint8_t au8Bin[256];
-    int iN = el15_hex_decode(pcHex, au8Bin, (uint32_t)sizeof(au8Bin));
+    int iN = xEl15HexDecode(pcHex, au8Bin, (uint32_t)sizeof(au8Bin));
     if (iN < 0) return -2;
     return (iN > 0) ? xEl15OtaWriteChunk(psOta, au8Bin, (uint32_t)iN) : 0;
 }
@@ -149,7 +149,7 @@ int xEl15OtaVerify(el15_ota_t *psOta)
             memcpy(au8HdrRaw + (u32S - el15OTA_HDR_OFFSET), au8Buf + (u32S - u32Total), u32E - u32S);
             u32HdrGot += (u32E - u32S);
         }
-        u32Crc    = el15_crc32_step(u32Crc, au8Buf, (uint32_t)xR);
+        u32Crc    = u32El15Crc32Step(u32Crc, au8Buf, (uint32_t)xR);
         u32Total += (uint32_t)xR;
     }
     (void)lfs_file_close(&psOta->psStorage->sLfs, &sFile);
@@ -192,5 +192,5 @@ void vEl15OtaAbort(el15_ota_t *psOta)
 bool bEl15OtaCanCommit(const el15_ota_t *psOta, const el15_ctrl_t *psCtrl)
 {
     return psOta && psCtrl && psOta->eState == el15OTA_VERIFIED &&
-           psCtrl->diag_unlocked && !psCtrl->load_on;
+           psCtrl->bDiagUnlocked && !psCtrl->bLoadOn;
 }

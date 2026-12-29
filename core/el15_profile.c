@@ -8,7 +8,7 @@
 
 static uint32_t u32StoreCrc(const el15_prof_store_t *psStore)
 {
-    return el15_crc32(psStore, offsetof(el15_prof_store_t, u32Crc32));
+    return u32El15Crc32(psStore, offsetof(el15_prof_store_t, u32Crc32));
 }
 
 void vEl15ProfInit(el15_prof_store_t *psStore)
@@ -135,21 +135,21 @@ void __attribute__((noinline)) vEl15ProfFromCtrl(el15_profile_t *psOut, const el
     } else {
         snprintf(psOut->acName, sizeof(psOut->acName), "PROF P%u", (unsigned)u8Slot);
     }
-    psOut->eFunc         = psCtrl->func;
-    psOut->eOpMode       = psCtrl->opmode;
-    psOut->u32Set_mV     = u32ToMilli(psCtrl->volt_v);
-    psOut->u32Set_mA     = u32ToMilli((psCtrl->opmode == EL15_OPMODE_BATT) ? psCtrl->batt_a : psCtrl->curr_a);
-    psOut->u32Set_mOhm   = u32ToMilli(psCtrl->res_ohm);
-    psOut->u32Set_mW     = u32ToMilli(psCtrl->pow_w);
-    psOut->u32Ovp_mV     = u32ToMilli(psCtrl->safety.cfg.ovp_v);
-    psOut->u32Ocp_mA     = u32ToMilli(psCtrl->safety.cfg.ocp_a);
-    psOut->u32Opp_mW     = u32ToMilli(psCtrl->safety.cfg.opp_w);
-    psOut->u16Otp_degC   = (uint16_t)(psCtrl->safety.cfg.otp_c + 0.5f);
-    psOut->u32Uvp_mV     = psCtrl->safety.cfg.uvp_enabled ? u32ToMilli(psCtrl->safety.cfg.uvp_v) : 0U;
-    psOut->u32BattCut_mV = u32ToMilli(psCtrl->batt_cutoff_v);
-    psOut->u32DcrI1_mA   = u32ToMilli(psCtrl->dcr_i1_a);
-    psOut->u32DcrI2_mA   = u32ToMilli(psCtrl->dcr_i2_a);
-    psOut->u8Sense4W     = psCtrl->remote_sense ? 1U : 0U;
+    psOut->eFunc         = psCtrl->eFunc;
+    psOut->eOpMode       = psCtrl->eOpMode;
+    psOut->u32Set_mV     = u32ToMilli(psCtrl->fVolt_V);
+    psOut->u32Set_mA     = u32ToMilli((psCtrl->eOpMode == EL15_OPMODE_BATT) ? psCtrl->fBatt_A : psCtrl->fCurr_A);
+    psOut->u32Set_mOhm   = u32ToMilli(psCtrl->fRes_Ohm);
+    psOut->u32Set_mW     = u32ToMilli(psCtrl->fPow_W);
+    psOut->u32Ovp_mV     = u32ToMilli(psCtrl->sSafety.sCfg.fOvp_V);
+    psOut->u32Ocp_mA     = u32ToMilli(psCtrl->sSafety.sCfg.fOcp_A);
+    psOut->u32Opp_mW     = u32ToMilli(psCtrl->sSafety.sCfg.fOpp_W);
+    psOut->u16Otp_degC   = (uint16_t)(psCtrl->sSafety.sCfg.fOtp_degC + 0.5f);
+    psOut->u32Uvp_mV     = psCtrl->sSafety.sCfg.bUvpEnabled ? u32ToMilli(psCtrl->sSafety.sCfg.fUvp_V) : 0U;
+    psOut->u32BattCut_mV = u32ToMilli(psCtrl->fBattCutoff_V);
+    psOut->u32DcrI1_mA   = u32ToMilli(psCtrl->fDcrI1_A);
+    psOut->u32DcrI2_mA   = u32ToMilli(psCtrl->fDcrI2_A);
+    psOut->u8Sense4W     = psCtrl->bRemoteSense ? 1U : 0U;
     psOut->u8Valid       = 1U;
 }
 
@@ -171,24 +171,24 @@ int xEl15ProfSelect(el15_prof_store_t *psStore, uint8_t u8Idx, el15_ctrl_t *psCt
         return -1;
     }
     // P1: Force load OFF before applying integer-clamped profile parameters
-    el15_ctrl_set_load(psCtrl, false);
-    psCtrl->func                    = psP->eFunc;
-    psCtrl->opmode                  = psP->eOpMode;
-    psCtrl->curr_a                  = fClampMilli(psP->u32Set_mA, 0U, 12000U);
-    psCtrl->volt_v                  = fClampMilli(psP->u32Set_mV, 100U, 60000U);
-    psCtrl->res_ohm                 = fClampMilli(psP->u32Set_mOhm, 100U, 7500000U);
-    psCtrl->pow_w                   = fClampMilli(psP->u32Set_mW, 0U, 150000U);
-    psCtrl->batt_a                  = fClampMilli(psP->u32Set_mA, 50U, 12000U);
-    psCtrl->batt_cutoff_v           = fClampMilli(psP->u32BattCut_mV, 100U, 60000U);
-    psCtrl->dcr_i1_a                = fClampMilli(psP->u32DcrI1_mA ? psP->u32DcrI1_mA : 500U, 50U, 12000U);
-    psCtrl->dcr_i2_a                = fClampMilli(psP->u32DcrI2_mA ? psP->u32DcrI2_mA : 2000U, 50U, 12000U);
-    psCtrl->remote_sense            = (psP->u8Sense4W != 0U);
-    psCtrl->safety.cfg.ovp_v        = fClampMilli(psP->u32Ovp_mV, 500U, 62000U);
-    psCtrl->safety.cfg.ocp_a        = fClampMilli(psP->u32Ocp_mA, 100U, 12500U);
-    psCtrl->safety.cfg.opp_w        = fClampMilli(psP->u32Opp_mW, 500U, 153000U);
-    psCtrl->safety.cfg.otp_c        = fClampMilli((uint32_t)psP->u16Otp_degC * 1000U, 50000U, 90000U);
-    psCtrl->safety.cfg.uvp_v        = fClampMilli(psP->u32Uvp_mV, 0U, 60000U);
-    psCtrl->safety.cfg.uvp_enabled  = (psP->u32Uvp_mV > 0U);
+    xEl15CtrlSetLoad(psCtrl, false);
+    psCtrl->eFunc                    = psP->eFunc;
+    psCtrl->eOpMode                  = psP->eOpMode;
+    psCtrl->fCurr_A                  = fClampMilli(psP->u32Set_mA, 0U, 12000U);
+    psCtrl->fVolt_V                  = fClampMilli(psP->u32Set_mV, 100U, 60000U);
+    psCtrl->fRes_Ohm                 = fClampMilli(psP->u32Set_mOhm, 100U, 7500000U);
+    psCtrl->fPow_W                   = fClampMilli(psP->u32Set_mW, 0U, 150000U);
+    psCtrl->fBatt_A                  = fClampMilli(psP->u32Set_mA, 50U, 12000U);
+    psCtrl->fBattCutoff_V           = fClampMilli(psP->u32BattCut_mV, 100U, 60000U);
+    psCtrl->fDcrI1_A                = fClampMilli(psP->u32DcrI1_mA ? psP->u32DcrI1_mA : 500U, 50U, 12000U);
+    psCtrl->fDcrI2_A                = fClampMilli(psP->u32DcrI2_mA ? psP->u32DcrI2_mA : 2000U, 50U, 12000U);
+    psCtrl->bRemoteSense            = (psP->u8Sense4W != 0U);
+    psCtrl->sSafety.sCfg.fOvp_V        = fClampMilli(psP->u32Ovp_mV, 500U, 62000U);
+    psCtrl->sSafety.sCfg.fOcp_A        = fClampMilli(psP->u32Ocp_mA, 100U, 12500U);
+    psCtrl->sSafety.sCfg.fOpp_W        = fClampMilli(psP->u32Opp_mW, 500U, 153000U);
+    psCtrl->sSafety.sCfg.fOtp_degC        = fClampMilli((uint32_t)psP->u16Otp_degC * 1000U, 50000U, 90000U);
+    psCtrl->sSafety.sCfg.fUvp_V        = fClampMilli(psP->u32Uvp_mV, 0U, 60000U);
+    psCtrl->sSafety.sCfg.bUvpEnabled  = (psP->u32Uvp_mV > 0U);
 
     psStore->u8LastUsedIdx = u8Idx;
     psStore->u8HasLastUsed = 1U;

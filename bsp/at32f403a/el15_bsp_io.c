@@ -508,14 +508,14 @@ void USART1_IRQHandler(void)
     if (u32Sts & ((1UL << 3) | (1UL << 2) | (1UL << 1) | (1UL << 0))) {
         (void)USART1_DT;
         if (s_psBtRing) {
-            el15_rx_ring_mark_reset(s_psBtRing);
+            vEl15RxRingMarkReset(s_psBtRing);
         }
         return;
     }
     while ((USART1_STS & (1UL << 5)) != 0UL) {
         uint8_t u8Ch = (uint8_t)(USART1_DT & 0xFFUL);
         if (s_psBtRing) {
-            el15_rx_ring_push(s_psBtRing, &u8Ch, 1U);
+            xEl15RxRingPush(s_psBtRing, &u8Ch, 1U);
         }
     }
 }

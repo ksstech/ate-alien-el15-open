@@ -1,10 +1,5 @@
-/*
- * ATORCH T3 Open Firmware — Lock-Free SPSC BLE RX Ring with Exact Overflow & Reset Tracking
- * SPDX-License-Identifier: AGPL-3.0-or-later
- * Copyright (c) 2026 - André M Maree / KSS Technologies (Pty) Ltd.
- *
- * Pure C99, zero SDK dependencies — host-testable (R2-01, R3-01, R3-02).
- */
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// el15_rx_ring.h — Lock-free SPSC RX ring with exact overflow and reset tracking
 #ifndef EL15_RX_RING_H
 #define EL15_RX_RING_H
 
@@ -15,7 +10,7 @@
 extern "C" {
 #endif
 
-#define EL15_RX_OVF_Q_CAP  8U /* power of two */
+#define EL15_RX_OVF_Q_CAP  8U // Power of two
 #define EL15_RX_OVF_Q_MASK (EL15_RX_OVF_Q_CAP - 1U)
 
 typedef enum {
@@ -26,62 +21,38 @@ typedef enum {
 } el15_rx_pop_t;
 
 typedef struct {
-    uint32_t pos;  /* exact stream byte position of overflow gap */
-    uint32_t rseq; /* reset_seq active when this gap was recorded (R3-02) */
+    uint32_t u32Pos;  // Exact stream byte position of overflow gap
+    uint32_t u32Rseq; // Reset sequence active when this gap was recorded (R3-02)
 } el15_rx_ovf_ent_t;
 
 typedef struct {
-    uint8_t          *buf;
-    uint32_t          cap;          /* power of two */
-    uint32_t          mask;         /* cap - 1 */
+    uint8_t           *pu8Buf;
+    uint32_t           u32Cap;        // Power of two
+    uint32_t           u32Mask;       // u32Cap - 1
 
-    /* Producer-written */
-    volatile uint32_t head;
-    uint8_t           dropping;     /* discarding bytes through next '\n' after overflow */
-    uint8_t           gap_pending;  /* ovf_q was full: refuse all bytes until slot frees (R3-01) */
-    uint8_t           gap_need_lf;  /* while gap_pending, whether we are mid-line (need '\n') */
-    volatile el15_rx_ovf_ent_t ovf_q[EL15_RX_OVF_Q_CAP];
-    volatile uint32_t ovf_head;
-    volatile uint32_t reset_pos;
-    volatile uint32_t reset_seq;
+    // Producer-written
+    volatile uint32_t  u32Head;
+    uint8_t            u8Dropping;    // Discarding bytes through next '\n' after overflow
+    uint8_t            u8GapPending;  // Overflow queue full: refuse bytes until slot frees (R3-01)
+    uint8_t            u8GapNeedLf;   // While u8GapPending, whether mid-line (need '\n')
+    volatile el15_rx_ovf_ent_t asOvfQ[EL15_RX_OVF_Q_CAP];
+    volatile uint32_t  u32OvfHead;
+    volatile uint32_t  u32ResetPos;
+    volatile uint32_t  u32ResetSeq;
 
-    /* Consumer-written */
-    volatile uint32_t tail;
-    volatile uint32_t ovf_tail;
-    volatile uint32_t reset_ack;
+    // Consumer-written
+    volatile uint32_t  u32Tail;
+    volatile uint32_t  u32OvfTail;
+    volatile uint32_t  u32ResetAck;
 } el15_rx_ring_t;
 
-/* Initialize ring with power-of-two backing buffer `buf` of size `cap`.
- * Returns 0 on success, -1 on invalid arguments.
- */
-int el15_rx_ring_init(el15_rx_ring_t *r, uint8_t *buf, uint32_t cap);
-
-/* Producer (btstack task): push incoming bytes into the ring.
- * On full ring, records exact stream position of the gap and drops bytes through
- * the next '\n' (inclusive). If the overflow-marker queue itself is full, enters
- * `gap_pending` and accepts zero bytes until a queue slot frees (never splices lines).
- * Returns number of bytes accepted into the ring.
- */
-size_t el15_rx_ring_push(el15_rx_ring_t *r, const uint8_t *data, size_t len);
-
-/* Producer (btstack task): mark connect/disconnect stream reset at current `head`.
- * Bytes pushed AFTER this call are preserved; pre-reset bytes and pre-reset overflow
- * markers are skipped by consumer, while post-reset overflow markers (even at reset_pos)
- * are preserved.
- */
-void el15_rx_ring_mark_reset(el15_rx_ring_t *r);
-
-/* Consumer (scpi task): pop next event or byte in stream order.
- * - EL15_RX_POP_RESET:    caller resets line assembler; tail advanced to reset_pos.
- * - EL15_RX_POP_OVERFLOW: tail reached exact overflow gap; caller resets line assembler
- *                       (discarding partial truncated prefix) and queues SCPI -363.
- * - EL15_RX_POP_BYTE:     *out_byte holds next valid byte.
- * - EL15_RX_POP_EMPTY:    no pending events or bytes.
- */
-el15_rx_pop_t el15_rx_ring_pop(el15_rx_ring_t *r, uint8_t *out_byte);
+int           xEl15RxRingInit(el15_rx_ring_t *psRing, uint8_t *pu8Buf, uint32_t u32Cap);
+size_t        xEl15RxRingPush(el15_rx_ring_t *psRing, const uint8_t *pu8Data, size_t xLen);
+void          vEl15RxRingMarkReset(el15_rx_ring_t *psRing);
+el15_rx_pop_t eEl15RxRingPop(el15_rx_ring_t *psRing, uint8_t *pu8OutByte);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* EL15_RX_RING_H */
+#endif // EL15_RX_RING_H

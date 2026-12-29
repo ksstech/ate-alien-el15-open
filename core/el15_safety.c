@@ -5,143 +5,144 @@
 #include <math.h>
 #include <string.h>
 
-void el15_safety_set_defaults(el15_safety_cfg_t *cfg)
+void vEl15SafetySetDefaults(el15_safety_cfg_t *psCfg)
 {
-    if (!cfg) {
+    if (!psCfg) {
         return;
     }
-    cfg->ovp_v       = 62.0f;
-    cfg->ocp_a       = 12.5f;
-    cfg->opp_w       = 153.0f;
-    cfg->otp_c       = 85.0f;
-    cfg->uvp_v       = 0.0f;
-    cfg->uvp_enabled = false;
+    psCfg->fOvp_V      = 62.0f;
+    psCfg->fOcp_A      = 12.5f;
+    psCfg->fOpp_W      = 153.0f;
+    psCfg->fOtp_degC   = 85.0f;
+    psCfg->fUvp_V      = 0.0f;
+    psCfg->bUvpEnabled = false;
 }
 
-void el15_safety_init(el15_safety_t *s, void (*gate_off_cb)(void))
+void vEl15SafetyInit(el15_safety_t *psSafety, void (*pfGateOff)(void))
 {
-    if (!s) {
+    if (!psSafety) {
         return;
     }
-    memset(s, 0, sizeof(*s));
-    el15_safety_set_defaults(&s->cfg);
-    s->hb_timeout_ms = 250U;
-    s->gate_off_cb   = gate_off_cb;
+    memset(psSafety, 0, sizeof(*psSafety));
+    vEl15SafetySetDefaults(&psSafety->sCfg);
+    psSafety->u32HbTimeout_ms = 250U;
+    psSafety->pfGateOff       = pfGateOff;
     // P1: Force power stage OFF immediately on init
-    if (s->gate_off_cb) {
-        s->gate_off_cb();
+    if (psSafety->pfGateOff) {
+        psSafety->pfGateOff();
     }
 }
 
-uint16_t el15_safety_check(el15_safety_t *s,
-                           float v, float i, float temp_c,
-                           bool load_on, uint16_t hw_fault_flags)
+uint16_t u16El15SafetyCheck(el15_safety_t *psSafety,
+                            float fVolt_V, float fCurr_A, float fTemp_degC,
+                            bool bLoadOn, uint16_t u16HwFaultFlags)
 {
-    if (!s) {
-        return 0;
+    if (!psSafety) {
+        return 0U;
     }
-    uint16_t flt = hw_fault_flags;
+    uint16_t u16Flt = u16HwFaultFlags;
 
-    if (!isfinite(v) || !isfinite(i) || !isfinite(temp_c)) {
-        flt |= EL15_FLT_EXT_IC;
+    if (!isfinite(fVolt_V) || !isfinite(fCurr_A) || !isfinite(fTemp_degC)) {
+        u16Flt |= EL15_FLT_EXT_IC;
     } else {
-        float fp = fabsf(v * i);
-        if (v < -0.2f) {
-            flt |= EL15_FLT_REV;
+        float fPow_W = fabsf(fVolt_V * fCurr_A);
+        if (fVolt_V < -0.2f) {
+            u16Flt |= EL15_FLT_REV;
         }
-        if (v > s->cfg.ovp_v) {
-            flt |= EL15_FLT_OVP;
+        if (fVolt_V > psSafety->sCfg.fOvp_V) {
+            u16Flt |= EL15_FLT_OVP;
         }
-        if (i > s->cfg.ocp_a) {
-            flt |= EL15_FLT_OCP;
+        if (fCurr_A > psSafety->sCfg.fOcp_A) {
+            u16Flt |= EL15_FLT_OCP;
         }
-        if (fp > s->cfg.opp_w) {
-            flt |= EL15_FLT_OPP;
+        if (fPow_W > psSafety->sCfg.fOpp_W) {
+            u16Flt |= EL15_FLT_OPP;
         }
-        // A-02: Check out-of-range NTC fault BEFORE/INDEPENDENTLY of OTP threshold
-        if (temp_c < -30.0f || temp_c > 150.0f) {
-            flt |= EL15_FLT_NTC;
-        } else if (temp_c > s->cfg.otp_c) {
-            flt |= EL15_FLT_OTP;
+        // A-02: Check out-of-range NTC fault independently of OTP threshold
+        if (fTemp_degC < -30.0f || fTemp_degC > 150.0f) {
+            u16Flt |= EL15_FLT_NTC;
+        } else if (fTemp_degC > psSafety->sCfg.fOtp_degC) {
+            u16Flt |= EL15_FLT_OTP;
         }
-        if (load_on && s->cfg.uvp_enabled && v < s->cfg.uvp_v) {
-            flt |= EL15_FLT_UVP;
-        }
-    }
-
-    s->active_faults = (uint16_t)(flt | s->injected_faults);
-    if (s->active_faults != EL15_FLT_NONE) {
-        s->latched_faults |= s->active_faults;
-        if (s->gate_off_cb) {
-            s->gate_off_cb();
+        if (bLoadOn && psSafety->sCfg.bUvpEnabled && fVolt_V < psSafety->sCfg.fUvp_V) {
+            u16Flt |= EL15_FLT_UVP;
         }
     }
-    return flt;
+
+    psSafety->u16ActiveFaults = (uint16_t)(u16Flt | psSafety->u16InjectedFaults);
+    if (psSafety->u16ActiveFaults != EL15_FLT_NONE) {
+        psSafety->u16LatchedFaults |= psSafety->u16ActiveFaults;
+        if (psSafety->pfGateOff) {
+            psSafety->pfGateOff();
+        }
+    }
+    return u16Flt;
 }
 
-bool el15_safety_is_tripped(const el15_safety_t *s)
+bool bEl15SafetyIsTripped(const el15_safety_t *psSafety)
 {
-    return s ? (s->latched_faults != EL15_FLT_NONE) : true;
+    return psSafety ? (psSafety->u16LatchedFaults != EL15_FLT_NONE) : true;
 }
 
-uint16_t el15_safety_faults(const el15_safety_t *s)
+uint16_t u16El15SafetyFaults(const el15_safety_t *psSafety)
 {
-    return s ? s->latched_faults : 0xFFFFU;
+    return psSafety ? psSafety->u16LatchedFaults : 0xFFFFU;
 }
 
-void el15_safety_clear(el15_safety_t *s)
+void vEl15SafetyClear(el15_safety_t *psSafety)
 {
-    if (!s) {
+    if (!psSafety) {
         return;
     }
     // Only clear faults that are no longer actively asserted
-    s->latched_faults = s->active_faults;
+    psSafety->u16LatchedFaults = psSafety->u16ActiveFaults;
 }
 
-void el15_safety_inject(el15_safety_t *s, uint16_t fault_mask)
+void vEl15SafetyInject(el15_safety_t *psSafety, uint16_t u16FaultMask)
 {
-    if (!s) {
+    if (!psSafety) {
         return;
     }
-    s->injected_faults |= fault_mask;
-    s->active_faults   |= fault_mask;
-    s->latched_faults  |= fault_mask;
-    if (fault_mask != EL15_FLT_NONE && s->gate_off_cb) {
-        s->gate_off_cb();
+    psSafety->u16InjectedFaults |= u16FaultMask;
+    psSafety->u16ActiveFaults   |= u16FaultMask;
+    psSafety->u16LatchedFaults  |= u16FaultMask;
+    if (u16FaultMask != EL15_FLT_NONE && psSafety->pfGateOff) {
+        psSafety->pfGateOff();
     }
 }
 
-void el15_safety_clear_injected(el15_safety_t *s)
+void vEl15SafetyClearInjected(el15_safety_t *psSafety)
 {
-    if (!s) {
+    if (!psSafety) {
         return;
     }
-    uint16_t inj = s->injected_faults;
-    s->injected_faults = EL15_FLT_NONE;
-    s->active_faults  &= (uint16_t)(~inj);
-    el15_safety_clear(s);
+    uint16_t u16Inj = psSafety->u16InjectedFaults;
+    psSafety->u16InjectedFaults = EL15_FLT_NONE;
+    psSafety->u16ActiveFaults  &= (uint16_t)(~u16Inj);
+    vEl15SafetyClear(psSafety);
 }
 
-void el15_safety_hb_ctrl(el15_safety_t *s, uint32_t now_ms)
+void vEl15SafetyHbCtrl(el15_safety_t *psSafety, uint32_t u32Now_ms)
 {
-    if (s) {
-        s->last_ctrl_hb_ms = now_ms;
+    if (psSafety) {
+        psSafety->u32LastCtrlHb_ms = u32Now_ms;
     }
 }
 
-void el15_safety_hb_samp(el15_safety_t *s, uint32_t now_ms)
+void vEl15SafetyHbSamp(el15_safety_t *psSafety, uint32_t u32Now_ms)
 {
-    if (s) {
-        s->last_samp_hb_ms = now_ms;
+    if (psSafety) {
+        psSafety->u32LastSampHb_ms = u32Now_ms;
     }
 }
 
-bool el15_safety_can_kick_wdt(const el15_safety_t *s, uint32_t now_ms)
+bool bEl15SafetyCanKickWdt(const el15_safety_t *psSafety, uint32_t u32Now_ms)
 {
-    if (!s) {
+    if (!psSafety) {
         return false;
     }
-    uint32_t dt_ctrl = now_ms - s->last_ctrl_hb_ms;
-    uint32_t dt_samp = now_ms - s->last_samp_hb_ms;
-    return (dt_ctrl <= s->hb_timeout_ms) && (dt_samp <= s->hb_timeout_ms);
+    uint32_t u32DtCtrl_ms = u32Now_ms - psSafety->u32LastCtrlHb_ms;
+    uint32_t u32DtSamp_ms = u32Now_ms - psSafety->u32LastSampHb_ms;
+    return (u32DtCtrl_ms <= psSafety->u32HbTimeout_ms) &&
+           (u32DtSamp_ms <= psSafety->u32HbTimeout_ms);
 }

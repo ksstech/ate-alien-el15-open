@@ -6,6 +6,14 @@
 #include <stddef.h>
 #include <string.h>
 
+_Static_assert(sizeof(el15_settings_t) == 92U, "Settings ELS3 layout must stay 92 bytes");
+#ifdef __arm__
+_Static_assert(sizeof(el15_profile_t) == 72U, "ARM Profile record must stay 72 bytes");
+_Static_assert(sizeof(el15_prof_store_t) == 588U, "ARM Profile store ELP3 layout must stay 588 bytes");
+#else
+_Static_assert(sizeof(el15_profile_t) == 76U, "Host Profile record must stay 76 bytes");
+_Static_assert(sizeof(el15_prof_store_t) == 620U, "Host Profile store ELP3 layout must stay 620 bytes");
+#endif
 _Static_assert(sizeof(el15_sess_rec_t) == 24U, "Session record must stay 24 bytes");
 _Static_assert(sizeof(el15_evt_rec_t) == 8U, "Event record must stay 8 bytes");
 _Static_assert(sizeof(el15_web_hdr_t) == 12U, "Web bundle header must stay 12 bytes");
@@ -239,7 +247,7 @@ int xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg)
     sOut.u8BtEnabled     = sOut.u8BtEnabled     ? 1U : 0U;
     sOut.u8RemoteSense   = sOut.u8RemoteSense   ? 1U : 0U;
     sOut.u8BtFailsafeOff = sOut.u8BtFailsafeOff ? 1U : 0U;
-    sOut.u32Crc32        = el15_crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
+    sOut.u32Crc32        = u32El15Crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
     return xWriteAtomic(psSt, "/cfg/settings.tmp", "/cfg/settings.bin", &sOut, sizeof(sOut));
 }
 
@@ -258,7 +266,7 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     if (xR < 0) return -2;
 
     if (xR == (lfs_ssize_t)sizeof(el15_settings_t) && uBuf.sV3.u32Magic == el15SETTINGS_MAGIC) {
-        if (el15_crc32(&uBuf.sV3, offsetof(el15_settings_t, u32Crc32)) != uBuf.sV3.u32Crc32) {
+        if (u32El15Crc32(&uBuf.sV3, offsetof(el15_settings_t, u32Crc32)) != uBuf.sV3.u32Crc32) {
             return -4;
         }
         *psCfg = uBuf.sV3;
@@ -266,7 +274,7 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     }
     // A2: Seamless zero-double migration from legacy ELS2 (double) settings on upgraded units
     if (xR == (lfs_ssize_t)sizeof(el15_settings_v2_t) && uBuf.sV2.u32Magic == el15SETTINGS_MAGIC_V2) {
-        if (el15_crc32(&uBuf.sV2, offsetof(el15_settings_v2_t, u32Crc32)) != uBuf.sV2.u32Crc32) {
+        if (u32El15Crc32(&uBuf.sV2, offsetof(el15_settings_v2_t, u32Crc32)) != uBuf.sV2.u32Crc32) {
             return -4;
         }
         _Static_assert(offsetof(el15_settings_t, fDcrI2_A) - offsetof(el15_settings_t, fOvp_V) == 12U * sizeof(float), "ELS3 float block");
@@ -282,7 +290,7 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
         memcpy(&sMig.u32DimDelay_ms, &uBuf.sV2.u32DimDelay_ms,
                offsetof(el15_settings_t, u32Crc32) - offsetof(el15_settings_t, u32DimDelay_ms));
         sMig.acBleName[sizeof(sMig.acBleName) - 1U] = '\0';
-        sMig.u32Crc32 = el15_crc32(&sMig, offsetof(el15_settings_t, u32Crc32));
+        sMig.u32Crc32 = u32El15Crc32(&sMig, offsetof(el15_settings_t, u32Crc32));
         *psCfg = sMig;
         return 0;
     }
@@ -297,7 +305,7 @@ static __attribute__((noinline)) int xSaveSeqInternal(el15_storage_t *psSt, el15
         psSeq->asSteps[i].au8Pad[1] = 0U;
         psSeq->asSteps[i].au8Pad[2] = 0U;
     }
-    psSeq->u32Crc32 = el15_crc32(psSeq, offsetof(el15_seq_cfg_t, u32Crc32));
+    psSeq->u32Crc32 = u32El15Crc32(psSeq, offsetof(el15_seq_cfg_t, u32Crc32));
     return xWriteAtomic(psSt, "/cfg/seq.tmp", "/cfg/seq.bin", psSeq, sizeof(*psSeq));
 }
 
@@ -314,7 +322,7 @@ int xEl15StorageLoadSeq(el15_storage_t *psSt, el15_seq_cfg_t *psSeq)
     el15_seq_cfg_t sTmp;
     if (xReadAt(psSt, "/cfg/seq.bin", 0U, &sTmp, sizeof(sTmp)) != (int)sizeof(sTmp)) return -2;
     if (sTmp.u32Magic != el15SEQ_MAGIC) return -3;
-    if (el15_crc32(&sTmp, offsetof(el15_seq_cfg_t, u32Crc32)) != sTmp.u32Crc32) return -4;
+    if (u32El15Crc32(&sTmp, offsetof(el15_seq_cfg_t, u32Crc32)) != sTmp.u32Crc32) return -4;
     *psSeq = sTmp;
     return 0;
 }
@@ -322,19 +330,19 @@ int xEl15StorageLoadSeq(el15_storage_t *psSt, el15_seq_cfg_t *psSeq)
 int __attribute__((noinline)) xEl15StorageSaveSeqCtrl(el15_storage_t *psSt, const el15_ctrl_t *psCtrl)
 {
     // P1 safety gate: zero Flash writes while load is ON
-    if (!psSt || !psSt->bMounted || !psCtrl || psCtrl->load_on) return -1;
-    _Static_assert(offsetof(el15_tran_cfg_t, pwidth_s) - offsetof(el15_tran_cfg_t, level_a_a) == 4U * sizeof(float), "tran float block");
+    if (!psSt || !psSt->bMounted || !psCtrl || psCtrl->bLoadOn) return -1;
+    _Static_assert(offsetof(el15_tran_cfg_t, fPwidth_s) - offsetof(el15_tran_cfg_t, fLevelA_A) == 4U * sizeof(float), "tran float block");
     _Static_assert(offsetof(el15_seq_cfg_t, fTranPw_s) - offsetof(el15_seq_cfg_t, fTranA_A) == 4U * sizeof(float), "seq float block");
     el15_seq_cfg_t sSeq;
     memset(&sSeq, 0, sizeof(sSeq));
-    sSeq.u8TranMode    = (uint8_t)psCtrl->tran.mode;
-    sSeq.u8ListCount   = psCtrl->list.count;
-    sSeq.u16ListRepeat = psCtrl->list.repeat;
-    memcpy(&sSeq.fTranA_A, &psCtrl->tran.level_a_a, 5U * sizeof(float));
+    sSeq.u8TranMode    = (uint8_t)psCtrl->sTran.eMode;
+    sSeq.u8ListCount   = psCtrl->sList.u8Count;
+    sSeq.u16ListRepeat = psCtrl->sList.u16Repeat;
+    memcpy(&sSeq.fTranA_A, &psCtrl->sTran.fLevelA_A, 5U * sizeof(float));
     for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
-        sSeq.asSteps[i].u8Func      = (uint8_t)psCtrl->list.steps[i].func;
-        sSeq.asSteps[i].fLevel      = psCtrl->list.steps[i].level;
-        sSeq.asSteps[i].u32Dwell_ms = psCtrl->list.steps[i].dwell_ms;
+        sSeq.asSteps[i].u8Func      = (uint8_t)psCtrl->sList.asSteps[i].eFunc;
+        sSeq.asSteps[i].fLevel      = psCtrl->sList.asSteps[i].fLevel;
+        sSeq.asSteps[i].u32Dwell_ms = psCtrl->sList.asSteps[i].u32Dwell_ms;
     }
     return xSaveSeqInternal(psSt, &sSeq);
 }
@@ -347,37 +355,37 @@ int __attribute__((noinline)) xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15
     if (iRv != 0) return iRv;
 
     if (sSeq.u8TranMode <= (uint8_t)EL15_TRAN_TOGG) {
-        psCtrl->tran.mode = (el15_tran_mode_e)sSeq.u8TranMode;
+        psCtrl->sTran.eMode = (el15_tran_mode_e)sSeq.u8TranMode;
     }
     static const float k_afLo[5] = { EL15_CURR_MIN, EL15_CURR_MIN, EL15_TRAN_FREQ_MIN, EL15_TRAN_DUTY_MIN, EL15_TRAN_PW_MIN };
     static const float k_afHi[5] = { EL15_CURR_MAX, EL15_CURR_MAX, EL15_TRAN_FREQ_MAX, EL15_TRAN_DUTY_MAX, EL15_TRAN_PW_MAX };
     const float *pfSrc = &sSeq.fTranA_A;
-    float       *pfDst = &psCtrl->tran.level_a_a;
+    float       *pfDst = &psCtrl->sTran.fLevelA_A;
     for (uint8_t i = 0U; i < 5U; i++) {
         if (isfinite(pfSrc[i]) && pfSrc[i] >= k_afLo[i] && pfSrc[i] <= k_afHi[i]) {
             pfDst[i] = pfSrc[i];
         }
     }
-    psCtrl->tran.active_lvl = (uint8_t)EL15_TRAN_LVL_OFF;
+    psCtrl->sTran.u8ActiveLvl = (uint8_t)EL15_TRAN_LVL_OFF;
 
     if (sSeq.u8ListCount >= 1U && sSeq.u8ListCount <= EL15_LIST_MAX_STEPS) {
-        psCtrl->list.count = sSeq.u8ListCount;
+        psCtrl->sList.u8Count = sSeq.u8ListCount;
     }
     if (sSeq.u16ListRepeat <= EL15_LIST_REP_MAX) {
-        psCtrl->list.repeat = sSeq.u16ListRepeat;
+        psCtrl->sList.u16Repeat = sSeq.u16ListRepeat;
     }
     for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
         const el15_seq_step_t *psIn = &sSeq.asSteps[i];
         if (bEl15ListStepValidHw((el15_func_e)psIn->u8Func, psIn->fLevel, psIn->u32Dwell_ms)) {
-            psCtrl->list.steps[i].func     = (el15_func_e)psIn->u8Func;
-            psCtrl->list.steps[i].level    = psIn->fLevel;
-            psCtrl->list.steps[i].dwell_ms = psIn->u32Dwell_ms;
+            psCtrl->sList.asSteps[i].eFunc     = (el15_func_e)psIn->u8Func;
+            psCtrl->sList.asSteps[i].fLevel    = psIn->fLevel;
+            psCtrl->sList.asSteps[i].u32Dwell_ms = psIn->u32Dwell_ms;
         }
     }
-    psCtrl->list.running     = false;
-    psCtrl->list.active_step = 0U;
-    psCtrl->list.active_cyc  = 0U;
-    psCtrl->list.step_rem_ms = 0U;
+    psCtrl->sList.bRunning     = false;
+    psCtrl->sList.u8ActiveStep = 0U;
+    psCtrl->sList.u16ActiveCyc  = 0U;
+    psCtrl->sList.u32StepRem_ms = 0U;
     return 0;
 }
 
@@ -547,7 +555,7 @@ int xEl15StorageWebFinish(el15_storage_t *psSt)
             if (xR < 0) u32Total = 0U;
             break;
         }
-        u32Crc    = el15_crc32_step(u32Crc, au8Buf, (size_t)xR);
+        u32Crc    = u32El15Crc32Step(u32Crc, au8Buf, (size_t)xR);
         u32Total += (uint32_t)xR;
     }
     (void)lfs_file_close(&psSt->sLfs, &sFile);

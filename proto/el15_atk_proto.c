@@ -95,19 +95,19 @@ static bool bValidBleNameChar(uint8_t ch)
 static uint16_t u16BuildStateWord(const el15_ctrl_t *psC)
 {
     uint16_t u16Meas = 1U; // Basic
-    uint16_t u16Work = (uint16_t)psC->func; // 0=CC, 1=CV, 2=CR, 3=CP
-    if (psC->opmode == EL15_OPMODE_BATT) {
+    uint16_t u16Work = (uint16_t)psC->eFunc; // 0=CC, 1=CV, 2=CR, 3=CP
+    if (psC->eOpMode == EL15_OPMODE_BATT) {
         u16Meas = 2U; u16Work = 0U;
-    } else if (psC->opmode == EL15_OPMODE_DCR) {
+    } else if (psC->eOpMode == EL15_OPMODE_DCR) {
         u16Meas = 2U; u16Work = 1U;
     }
-    uint16_t u16Fan = (psC->meas.fan_speed > 5U) ? 5U : (uint16_t)psC->meas.fan_speed;
-    uint16_t u16Alm = (uint16_t)u8MapAlarmCode(psC->safety.latched_faults);
+    uint16_t u16Fan = (psC->sMeas.u8FanSpeed > 5U) ? 5U : (uint16_t)psC->sMeas.u8FanSpeed;
+    uint16_t u16Alm = (uint16_t)u8MapAlarmCode(psC->sSafety.u16LatchedFaults);
     uint16_t u16St  = (uint16_t)((u16Meas & 7U)
                     | ((u16Work & 7U) << 3)
                     | ((u16Fan & 7U) << 6)
-                    | (psC->load_on ? (1U << 9) : 0U)
-                    | (psC->panel_locked ? (1U << 10) : 0U)
+                    | (psC->bLoadOn ? (1U << 9) : 0U)
+                    | (psC->bPanelLocked ? (1U << 10) : 0U)
                     | ((u16Alm & 0xFU) << 12));
     return u16St;
 }
@@ -140,8 +140,8 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
     case 0x03U: { // Mode: (work << 3) | meas -> CC 01, CV 09, CR 11, CP 19, CAP 02, DCR 0A
         if (u8Len != 1U || !bEl15ScpiLockAllowsChan(1U)) return;
         uint8_t u8M = pu8Dat[0];
-        el15_func_e   eFunc = psC->func;
-        el15_opmode_e eOp   = psC->opmode;
+        el15_func_e   eFunc = psC->eFunc;
+        el15_opmode_e eOp   = psC->eOpMode;
         if      (u8M == 0x01U) { eOp = EL15_OPMODE_FIXED; eFunc = EL15_FUNC_CURR; }
         else if (u8M == 0x09U) { eOp = EL15_OPMODE_FIXED; eFunc = EL15_FUNC_VOLT; }
         else if (u8M == 0x11U) { eOp = EL15_OPMODE_FIXED; eFunc = EL15_FUNC_RES;  }
@@ -150,9 +150,9 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         else if (u8M == 0x0AU) { eOp = EL15_OPMODE_DCR;   eFunc = EL15_FUNC_CURR; }
         else return;
         // P1: Force load OFF before mode switch
-        el15_ctrl_set_load(psC, false);
-        psC->opmode = eOp;
-        psC->func   = eFunc;
+        xEl15CtrlSetLoad(psC, false);
+        psC->eOpMode = eOp;
+        psC->eFunc   = eFunc;
         vSendRsp(psAtk, 0x03U, pu8Dat, 1U);
         break;
     }
@@ -160,14 +160,14 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         if (u8Len != 4U || !bEl15ScpiLockAllowsChan(1U)) return;
         float fVal = fGetF32Le(pu8Dat);
         if (!isfinite(fVal)) return;
-        if (psC->func == EL15_FUNC_CURR && fVal >= EL15_CURR_MIN && fVal <= EL15_CURR_MAX) {
-            psC->curr_a = fVal;
-        } else if (psC->func == EL15_FUNC_VOLT && fVal >= EL15_VOLT_MIN && fVal <= EL15_VOLT_MAX) {
-            psC->volt_v = fVal;
-        } else if (psC->func == EL15_FUNC_RES && fVal >= EL15_RES_MIN && fVal <= EL15_RES_MAX) {
-            psC->res_ohm = fVal;
-        } else if (psC->func == EL15_FUNC_POW && fVal >= EL15_POW_MIN && fVal <= EL15_POW_MAX) {
-            psC->pow_w = fVal;
+        if (psC->eFunc == EL15_FUNC_CURR && fVal >= EL15_CURR_MIN && fVal <= EL15_CURR_MAX) {
+            psC->fCurr_A = fVal;
+        } else if (psC->eFunc == EL15_FUNC_VOLT && fVal >= EL15_VOLT_MIN && fVal <= EL15_VOLT_MAX) {
+            psC->fVolt_V = fVal;
+        } else if (psC->eFunc == EL15_FUNC_RES && fVal >= EL15_RES_MIN && fVal <= EL15_RES_MAX) {
+            psC->fRes_Ohm = fVal;
+        } else if (psC->eFunc == EL15_FUNC_POW && fVal >= EL15_POW_MIN && fVal <= EL15_POW_MAX) {
+            psC->fPow_W = fVal;
         } else {
             return;
         }
@@ -178,7 +178,7 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         if (u8Len != 4U || !bEl15ScpiLockAllowsChan(1U)) return;
         float fVal = fGetF32Le(pu8Dat);
         if (!isfinite(fVal) || fVal < EL15_CURR_MIN || fVal > EL15_CURR_MAX) return;
-        psC->batt_a = fVal;
+        psC->fBatt_A = fVal;
         vSendRsp(psAtk, 0x05U, pu8Dat, 4U);
         break;
     }
@@ -190,16 +190,16 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
             u8Copy++;
         }
         if (u8Copy == 0U) return;
-        memcpy(psC->ble_name, pu8Dat, u8Copy);
-        psC->ble_name[u8Copy] = '\0';
-        psC->ble_name_dirty   = true;
+        memcpy(psC->acBleName, pu8Dat, u8Copy);
+        psC->acBleName[u8Copy] = '\0';
+        psC->bBleNameDirty   = true;
         vSendRsp(psAtk, 0x06U, pu8Dat, u8Len);
         break;
     }
     case 0x07U: { // Get BLE name (10 B NUL-padded)
         uint8_t au8Nm[10];
         memset(au8Nm, 0, sizeof(au8Nm));
-        strncpy((char *)au8Nm, psC->ble_name, 9U);
+        strncpy((char *)au8Nm, psC->acBleName, 9U);
         vSendRsp(psAtk, 0x07U, au8Nm, 10U);
         break;
     }
@@ -207,22 +207,22 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         uint8_t au8Rt[22];
         memset(au8Rt, 0, sizeof(au8Rt));
         vPutU16Le(&au8Rt[0],  u16BuildStateWord(psC));
-        vPutF32Le(&au8Rt[2],  psC->meas.meas_v);
-        vPutF32Le(&au8Rt[6],  psC->meas.meas_i);
-        if (psC->opmode == EL15_OPMODE_BATT) {
-            vPutI32Le(&au8Rt[10], (int32_t)psC->meas.elapsed_s);
-            vPutF32Le(&au8Rt[14], psC->meas.wh * 1000.0f); // mWh
-            vPutF32Le(&au8Rt[18], psC->meas.ah * 1000.0f); // mAh
-        } else if (psC->opmode == EL15_OPMODE_DCR) {
-            vPutF32Le(&au8Rt[10], psC->dcr_i1_a);
-            vPutF32Le(&au8Rt[14], psC->dcr_i2_a);
-            vPutF32Le(&au8Rt[18], psC->meas.dcr_ohm * 1000.0f); // mOhm
+        vPutF32Le(&au8Rt[2],  psC->sMeas.fVolt_V);
+        vPutF32Le(&au8Rt[6],  psC->sMeas.fCurr_A);
+        if (psC->eOpMode == EL15_OPMODE_BATT) {
+            vPutI32Le(&au8Rt[10], (int32_t)psC->sMeas.fElapsed_s);
+            vPutF32Le(&au8Rt[14], psC->sMeas.fEnergy_Wh * 1000.0f); // mWh
+            vPutF32Le(&au8Rt[18], psC->sMeas.fCharge_Ah * 1000.0f); // mAh
+        } else if (psC->eOpMode == EL15_OPMODE_DCR) {
+            vPutF32Le(&au8Rt[10], psC->fDcrI1_A);
+            vPutF32Le(&au8Rt[14], psC->fDcrI2_A);
+            vPutF32Le(&au8Rt[18], psC->sMeas.fDcr_Ohm * 1000.0f); // mOhm
         } else {
-            float fSet = (psC->func == EL15_FUNC_CURR) ? psC->curr_a :
-                         (psC->func == EL15_FUNC_VOLT) ? psC->volt_v :
-                         (psC->func == EL15_FUNC_RES)  ? psC->res_ohm : psC->pow_w;
-            vPutI32Le(&au8Rt[10], (int32_t)psC->meas.elapsed_s);
-            vPutF32Le(&au8Rt[14], psC->meas.temp_c);
+            float fSet = (psC->eFunc == EL15_FUNC_CURR) ? psC->fCurr_A :
+                         (psC->eFunc == EL15_FUNC_VOLT) ? psC->fVolt_V :
+                         (psC->eFunc == EL15_FUNC_RES)  ? psC->fRes_Ohm : psC->fPow_W;
+            vPutI32Le(&au8Rt[10], (int32_t)psC->sMeas.fElapsed_s);
+            vPutF32Le(&au8Rt[14], psC->sMeas.fTemp_degC);
             vPutF32Le(&au8Rt[18], fSet);
         }
         vSendRsp(psAtk, 0x08U, au8Rt, 22U);
@@ -237,29 +237,29 @@ static void vHandleFrame(el15_atk_proto_t *psAtk)
         if (!bEl15ScpiLockAllowsChan(1U)) {
             // R2-03: Block load ON, alarm clear, or panel-lock mutation when USB holds lease;
             // still permit P1 safety emergency Load OFF when no other state is mutated.
-            if (bWantOn || bWantClr || (bWantLock != psC->panel_locked)) {
+            if (bWantOn || bWantClr || (bWantLock != psC->bPanelLocked)) {
                 return;
             }
-            (void)el15_ctrl_set_load(psC, false);
-            uint8_t u8Echo = (uint8_t)((psC->panel_locked ? 0x01U : 0U) | (psC->load_on ? 0x04U : 0U));
+            (void)xEl15CtrlSetLoad(psC, false);
+            uint8_t u8Echo = (uint8_t)((psC->bPanelLocked ? 0x01U : 0U) | (psC->bLoadOn ? 0x04U : 0U));
             vSendRsp(psAtk, 0x09U, &u8Echo, 1U);
             break;
         }
-        psC->panel_locked = bWantLock;
+        psC->bPanelLocked = bWantLock;
         if (bWantClr) {
-            el15_safety_clear(&psC->safety);
+            vEl15SafetyClear(&psC->sSafety);
         }
         // P1: el15_ctrl_set_load rejects ON if fault still latched
-        if (el15_ctrl_set_load(psC, bWantOn) == 0 && bWantOn) {
-            psC->load_started_remote = true;
+        if (xEl15CtrlSetLoad(psC, bWantOn) == 0 && bWantOn) {
+            psC->bLoadStartedRemote = true;
         }
-        uint8_t u8Echo = (uint8_t)((psC->panel_locked ? 0x01U : 0U) | (psC->load_on ? 0x04U : 0U));
+        uint8_t u8Echo = (uint8_t)((psC->bPanelLocked ? 0x01U : 0U) | (psC->bLoadOn ? 0x04U : 0U));
         vSendRsp(psAtk, 0x09U, &u8Echo, 1U);
         break;
     }
     case 0x0AU: { // Get CAP discharge current (float32 A)
         uint8_t au8Cap[4];
-        vPutF32Le(au8Cap, (float)psC->batt_a);
+        vPutF32Le(au8Cap, (float)psC->fBatt_A);
         vSendRsp(psAtk, 0x0AU, au8Cap, 4U);
         break;
     }

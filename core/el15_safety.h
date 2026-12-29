@@ -35,40 +35,40 @@ enum {
 #define EL15_HW_TEMP_MAX    90.0f
 
 typedef struct {
-    float ovp_v;       // 0.5 .. 62.0 V
-    float ocp_a;       // 0.1 .. 12.5 A
-    float opp_w;       // 0.5 .. 153.0 W
-    float otp_c;       // 50.0 .. 90.0 C
-    float uvp_v;       // 0.0 .. 60.0 V (0 = disabled while load on)
-    bool  uvp_enabled;
+    float fOvp_V;       // 0.5 .. 62.0 V
+    float fOcp_A;       // 0.1 .. 12.5 A
+    float fOpp_W;       // 0.5 .. 153.0 W
+    float fOtp_degC;    // 50.0 .. 90.0 degC
+    float fUvp_V;       // 0.0 .. 60.0 V (0 = disabled while load on)
+    bool  bUvpEnabled;
 } el15_safety_cfg_t;
 
 typedef struct {
-    el15_safety_cfg_t cfg;
-    volatile uint16_t latched_faults;
-    volatile uint16_t active_faults;
-    volatile uint16_t injected_faults; // D-08: Tracks DIAG:FAUL simulated bits separately
-    uint32_t          last_ctrl_hb_ms;
-    uint32_t          last_samp_hb_ms;
-    uint32_t          hb_timeout_ms;
-    void (*gate_off_cb)(void); // Immediate hardware cutoff (ISR-safe)
+    el15_safety_cfg_t sCfg;
+    volatile uint16_t u16LatchedFaults;
+    volatile uint16_t u16ActiveFaults;
+    volatile uint16_t u16InjectedFaults; // D-08: Tracks DIAG:FAUL simulated bits separately
+    uint32_t          u32LastCtrlHb_ms;
+    uint32_t          u32LastSampHb_ms;
+    uint32_t          u32HbTimeout_ms;
+    void (*pfGateOff)(void); // Immediate hardware cutoff (ISR-safe)
 } el15_safety_t;
 
-void     el15_safety_init(el15_safety_t *s, void (*gate_off_cb)(void));
-void     el15_safety_set_defaults(el15_safety_cfg_t *cfg);
-uint16_t el15_safety_check(el15_safety_t *s,
-                           float v, float i, float temp_c,
-                           bool load_on, uint16_t hw_fault_flags);
-bool     el15_safety_is_tripped(const el15_safety_t *s);
-uint16_t el15_safety_faults(const el15_safety_t *s);
-void     el15_safety_clear(el15_safety_t *s);
-void     el15_safety_inject(el15_safety_t *s, uint16_t fault_mask);
-void     el15_safety_clear_injected(el15_safety_t *s);
+void     vEl15SafetyInit(el15_safety_t *psSafety, void (*pfGateOff)(void));
+void     vEl15SafetySetDefaults(el15_safety_cfg_t *psCfg);
+uint16_t u16El15SafetyCheck(el15_safety_t *psSafety,
+                            float fVolt_V, float fCurr_A, float fTemp_degC,
+                            bool bLoadOn, uint16_t u16HwFaultFlags);
+bool     bEl15SafetyIsTripped(const el15_safety_t *psSafety);
+uint16_t u16El15SafetyFaults(const el15_safety_t *psSafety);
+void     vEl15SafetyClear(el15_safety_t *psSafety);
+void     vEl15SafetyInject(el15_safety_t *psSafety, uint16_t u16FaultMask);
+void     vEl15SafetyClearInjected(el15_safety_t *psSafety);
 
 // Health-gated hardware watchdog helpers
-void     el15_safety_hb_ctrl(el15_safety_t *s, uint32_t now_ms);
-void     el15_safety_hb_samp(el15_safety_t *s, uint32_t now_ms);
-bool     el15_safety_can_kick_wdt(const el15_safety_t *s, uint32_t now_ms);
+void     vEl15SafetyHbCtrl(el15_safety_t *psSafety, uint32_t u32Now_ms);
+void     vEl15SafetyHbSamp(el15_safety_t *psSafety, uint32_t u32Now_ms);
+bool     bEl15SafetyCanKickWdt(const el15_safety_t *psSafety, uint32_t u32Now_ms);
 
 #ifdef __cplusplus
 }

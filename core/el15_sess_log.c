@@ -32,15 +32,15 @@ static el15_sess_rec_t sMakeRec(const el15_ctrl_t *psCtrl, uint32_t u32Now_ms,
     el15_sess_rec_t sR;
     memset(&sR, 0, sizeof(sR));
     sR.u32Time_ms    = u32Now_ms;
-    sR.i32Volt_100uV = i32ClampScaled(psCtrl->meas.meas_v, 10000.0f, -1000000L, 1000000L);
-    sR.i32Curr_100uA = i32ClampScaled(psCtrl->meas.meas_i, 10000.0f, -1000000L, 1000000L);
+    sR.i32Volt_100uV = i32ClampScaled(psCtrl->sMeas.fVolt_V, 10000.0f, -1000000L, 1000000L);
+    sR.i32Curr_100uA = i32ClampScaled(psCtrl->sMeas.fCurr_A, 10000.0f, -1000000L, 1000000L);
     sR.u32Ah_uAh     = u32Ah_uAh;
     sR.u32Wh_uWh     = u32Wh_uWh;
-    sR.i16Temp_cC    = (int16_t)i32ClampScaled(psCtrl->meas.temp_c, 100.0f, -4000L, 15000L);
+    sR.i16Temp_cC    = (int16_t)i32ClampScaled(psCtrl->sMeas.fTemp_degC, 100.0f, -4000L, 15000L);
     uint8_t u8F = 0U;
-    if (psCtrl->load_on)                         u8F |= el15SESS_FLG_LOAD_ON;
-    if (psCtrl->remote_sense)                    u8F |= el15SESS_FLG_SENSE_4W;
-    if (el15_safety_is_tripped(&psCtrl->safety)) u8F |= el15SESS_FLG_FAULT;
+    if (psCtrl->bLoadOn)                         u8F |= el15SESS_FLG_LOAD_ON;
+    if (psCtrl->bRemoteSense)                    u8F |= el15SESS_FLG_SENSE_4W;
+    if (bEl15SafetyIsTripped(&psCtrl->sSafety)) u8F |= el15SESS_FLG_FAULT;
     if (bSummary)                                u8F |= el15SESS_FLG_SUMMARY;
     sR.u8Flags = u8F;
     return sR;
@@ -69,10 +69,10 @@ void vEl15SessLogTick(el15_sess_log_t *psLog, const el15_ctrl_t *psCtrl, uint32_
 {
     if (!psLog || !psCtrl) return;
 
-    uint32_t u32Ah = u32SatMicro(psCtrl->meas.u32Charge_Ah, psCtrl->meas.u32Charge_uAh);
-    uint32_t u32Wh = u32SatMicro(psCtrl->meas.u32Energy_Wh, psCtrl->meas.u32Energy_uWh);
+    uint32_t u32Ah = u32SatMicro(psCtrl->sMeas.u32Charge_Ah, psCtrl->sMeas.u32Charge_uAh);
+    uint32_t u32Wh = u32SatMicro(psCtrl->sMeas.u32Energy_Wh, psCtrl->sMeas.u32Energy_uWh);
 
-    if (psCtrl->load_on) {
+    if (psCtrl->bLoadOn) {
         if (!psLog->bRunActive) {
             // Start of new load run; discard stale unflushed buffer if previous run wasn't flushed yet
             psLog->bRunActive       = true;
@@ -117,7 +117,7 @@ int xEl15SessLogFlush(el15_sess_log_t *psLog, const el15_ctrl_t *psCtrl, el15_st
         return 0;
     }
     // P1 HARD GATE: NEVER program or erase Flash while load is ON
-    if (psCtrl->load_on) {
+    if (psCtrl->bLoadOn) {
         return 0;
     }
     uint32_t u32N = (uint32_t)psLog->u16Count;

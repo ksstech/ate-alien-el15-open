@@ -37,7 +37,7 @@ static int g_reply_len = 0;
 static void mock_gate_off(void)
 {
     g_gate_off_calls++;
-    g_ctrl.load_on = false;
+    g_ctrl.bLoadOn = false;
 }
 
 static int mock_write(const void *p, int n, void *ud)
@@ -73,89 +73,89 @@ static const char *exec_scpi(const char *cmd) { return exec_scpi_ch(0, cmd); }
 
 static void test_safety_all_faults(void)
 {
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    assert(!g_ctrl.load_on);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    assert(!g_ctrl.bLoadOn);
     assert(g_gate_off_calls >= 1);
 
     // Health-gated WDT
-    el15_safety_hb_ctrl(&g_ctrl.safety, 100);
-    el15_safety_hb_samp(&g_ctrl.safety, 100);
-    assert(el15_safety_can_kick_wdt(&g_ctrl.safety, 200));
-    assert(!el15_safety_can_kick_wdt(&g_ctrl.safety, 500));
+    vEl15SafetyHbCtrl(&g_ctrl.sSafety, 100);
+    vEl15SafetyHbSamp(&g_ctrl.sSafety, 100);
+    assert(bEl15SafetyCanKickWdt(&g_ctrl.sSafety, 200));
+    assert(!bEl15SafetyCanKickWdt(&g_ctrl.sSafety, 500));
 
     // OVP
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    assert(el15_ctrl_update_meas(&g_ctrl, 65.0, 1.0, 30.0, 0.1, 0) & EL15_FLT_OVP);
-    assert(!g_ctrl.load_on && el15_ctrl_set_load(&g_ctrl, true) != 0);
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.1, 0);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, 65.0, 1.0, 30.0, 0.1, 0) & EL15_FLT_OVP);
+    assert(!g_ctrl.bLoadOn && xEl15CtrlSetLoad(&g_ctrl, true) != 0);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.1, 0);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // OCP
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    assert(el15_ctrl_update_meas(&g_ctrl, 10.0, 13.0, 30.0, 0.1, 0) & EL15_FLT_OCP);
-    assert(!g_ctrl.load_on);
-    el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 13.0, 30.0, 0.1, 0) & EL15_FLT_OCP);
+    assert(!g_ctrl.bLoadOn);
+    u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // OPP
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    assert(el15_ctrl_update_meas(&g_ctrl, 20.0, 8.0, 30.0, 0.1, 0) & EL15_FLT_OPP); // 160 W > 153 W
-    assert(!g_ctrl.load_on);
-    el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, 20.0, 8.0, 30.0, 0.1, 0) & EL15_FLT_OPP); // 160 W > 153 W
+    assert(!g_ctrl.bLoadOn);
+    u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // OTP & NTC open
-    assert(el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, 91.0, 0.1, 0) & EL15_FLT_OTP);
-    el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, -40.0, 0.1, 0);
-    assert(el15_safety_faults(&g_ctrl.safety) & EL15_FLT_NTC);
-    el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, 91.0, 0.1, 0) & EL15_FLT_OTP);
+    u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, -40.0, 0.1, 0);
+    assert(u16El15SafetyFaults(&g_ctrl.sSafety) & EL15_FLT_NTC);
+    u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // Reverse polarity
-    assert(el15_ctrl_update_meas(&g_ctrl, -1.0, 0.0, 30.0, 0.1, 0) & EL15_FLT_REV);
-    el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, -1.0, 0.0, 30.0, 0.1, 0) & EL15_FLT_REV);
+    u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // NaN measurement triggers EXT_IC fault
-    assert(el15_ctrl_update_meas(&g_ctrl, NAN, 0.0, 30.0, 0.1, 0) & EL15_FLT_EXT_IC);
-    el15_ctrl_update_meas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, NAN, 0.0, 30.0, 0.1, 0) & EL15_FLT_EXT_IC);
+    u16El15CtrlUpdateMeas(&g_ctrl, 10.0, 0.0, 30.0, 0.1, 0);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // UVP when load ON
-    g_ctrl.safety.cfg.uvp_v = 9.0;
-    g_ctrl.safety.cfg.uvp_enabled = true;
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    assert(el15_ctrl_update_meas(&g_ctrl, 8.5, 1.0, 30.0, 0.1, 0) & EL15_FLT_UVP);
-    assert(!g_ctrl.load_on);
+    g_ctrl.sSafety.sCfg.fUvp_V = 9.0;
+    g_ctrl.sSafety.sCfg.bUvpEnabled = true;
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    assert(u16El15CtrlUpdateMeas(&g_ctrl, 8.5, 1.0, 30.0, 0.1, 0) & EL15_FLT_UVP);
+    assert(!g_ctrl.bLoadOn);
     printf("[PASS] test_safety_all_faults\n");
 }
 
 static void test_battery_and_integration(void)
 {
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    el15_ctrl_set_opmode(&g_ctrl, EL15_OPMODE_BATT);
-    g_ctrl.batt_cutoff_v = 3.2;
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    vEl15CtrlSetOpMode(&g_ctrl, EL15_OPMODE_BATT);
+    g_ctrl.fBattCutoff_V = 3.2;
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
 
     // 10 seconds at 3.6 V, 1.8 A -> 0.005 Ah, 0.018 Wh
     for (int k = 0; k < 10; k++) {
-        el15_ctrl_update_meas(&g_ctrl, 3.6, 1.8, 32.0, 1.0, 0);
+        u16El15CtrlUpdateMeas(&g_ctrl, 3.6, 1.8, 32.0, 1.0, 0);
     }
-    assert(g_ctrl.load_on);
-    assert(fabs(g_ctrl.meas.ah - 0.005) < 1e-6);
-    assert(fabs(g_ctrl.meas.wh - 0.018) < 1e-6);
-    assert(fabs(g_ctrl.meas.elapsed_s - 10.0) < 1e-6);
+    assert(g_ctrl.bLoadOn);
+    assert(fabs(g_ctrl.sMeas.fCharge_Ah - 0.005) < 1e-6);
+    assert(fabs(g_ctrl.sMeas.fEnergy_Wh - 0.018) < 1e-6);
+    assert(fabs(g_ctrl.sMeas.fElapsed_s - 10.0) < 1e-6);
 
     // Drop to cutoff -> auto-OFF
-    el15_ctrl_update_meas(&g_ctrl, 3.1, 1.8, 32.0, 1.0, 0);
-    assert(!g_ctrl.load_on);
+    u16El15CtrlUpdateMeas(&g_ctrl, 3.1, 1.8, 32.0, 1.0, 0);
+    assert(!g_ctrl.bLoadOn);
     printf("[PASS] test_battery_and_integration\n");
 }
 
 static void test_scpi_full_surface(void)
 {
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
 
     assert(strcmp(exec_scpi("*IDN?"), "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     assert(strcmp(exec_scpi("MEM:NST?"), "10") == 0);
@@ -191,7 +191,7 @@ static void test_scpi_full_surface(void)
     assert(strcmp(exec_scpi("SYST:DIAG?"), "0") == 0);
     exec_scpi("SYST:DIAG ON");
     exec_scpi("SYST:DFU");
-    assert(g_ctrl.dfu_requested);
+    assert(g_ctrl.bDfuRequested);
 
     // *SAV / *RCL + CRC32 tamper detection
     exec_scpi("CURR 3.75");
@@ -199,14 +199,14 @@ static void test_scpi_full_surface(void)
     exec_scpi("CURR 0.5");
     exec_scpi("*RCL 2");
     assert(fabs(atof(exec_scpi("CURR?")) - 3.75) < 1e-4);
-    g_ctrl.sav[2].curr_a = 11.9;
+    g_ctrl.asSav[2].fCurr_A = 11.9;
     exec_scpi("*RCL 2");
     assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -221);
 
     // BT name validation (D-04: strict [A-Za-z0-9_-], 1..9 chars)
     exec_scpi("SYST:COMM:BLE:NAME \"EL15PRO\"");
     assert(strcmp(exec_scpi("SYST:COMM:BLE:NAME?"), "EL15PRO") == 0);
-    assert(g_ctrl.ble_name_dirty);
+    assert(g_ctrl.bBleNameDirty);
     exec_scpi("SYST:COMM:BLE:NAME \"TOOLONGNAME123\"");
     assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -222);
     exec_scpi("SYST:COMM:BLE:NAME \"AT+RST\"");
@@ -233,12 +233,12 @@ static void test_scpi_full_surface(void)
     assert(fabs(atof(exec_scpi("VOLT?")) - 60.0) < 1e-3);
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, NULL));
     exec_scpi("INP ON");
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
     assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -221);
     exec_scpi("VOLT 20");
     assert(!bEl15CtrlHasLimitConflict(&g_ctrl, NULL));
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi("INP OFF");
 
     // SCPI HELP:TOP?, HELP? (paged topics matching ate-atorch-t3-open), SYNT?, and JSON?
@@ -261,25 +261,25 @@ static void test_rx_ring_overflow_and_reset(void)
 {
     uint8_t storage[16];
     el15_rx_ring_t r;
-    assert(el15_rx_ring_init(&r, storage, sizeof(storage)) == 0);
+    assert(xEl15RxRingInit(&r, storage, sizeof(storage)) == 0);
 
     const uint8_t s1[] = "CURR 1.0\nCURR 2.5\nVOLT 5.0\n";
-    el15_rx_ring_push(&r, s1, strlen((const char *)s1));
+    xEl15RxRingPush(&r, s1, strlen((const char *)s1));
     uint8_t b = 0; int got_ovf = 0;
     while (1) {
-        el15_rx_pop_t ev = el15_rx_ring_pop(&r, &b);
+        el15_rx_pop_t ev = eEl15RxRingPop(&r, &b);
         if (ev == EL15_RX_POP_EMPTY) break;
         if (ev == EL15_RX_POP_OVERFLOW) got_ovf = 1;
     }
     assert(got_ovf == 1);
 
     // Reset marker preserves bytes pushed after reset
-    el15_rx_ring_push(&r, (const uint8_t *)"OLD\n", 4);
-    el15_rx_ring_mark_reset(&r);
-    el15_rx_ring_push(&r, (const uint8_t *)"*IDN?\n", 6);
+    xEl15RxRingPush(&r, (const uint8_t *)"OLD\n", 4);
+    vEl15RxRingMarkReset(&r);
+    xEl15RxRingPush(&r, (const uint8_t *)"*IDN?\n", 6);
     int got_rst = 0; char out[16]; int oi = 0;
     while (1) {
-        el15_rx_pop_t ev = el15_rx_ring_pop(&r, &b);
+        el15_rx_pop_t ev = eEl15RxRingPop(&r, &b);
         if (ev == EL15_RX_POP_EMPTY) break;
         if (ev == EL15_RX_POP_RESET) got_rst = 1;
         if (ev == EL15_RX_POP_BYTE && oi < 15) out[oi++] = (char)b;
@@ -293,7 +293,7 @@ static void test_rx_ring_overflow_and_reset(void)
 static void test_profiles_and_disp_pwr(void)
 {
     el15_prof_store_t sStore;
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sStore);
     assert(bEl15ProfVerify(&sStore));
 
@@ -303,10 +303,10 @@ static void test_profiles_and_disp_pwr(void)
     assert(psP && u8Idx == 0U && strcmp(psP->acName, "DEFAULT CC") == 0);
 
     // Select slot 1 -> load forced OFF, MODE banner updates to last-used slot 1
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
     assert(xEl15ProfSelect(&sStore, 1U, &g_ctrl) == 0);
-    assert(!g_ctrl.load_on);
-    assert(g_ctrl.opmode == EL15_OPMODE_BATT);
+    assert(!g_ctrl.bLoadOn);
+    assert(g_ctrl.eOpMode == EL15_OPMODE_BATT);
     psP = psEl15ProfModeBanner(&sStore, &u8Idx);
     assert(psP && u8Idx == 1U && strcmp(psP->acName, "LI-ION 1S 1A") == 0);
 
@@ -453,11 +453,11 @@ static void test_adc_autodetect_and_strip_and_new_scpi(void)
     static el15_hist_t sH;
     el15_prof_store_t sP;
     el15_disp_pwr_t sDp;
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sH);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     vEl15ScpiBindEnv(&sP, &sDp, &sH);
 
     assert(strcmp(exec_scpi("PROF:ACT?"), "0,\"DEFAULT CC\"") == 0);
@@ -499,11 +499,11 @@ static void test_ui_all_screens_strip_render(void)
     el15_prof_store_t sP;
     el15_disp_pwr_t sDp;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sH);
-    el15_ctrl_update_meas(&g_ctrl, 12.345, 2.500, 38.0, 1.0, 1200);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.345, 2.500, 38.0, 1.0, 1200);
     for (uint32_t i = 0U; i < 600U; i++) {
         int32_t v = (i == 300U) ? 240000 : 123450;
         vEl15HistPush(&sH, v, 25000);
@@ -619,7 +619,7 @@ static void test_littlefs_storage_and_scpi_ota(void)
     // 1. Atomic profile persistence across unmount/remount
     el15_prof_store_t sP1, sP2;
     vEl15ProfInit(&sP1);
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     assert(xEl15ProfSelect(&sP1, 1U, &g_ctrl) == 0);
     assert(xEl15StorageSaveProfiles(&sSt, &sP1) == 0);
 
@@ -653,7 +653,7 @@ static void test_littlefs_storage_and_scpi_ota(void)
     // 3. Stage-Verify-Then-RAM-Commit OTA via SCPI (requires USB + SYST:DIAG ON + EL15 marker)
     el15_ota_t sOta;
     vEl15OtaInit(&sOta, &sSt);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
 
     // C-05: DATA:LOG:COUN? / EVEN? / SESS? queries before clearing
@@ -672,7 +672,7 @@ static void test_littlefs_storage_and_scpi_ota(void)
     memcpy(au8Img + 4U, &u32Rst, 4U);
     el15_img_hdr_t sHdr = { el15OTA_IMG_MAGIC, el15OTA_BOARD_ID, el15OTA_IMG_TYPE_APP, el15OTA_HDR_VER, 0U, 0UL };
     memcpy(au8Img + el15OTA_HDR_OFFSET, &sHdr, sizeof(sHdr));
-    uint32_t u32Crc = el15_crc32(au8Img, sizeof(au8Img));
+    uint32_t u32Crc = u32El15Crc32(au8Img, sizeof(au8Img));
 
     // Must reject OTA when SYST:DIAG is OFF
     char acCmd[160];
@@ -714,7 +714,7 @@ static void test_littlefs_storage_and_scpi_ota(void)
 
     // D-01 negative test: image without EL15 app header at 0x184 (e.g. dumper) MUST fail VERify
     memset(au8Img + el15OTA_HDR_OFFSET, 0x00, sizeof(sHdr));
-    u32Crc = el15_crc32(au8Img, sizeof(au8Img));
+    u32Crc = u32El15Crc32(au8Img, sizeof(au8Img));
     snprintf(acCmd, sizeof(acCmd), "SYST:OTA:BEG %u,\"%08X\"", (unsigned)sizeof(au8Img), (unsigned)u32Crc);
     exec_scpi(acCmd);
     for (size_t off = 0U; off < sizeof(au8Img); off += 32U) {
@@ -746,9 +746,9 @@ static void test_littlefs_storage_and_scpi_ota(void)
     exec_scpi("DIAG:SCR 0");
     assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0);
     exec_scpi("DIAG:FAUL 1");
-    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U && !g_ctrl.load_on);
+    assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_OVP) != 0U && !g_ctrl.bLoadOn);
     exec_scpi("DIAG:FAUL 0");
-    assert(!el15_safety_is_tripped(&g_ctrl.safety));
+    assert(!bEl15SafetyIsTripped(&g_ctrl.sSafety));
     exec_scpi("DIAG:KEY 9");
     assert(strncmp(exec_scpi("SYST:ERR?"), "-222,", 5) == 0);
     exec_scpi("DIAG:KEY 4");
@@ -793,8 +793,8 @@ static void test_atk_proto_and_scpi_coexistence(void)
 {
     mock_atk_tx_t sTx = { .iLen = 0 };
     el15_atk_proto_t sAtk;
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    el15_ctrl_update_meas(&g_ctrl, 12.5, 2.0, 35.0, 1.0, 2);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.5, 2.0, 35.0, 1.0, 2);
     vEl15AtkInit(&sAtk, &g_ctrl, xMockAtkTx, &sTx, 20U);
 
     // 1. Verbatim live HW V1.8 identify: AF FF FF 00 00 53 -> DF FF FF 00 02 07 03 17
@@ -813,24 +813,24 @@ static void test_atk_proto_and_scpi_coexistence(void)
     // 3. Mode CV (0x09), setpoint 15.0 V, CAP current, BLE name
     uint8_t u8Mode = 0x09U;
     vFeedAtkFrame(&sAtk, 0x0307U, 0x03U, &u8Mode, 1U, 30U);
-    assert(g_ctrl.func == EL15_FUNC_VOLT && !g_ctrl.load_on);
+    assert(g_ctrl.eFunc == EL15_FUNC_VOLT && !g_ctrl.bLoadOn);
     float fSp = 15.0f;
     uint8_t au8F[4];
     memcpy(au8F, &fSp, 4U);
     vFeedAtkFrame(&sAtk, 0x0307U, 0x04U, au8F, 4U, 40U);
-    assert(fabs(g_ctrl.volt_v - 15.0) < 0.001);
+    assert(fabs(g_ctrl.fVolt_V - 15.0) < 0.001);
 
     // 4. P1 safety: latched OVP fault blocks 0x09 Load ON; clear bit unlocks
-    el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.1, 0);
-    assert(el15_safety_is_tripped(&g_ctrl.safety));
+    u16El15CtrlUpdateMeas(&g_ctrl, 65.0, 0.0, 30.0, 0.1, 0);
+    assert(bEl15SafetyIsTripped(&g_ctrl.sSafety));
     uint8_t u8On = 0x04U;
     vFeedAtkFrame(&sAtk, 0x0307U, 0x09U, &u8On, 1U, 50U);
-    assert(!g_ctrl.load_on); // Blocked by P1 safety!
+    assert(!g_ctrl.bLoadOn); // Blocked by P1 safety!
 
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.1, 0);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.1, 0);
     uint8_t u8ClrOn = 0x06U; // bit1 clear + bit2 load ON
     vFeedAtkFrame(&sAtk, 0x0307U, 0x09U, &u8ClrOn, 1U, 60U);
-    assert(g_ctrl.load_on && !el15_safety_is_tripped(&g_ctrl.safety));
+    assert(g_ctrl.bLoadOn && !bEl15SafetyIsTripped(&g_ctrl.sSafety));
 
     // 5. Truncated 0xAF frame times out after 100 ms; ASCII SCPI passes cleanly untouched
     assert(bEl15AtkFeedByte(&sAtk, 0xAFU, 100U) == true);
@@ -852,7 +852,7 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     el15_prof_store_t sP;
     el15_disp_pwr_t sDp;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sLive);
@@ -1044,7 +1044,7 @@ static void test_audit_regressions(void)
     el15_disp_pwr_t sDp;
     static el15_hist_t sH;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sH);
@@ -1052,48 +1052,48 @@ static void test_audit_regressions(void)
     memset(&sDiag, 0, sizeof(sDiag));
     sDiag.u8AdcType  = 2U;
     sDiag.u8CalFlags = 0x07U;
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     vEl15ScpiBindEnv(&sP, &sDp, &sH);
     vEl15ScpiBindDiag(&sDiag);
 
     // A-02: temp > 150 C latches EL15_FLT_NTC (not OTP) and forces fan speed 5
-    uint16_t u16F = el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 165.0, 0.005, 0U);
+    uint16_t u16F = u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 165.0, 0.005, 0U);
     assert((u16F & EL15_FLT_NTC) != 0U && (u16F & EL15_FLT_OTP) == 0U);
-    assert(g_ctrl.meas.fan_speed == 5U);
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
-    el15_safety_clear(&g_ctrl.safety);
+    assert(g_ctrl.sMeas.u8FanSpeed == 5U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // A-23: Fan 2 degC hysteresis (rises to step 1 at 35 C, stays step 1 at 34 C, drops at 32.5 C)
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 36.0, 0.005, 0U);
-    assert(g_ctrl.meas.fan_speed == 1U);
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 34.0, 0.005, 0U);
-    assert(g_ctrl.meas.fan_speed == 1U);
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 32.5, 0.005, 0U);
-    assert(g_ctrl.meas.fan_speed == 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 36.0, 0.005, 0U);
+    assert(g_ctrl.sMeas.u8FanSpeed == 1U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 34.0, 0.005, 0U);
+    assert(g_ctrl.sMeas.u8FanSpeed == 1U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 32.5, 0.005, 0U);
+    assert(g_ctrl.sMeas.u8FanSpeed == 0U);
 
     // C-03: Uncommanded leakage current (>50 mA for >=100 ms while load OFF) trips EL15_FLT_LEAK
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
     for (int i = 0; i < 10; i++) {
-        assert((el15_ctrl_update_meas(&g_ctrl, 12.0, 0.08, 30.0, 0.005, 0U) & EL15_FLT_LEAK) == 0U);
+        assert((u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.08, 30.0, 0.005, 0U) & EL15_FLT_LEAK) == 0U);
     }
     for (int i = 0; i < 15; i++) {
-        (void)el15_ctrl_update_meas(&g_ctrl, 12.0, 0.08, 30.0, 0.005, 0U);
+        (void)u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.08, 30.0, 0.005, 0U);
     }
-    assert((g_ctrl.safety.latched_faults & EL15_FLT_LEAK) != 0U);
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
-    el15_safety_clear(&g_ctrl.safety);
+    assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_LEAK) != 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // A-05: FUNC change and *RCL force load OFF
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on && g_ctrl.load_started_remote);
+    assert(g_ctrl.bLoadOn && g_ctrl.bLoadStartedRemote);
     exec_scpi("FUNC VOLT");
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
     exec_scpi("*SAV 1");
     exec_scpi("VOLT 12");
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi("*RCL 1");
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
 
     // C-04: DCR:I1 / DCR:I2 SCPI commands + profile persistence
     exec_scpi("DCR:I1 0.75");
@@ -1103,19 +1103,19 @@ static void test_audit_regressions(void)
     exec_scpi("PROF:SAV 3,\"DCR TEST\"");
     exec_scpi("DCR:I1 0.50");
     exec_scpi("PROF:LOAD 3");
-    assert(fabs(g_ctrl.dcr_i1_a - 0.75) < 1e-3 && fabs(g_ctrl.dcr_i2_a - 3.25) < 1e-3);
+    assert(fabs(g_ctrl.fDcrI1_A - 0.75) < 1e-3 && fabs(g_ctrl.fDcrI2_A - 3.25) < 1e-3);
 
     // C-06: DIAG:CAL? on USB reports adc_oem,dac_oem,uid_oem,adc_type
     assert(strcmp(exec_scpi("DIAG:CAL?"), "1,1,1,2") == 0);
 
     // D-01: Strict channel isolation — BT (ch1) blocked from DIAG/OTA/DFU/FAN:PWM even if USB unlocked DIAG!
     exec_scpi_ch(0, "SYST:DIAG ON");
-    assert(g_ctrl.diag_unlocked);
+    assert(g_ctrl.bDiagUnlocked);
     exec_scpi_ch(1, "*CLS");
     exec_scpi_ch(1, "SYST:DIAG ON");
     assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     exec_scpi_ch(1, "SYST:DFU");
-    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.dfu_requested);
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.bDfuRequested);
     exec_scpi_ch(1, "SYST:FAN:PWM 50");
     assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     exec_scpi_ch(1, "DIAG:HW?");
@@ -1129,22 +1129,22 @@ static void test_audit_regressions(void)
 
     // D-08: DIAG:FAUL 8192 injects EL15_FLT_NTC; DIAG:FAUL 0 clears injected bits without clobbering active OVP
     exec_scpi_ch(0, "DIAG:FAUL 8192");
-    assert((g_ctrl.safety.latched_faults & EL15_FLT_NTC) != 0U);
-    el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U); // Real active OVP
+    assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_NTC) != 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U); // Real active OVP
     exec_scpi_ch(0, "DIAG:FAUL 0");
-    assert((g_ctrl.safety.injected_faults) == 0U);
-    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U); // Real OVP still active & latched!
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
-    el15_safety_clear(&g_ctrl.safety);
+    assert((g_ctrl.sSafety.u16InjectedFaults) == 0U);
+    assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_OVP) != 0U); // Real OVP still active & latched!
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // D-05: 5-minute SYST:DIAG auto-relock + manual fan PWM reset
     exec_scpi_ch(0, "SYST:FAN:PWM 60");
     assert(psEl15ScpiEnv()->i8FanPwmOverride == 60);
     vEl15ScpiTick(1000U);
     vEl15ScpiTick(300999U);
-    assert(g_ctrl.diag_unlocked);
+    assert(g_ctrl.bDiagUnlocked);
     vEl15ScpiTick(301000U);
-    assert(!g_ctrl.diag_unlocked && psEl15ScpiEnv()->i8FanPwmOverride == -1);
+    assert(!g_ctrl.bDiagUnlocked && psEl15ScpiEnv()->i8FanPwmOverride == -1);
 
     // D-07 & R2-03: Single-channel exclusive control lease blocks mutators, *RST, *CLS, and BT atk-xtool;
     // P1 emergency Load OFF from non-owning channel MUST ALWAYS SUCCEED
@@ -1155,32 +1155,32 @@ static void test_audit_regressions(void)
     exec_scpi_ch(0, "FUNC CURR");
     exec_scpi_ch(0, "CURR 1.5");
     exec_scpi_ch(0, "INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi_ch(1, "CURR 5.0");
     assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
-    assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4);
+    assert(fabs(g_ctrl.fCurr_A - 1.5) < 1e-4);
 
     // R2-03: BT *RST must NOT reset controller or break USB's lease
     exec_scpi_ch(1, "*RST");
     assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     assert(strcmp(exec_scpi_ch(1, "SYST:LOCK:OWN?"), "USB") == 0);
-    assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4 && g_ctrl.load_on);
+    assert(fabs(g_ctrl.fCurr_A - 1.5) < 1e-4 && g_ctrl.bLoadOn);
 
     // R2-03: BT *CLS must NOT clear latched protection faults while USB holds lease
-    el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U);
-    el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
-    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+    assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_OVP) != 0U);
     exec_scpi_ch(1, "*CLS");
     assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
-    assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+    assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_OVP) != 0U);
     exec_scpi_ch(0, "*CLS");
-    assert(!el15_safety_is_tripped(&g_ctrl.safety));
+    assert(!bEl15SafetyIsTripped(&g_ctrl.sSafety));
 
     // P1 Safety: INP OFF from non-owning channel MUST ALWAYS SUCCEED
     exec_scpi_ch(0, "INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi_ch(1, "INP OFF");
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
 
 #if EL15_ENABLE_ATK_PROTO
     // R2-03: BT binary atk-xtool mutators blocked while USB holds SYST:LOCK; emergency Load OFF allowed
@@ -1191,45 +1191,45 @@ static void test_audit_regressions(void)
 
         uint8_t u8CvMode = 0x09U;
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x03U, &u8CvMode, 1U, 10U);
-        assert(g_ctrl.func == EL15_FUNC_CURR); // Blocked!
+        assert(g_ctrl.eFunc == EL15_FUNC_CURR); // Blocked!
 
         float fBadI = 9.0f;
         uint8_t au8BadF[4];
         memcpy(au8BadF, &fBadI, 4U);
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x04U, au8BadF, 4U, 20U);
-        assert(fabs(g_ctrl.curr_a - 1.5) < 1e-4); // Blocked!
+        assert(fabs(g_ctrl.fCurr_A - 1.5) < 1e-4); // Blocked!
 
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x05U, au8BadF, 4U, 30U);
-        assert(fabs(g_ctrl.batt_a - 9.0) > 0.1); // Blocked!
+        assert(fabs(g_ctrl.fBatt_A - 9.0) > 0.1); // Blocked!
 
         const uint8_t au8Hack[4] = { 'H', 'A', 'C', 'K' };
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x06U, au8Hack, 4U, 40U);
-        assert(strcmp(g_ctrl.ble_name, "HACK") != 0); // Blocked!
+        assert(strcmp(g_ctrl.acBleName, "HACK") != 0); // Blocked!
 
         uint8_t u8AtkOn = 0x04U;
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkOn, 1U, 50U);
-        assert(!g_ctrl.load_on); // Load ON blocked!
+        assert(!g_ctrl.bLoadOn); // Load ON blocked!
 
         uint8_t u8AtkLock = 0x01U; // bit0 = panel_lock
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkLock, 1U, 60U);
-        assert(!g_ctrl.panel_locked); // Panel lock blocked!
+        assert(!g_ctrl.bPanelLocked); // Panel lock blocked!
 
         // bit1 = clear_alarm must also be blocked while USB holds SYST:LOCK
-        el15_ctrl_update_meas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U);
-        el15_ctrl_update_meas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
-        assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 65.0, 0.0, 30.0, 0.005, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0, 0.0, 30.0, 0.005, 0U);
+        assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_OVP) != 0U);
         uint8_t u8AtkClr = 0x02U;
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkClr, 1U, 65U);
-        assert((g_ctrl.safety.latched_faults & EL15_FLT_OVP) != 0U);
+        assert((g_ctrl.sSafety.u16LatchedFaults & EL15_FLT_OVP) != 0U);
         exec_scpi_ch(0, "*CLS");
-        assert(!el15_safety_is_tripped(&g_ctrl.safety));
+        assert(!bEl15SafetyIsTripped(&g_ctrl.sSafety));
 
         // USB turns load ON; BT binary 0x09 pure emergency Load OFF (0x00) MUST still succeed
         exec_scpi_ch(0, "INP ON");
-        assert(g_ctrl.load_on);
+        assert(g_ctrl.bLoadOn);
         uint8_t u8AtkOff = 0x00U;
         vFeedAtkFrame(&sAtkLock, 0x0307U, 0x09U, &u8AtkOff, 1U, 70U);
-        assert(!g_ctrl.load_on); // P1 emergency OFF succeeded!
+        assert(!g_ctrl.bLoadOn); // P1 emergency OFF succeeded!
     }
 #endif
 
@@ -1238,17 +1238,17 @@ static void test_audit_regressions(void)
 
     // A-13 & A-14: SYST:BOOT:MODE directly updates g_ctrl.boot_mode; SYST:COMM:BT:FAIL toggles bt_failsafe_off
     exec_scpi("SYST:BOOT:MODE CR");
-    assert(g_ctrl.boot_mode == 3U);
+    assert(g_ctrl.u8BootMode == 3U);
     exec_scpi("SYST:COMM:BT:FAIL OFF");
-    assert(!g_ctrl.bt_failsafe_off && strcmp(exec_scpi("SYST:COMM:BT:FAIL?"), "0") == 0);
+    assert(!g_ctrl.bBtFailsafeOff && strcmp(exec_scpi("SYST:COMM:BT:FAIL?"), "0") == 0);
     exec_scpi("SYST:COMM:BT:FAIL ON");
-    assert(g_ctrl.bt_failsafe_off);
+    assert(g_ctrl.bBtFailsafeOff);
 
     // A-21 & A-23 & D-04: scpiT_BOOL finite guard, SYST:HELP? start>=total, bad OTA CRC hex, bad profile name
     exec_scpi("INP NaN");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -104);
     exec_scpi("INP 1e30");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi("INP OFF");
     assert(strcmp(exec_scpi("SYST:HELP? \"ieee\",300"), "ieee,300,0,13") == 0);
     exec_scpi("PROF:SAV 4,\"BAD\x01NAME\"");
@@ -1389,66 +1389,66 @@ static void test_group_a_accuracy_and_migration(void)
     double dMaxAhPpm = 0.0, dMaxWhPpm = 0.0;
     for (size_t c = 0U; c < sizeof(akIntCases) / sizeof(akIntCases[0]); c++) {
         el15_ctrl_t sC;
-        el15_ctrl_init(&sC, mock_gate_off);
-        sC.safety.cfg.ovp_v = 62.0f;
-        sC.safety.cfg.ocp_a = 12.5f;
-        sC.safety.cfg.opp_w = 500.0f; // Synthetic 480 W headroom for 48V x 10A case
-        sC.load_on = true;
+        vEl15CtrlInit(&sC, mock_gate_off);
+        sC.sSafety.sCfg.fOvp_V = 62.0f;
+        sC.sSafety.sCfg.fOcp_A = 12.5f;
+        sC.sSafety.sCfg.fOpp_W = 500.0f; // Synthetic 480 W headroom for 48V x 10A case
+        sC.bLoadOn = true;
         uint32_t u32PrevAh = 0U, u32PrevUAh = 0U;
         uint64_t u64PrevQRem = 0ULL;
         uint32_t u32N = akIntCases[c].u32Ticks;
         for (uint32_t t = 0U; t < u32N; t++) {
             if (t == u32N - 1U) {
-                u32PrevAh = sC.meas.u32Charge_Ah;
-                u32PrevUAh = sC.meas.u32Charge_uAh;
-                u64PrevQRem = sC.meas.u64ChargeRem_pAs;
+                u32PrevAh = sC.sMeas.u32Charge_Ah;
+                u32PrevUAh = sC.sMeas.u32Charge_uAh;
+                u64PrevQRem = sC.sMeas.u64ChargeRem_pAs;
             }
-            el15_ctrl_update_meas(&sC, akIntCases[c].fV, akIntCases[c].fI, 30.0f, 0.005f, 0U);
+            u16El15CtrlUpdateMeas(&sC, akIntCases[c].fV, akIntCases[c].fI, 30.0f, 0.005f, 0U);
         }
-        assert(sC.load_on && !el15_safety_is_tripped(&sC.safety));
-        assert(sC.meas.u32Charge_Ah > u32PrevAh || sC.meas.u32Charge_uAh > u32PrevUAh ||
-               sC.meas.u64ChargeRem_pAs > u64PrevQRem); // Zero accumulator stall!
+        assert(sC.bLoadOn && !bEl15SafetyIsTripped(&sC.sSafety));
+        assert(sC.sMeas.u32Charge_Ah > u32PrevAh || sC.sMeas.u32Charge_uAh > u32PrevUAh ||
+               sC.sMeas.u64ChargeRem_pAs > u64PrevQRem); // Zero accumulator stall!
         long double ldT_s = (long double)u32N * 0.005L;
         long double ldRefAh = (long double)akIntCases[c].fI * ldT_s / 3600.0L;
         long double ldRefWh = (long double)akIntCases[c].fV * (long double)akIntCases[c].fI * ldT_s / 3600.0L;
-        long double ldGotAh = (long double)sC.meas.u32Charge_Ah +
-                              ((long double)sC.meas.u32Charge_uAh +
-                               (long double)sC.meas.u64ChargeRem_pAs / 3.6e9L) * 1.0e-6L;
-        long double ldGotWh = (long double)sC.meas.u32Energy_Wh +
-                              ((long double)sC.meas.u32Energy_uWh +
-                               (long double)sC.meas.u64EnergyRem_100pWs / 3.6e7L) * 1.0e-6L;
+        long double ldGotAh = (long double)sC.sMeas.u32Charge_Ah +
+                              ((long double)sC.sMeas.u32Charge_uAh +
+                               (long double)sC.sMeas.u64ChargeRem_pAs / 3.6e9L) * 1.0e-6L;
+        long double ldGotWh = (long double)sC.sMeas.u32Energy_Wh +
+                              ((long double)sC.sMeas.u32Energy_uWh +
+                               (long double)sC.sMeas.u64EnergyRem_100pWs / 3.6e7L) * 1.0e-6L;
         double dAhPpm = (double)(fabsl(ldGotAh - ldRefAh) / ldRefAh * 1.0e6L);
         double dWhPpm = (double)(fabsl(ldGotWh - ldRefWh) / ldRefWh * 1.0e6L);
         if (dAhPpm > dMaxAhPpm) dMaxAhPpm = dAhPpm;
         if (dWhPpm > dMaxWhPpm) dMaxWhPpm = dWhPpm;
         assert(dAhPpm < 10.0 && dWhPpm < 10.0);
-        assert(sC.meas.u32Elapsed_s == u32N / 200U && sC.meas.u32Elapsed_us == 0U);
+        assert(sC.sMeas.u32Elapsed_s == u32N / 200U && sC.sMeas.u32Elapsed_us == 0U);
     }
 
     // G-05: Negative / extreme current & NaN dt must never trigger float->uint32 UB
     {
         el15_ctrl_t sCl;
-        el15_ctrl_init(&sCl, mock_gate_off);
-        sCl.load_on = true;
-        el15_ctrl_update_meas(&sCl, 0.0f, -1.0e12f, 25.0f, 0.005f, 0U);
-        assert(sCl.meas.u32Charge_Ah == 0U && sCl.meas.u32Charge_uAh == 0U && sCl.meas.u64ChargeRem_pAs == 0ULL);
-        el15_ctrl_update_meas(&sCl, 12.0f, 1.0f, 25.0f, NAN, 0U);
-        assert(sCl.meas.u32Elapsed_s == 0U);
+        vEl15CtrlInit(&sCl, mock_gate_off);
+        sCl.bLoadOn = true;
+        u16El15CtrlUpdateMeas(&sCl, 0.0f, -1.0e12f, 25.0f, 0.005f, 0U);
+        assert(sCl.sMeas.u32Charge_Ah == 0U && sCl.sMeas.u32Charge_uAh == 0U && sCl.sMeas.u64ChargeRem_pAs == 0ULL);
+        u16El15CtrlUpdateMeas(&sCl, 12.0f, 1.0f, 25.0f, NAN, 0U);
+        assert(sCl.sMeas.u32Elapsed_s == 0U);
     }
 
     // G-03: Exact integer SCPI replies for MEAS:AHO?, WHO?, ETIM? (no FP32 rounding > 2^24)
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
-    g_ctrl.meas.u32Charge_Ah = 20U; g_ctrl.meas.u32Charge_uAh = 123456U;
-    g_ctrl.meas.u32Energy_Wh = 48000U; g_ctrl.meas.u32Energy_uWh = 987654U;
-    g_ctrl.meas.u32Elapsed_s = 359999U; g_ctrl.meas.u32Elapsed_us = 990000U;
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    g_ctrl.sMeas.u32Charge_Ah = 20U; g_ctrl.sMeas.u32Charge_uAh = 123456U;
+    g_ctrl.sMeas.u32Energy_Wh = 48000U; g_ctrl.sMeas.u32Energy_uWh = 987654U;
+    g_ctrl.sMeas.u32Elapsed_s = 359999U; g_ctrl.sMeas.u32Elapsed_us = 990000U;
     assert(strcmp(exec_scpi("MEAS:AHO?"), "20.123456") == 0);
     assert(strcmp(exec_scpi("MEAS:WHO?"), "48000.987654") == 0);
     assert(strcmp(exec_scpi("MEAS:ETIM?"), "359999.99") == 0);
 
     // 4. SCPI Setpoint & Unit Scaling Round-Trip + G-01 SI-prefix MIN/MAX boundaries
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     double dMaxScpiIErr = 0.0, dMaxScpiVErr = 0.0, dMaxScpiRErr = 0.0, dMaxScpiPErr = 0.0;
     const double adI[] = { 0.0001, 0.0125, 0.2500, 1.2345, 5.5555, 12.0000 };
     const double adV[] = { 0.100, 1.250, 3.700, 12.345, 48.000, 60.000 };
@@ -1637,7 +1637,7 @@ static void test_group_a_accuracy_and_migration(void)
     strcpy(sV2.acBleName, "EL15-BENCH");
     sV2.u8UvpEnabled = 1U; sV2.u8ActiveLvl = 8U; sV2.u8DimLvl = 2U; sV2.u8BtEnabled = 1U;
     sV2.u8RemoteSense = 1U; sV2.u8BuzzerLvl = 1U; sV2.u8BootMode = 2U; sV2.u8BtFailsafeOff = 0U;
-    sV2.u32Crc32 = el15_crc32(&sV2, offsetof(legacy_els2_t, u32Crc32));
+    sV2.u32Crc32 = u32El15Crc32(&sV2, offsetof(legacy_els2_t, u32Crc32));
 
     lfs_file_t sFile;
     struct lfs_file_config sFc;
@@ -1723,7 +1723,7 @@ static int xGuardNorRd(uint32_t u32Blk, uint32_t u32Off, void *pvBuf, uint32_t u
 static int xGuardNorWr(uint32_t u32Blk, uint32_t u32Off, const void *pvBuf, uint32_t u32Len, void *pvCtx)
 {
     guarded_nor_t *psN = (guarded_nor_t *)pvCtx;
-    assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->load_on); // P1 HARD INVARIANT
+    assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->bLoadOn); // P1 HARD INVARIANT
     assert(u32Blk < 152U && u32Off + u32Len <= 2048U);
     if (psN->i32FailProgAfter == 0) {
         return -1; // Injected NOR write error (P3-F3 test)
@@ -1744,7 +1744,7 @@ static int xGuardNorWr(uint32_t u32Blk, uint32_t u32Off, const void *pvBuf, uint
 static int xGuardNorEr(uint32_t u32Blk, void *pvCtx)
 {
     guarded_nor_t *psN = (guarded_nor_t *)pvCtx;
-    assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->load_on); // P1 HARD INVARIANT
+    assert(psN->psGuardCtrl == NULL || !psN->psGuardCtrl->bLoadOn); // P1 HARD INVARIANT
     assert(u32Blk < 152U);
     memset(&psN->au8Mem[u32Blk * 2048U], 0xFF, 2048U);
     psN->u32EraseCnt++;
@@ -1764,21 +1764,21 @@ static void test_session_log_producer(void)
     sNor.i32FailProgAfter = -1;
     sNor.psGuardCtrl      = &g_ctrl;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
     assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
     vEl15OtaInit(&sOta, &sSt);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
     vEl15SessLogInit(&sLog);
 
     // 1. P1 hard gate: ZERO pfProg / pfErase while load_on == true + direct flush refusal
     uint32_t u32Er0 = sNor.u32EraseCnt, u32Pr0 = sNor.u32ProgCnt;
-    g_ctrl.curr_a = 1.0f;
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    g_ctrl.fCurr_A = 1.0f;
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
     for (uint32_t s = 0U; s < 60U; s++) {
         for (uint32_t k = 0U; k < 200U; k++) {
-            el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 35.0f, 0.005f, 0U);
+            u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 35.0f, 0.005f, 0U);
         }
         vEl15SessLogTick(&sLog, &g_ctrl, 1000U + s * 1000U);
     }
@@ -1795,7 +1795,7 @@ static void test_session_log_producer(void)
 
     // End 60 s run via INP OFF -> flush 61 records (60 periodic + 1 exact summary)
     exec_scpi("INP OFF");
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
     vEl15SessLogTick(&sLog, &g_ctrl, 61000U);
     assert(sLog.bFlushPending && sLog.u16Count == 61U);
     u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
@@ -1808,30 +1808,30 @@ static void test_session_log_producer(void)
     el15_sess_rec_t sRec;
     assert(xEl15StorageReadSession(&sSt, 60U, &sRec) == 0);
     assert((sRec.u8Flags & el15SESS_FLG_SUMMARY) != 0U && (sRec.u8Flags & el15SESS_FLG_LOAD_ON) == 0U);
-    assert(sRec.u32Ah_uAh == (g_ctrl.meas.u32Charge_Ah * 1000000UL + g_ctrl.meas.u32Charge_uAh));
-    assert(sRec.u32Wh_uWh == (g_ctrl.meas.u32Energy_Wh * 1000000UL + g_ctrl.meas.u32Energy_uWh));
+    assert(sRec.u32Ah_uAh == (g_ctrl.sMeas.u32Charge_Ah * 1000000UL + g_ctrl.sMeas.u32Charge_uAh));
+    assert(sRec.u32Wh_uWh == (g_ctrl.sMeas.u32Energy_Wh * 1000000UL + g_ctrl.sMeas.u32Energy_uWh));
     assert(sRec.u32Ah_uAh == 16666U && sRec.u32Wh_uWh == 200000U); // 1A*60s/3600 = 16666.67 uAh, 12W*60s/3600 = 200000 uWh
     assert(strcmp(exec_scpi("DATA:LOG:SESS? 60"), "61000,12.0000,1.0000,0.016666,0.200000,35.00,0x08") == 0);
 
     // 2. Adaptive 2:1 decimation over a 10-hour (36,000 s) run with bounded RAM (<= 256 recs) & 0 Flash writes during run
     assert(xEl15StorageClearSession(&sSt) == 0);
-    el15_ctrl_reset(&g_ctrl);
-    el15_ctrl_set_opmode(&g_ctrl, EL15_OPMODE_BATT);
-    g_ctrl.batt_a = 1.0f;
-    g_ctrl.batt_cutoff_v = 3.0f;
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    vEl15CtrlReset(&g_ctrl);
+    vEl15CtrlSetOpMode(&g_ctrl, EL15_OPMODE_BATT);
+    g_ctrl.fBatt_A = 1.0f;
+    g_ctrl.fBattCutoff_V = 3.0f;
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
     u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
     for (uint32_t s = 0U; s <= 36000U; s++) {
         // 1 s step integration into exact integer counters
-        el15_ctrl_update_meas(&g_ctrl, 3.7f, 0.1f, 32.0f, 1.0f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 3.7f, 0.1f, 32.0f, 1.0f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, s * 1000U);
         assert(sLog.u16Count < el15SESS_BUF_CAP); // Final slot always reserved for summary!
     }
     assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0); // ZERO Flash I/O over 10 hours!
     assert(sLog.u32Period_ms == 256000U); // 1s -> 2s -> 4s -> 8s -> 16s -> 32s -> 64s -> 128s -> 256s
     // Trigger (a): BATT cutoff completion (< 3.0 V -> load_on = false)
-    el15_ctrl_update_meas(&g_ctrl, 2.95f, 0.1f, 32.0f, 0.005f, 0U);
-    assert(!g_ctrl.load_on && g_ctrl.batt_cutoff_event);
+    u16El15CtrlUpdateMeas(&g_ctrl, 2.95f, 0.1f, 32.0f, 0.005f, 0U);
+    assert(!g_ctrl.bLoadOn && g_ctrl.bBattCutoffEvent);
     vEl15SessLogTick(&sLog, &g_ctrl, 36001000U);
     assert(sLog.bFlushPending && sLog.u16Count <= el15SESS_BUF_CAP);
     uint16_t u16DecN = sLog.u16Count;
@@ -1856,14 +1856,14 @@ static void test_session_log_producer(void)
 
     // 3. UINT32_MAX saturation edge case (no modulo-2^32 wraparound)
     assert(xEl15StorageClearSession(&sSt) == 0);
-    el15_ctrl_reset(&g_ctrl);
-    g_ctrl.meas.meas_v = 0.0f; g_ctrl.meas.meas_i = 0.0f; g_ctrl.meas.temp_c = 25.0f;
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    g_ctrl.meas.u32Charge_Ah = 4294U; g_ctrl.meas.u32Charge_uAh = 967295U; // Exact UINT32_MAX boundary
-    g_ctrl.meas.u32Energy_Wh = 5000U; g_ctrl.meas.u32Energy_uWh = 123456U; // Overflow > UINT32_MAX
+    vEl15CtrlReset(&g_ctrl);
+    g_ctrl.sMeas.fVolt_V = 0.0f; g_ctrl.sMeas.fCurr_A = 0.0f; g_ctrl.sMeas.fTemp_degC = 25.0f;
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    g_ctrl.sMeas.u32Charge_Ah = 4294U; g_ctrl.sMeas.u32Charge_uAh = 967295U; // Exact UINT32_MAX boundary
+    g_ctrl.sMeas.u32Energy_Wh = 5000U; g_ctrl.sMeas.u32Energy_uWh = 123456U; // Overflow > UINT32_MAX
     vEl15SessLogTick(&sLog, &g_ctrl, 1000U);
-    g_ctrl.meas.u32Charge_Ah = 4295U; g_ctrl.meas.u32Charge_uAh = 0U;      // Overflow by +1 uAh -> saturates!
-    el15_ctrl_set_load(&g_ctrl, false);
+    g_ctrl.sMeas.u32Charge_Ah = 4295U; g_ctrl.sMeas.u32Charge_uAh = 0U;      // Overflow by +1 uAh -> saturates!
+    xEl15CtrlSetLoad(&g_ctrl, false);
     vEl15SessLogTick(&sLog, &g_ctrl, 1500U);
     u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
     assert(xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
@@ -1875,35 +1875,35 @@ static void test_session_log_producer(void)
 
     // 4. All remaining flush triggers (b) DCR completion, (c) Fault trip, (d) INP OFF (tested above), (e) *RST, (f) Failsafe drop
     // Trigger (b): DCR completion (load_on ON -> pulse completes -> gate OFF -> flush)
-    el15_ctrl_reset(&g_ctrl);
-    el15_ctrl_set_opmode(&g_ctrl, EL15_OPMODE_DCR);
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    vEl15CtrlReset(&g_ctrl);
+    vEl15CtrlSetOpMode(&g_ctrl, EL15_OPMODE_DCR);
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
     vEl15SessLogTick(&sLog, &g_ctrl, 2000U);
-    el15_ctrl_update_meas(&g_ctrl, 3.65f, 1.0f, 30.0f, 0.25f, 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 3.65f, 1.0f, 30.0f, 0.25f, 0U);
     mock_gate_off(); // DCR phase 2 auto-OFF
     vEl15SessLogTick(&sLog, &g_ctrl, 2520U);
     assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
 
     // Trigger (c): Protection fault (OVP -> gate_off_cb forces load_on=false FIRST -> flush with FAULT|SUMMARY)
-    el15_ctrl_reset(&g_ctrl);
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+    vEl15CtrlReset(&g_ctrl);
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
     vEl15SessLogTick(&sLog, &g_ctrl, 3000U);
-    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 1.0f, 30.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
-    assert(!g_ctrl.load_on); // P1: load forced OFF before flush!
+    assert((u16El15CtrlUpdateMeas(&g_ctrl, 65.0f, 1.0f, 30.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(!g_ctrl.bLoadOn); // P1: load forced OFF before flush!
     vEl15SessLogTick(&sLog, &g_ctrl, 3005U);
     assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
     assert(xEl15StorageReadSession(&sSt, sSt.u32SessCount - 1U, &sRec) == 0);
     assert((sRec.u8Flags & (el15SESS_FLG_FAULT | el15SESS_FLG_SUMMARY)) == (el15SESS_FLG_FAULT | el15SESS_FLG_SUMMARY));
-    el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.0f, 30.0f, 0.005f, 0U);
-    el15_safety_clear(&g_ctrl.safety);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 0.0f, 30.0f, 0.005f, 0U);
+    vEl15SafetyClear(&g_ctrl.sSafety);
 
     // Trigger (e): *RST preserves pre-*RST exact Ah/Wh in run-end summary!
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    g_ctrl.meas.u32Charge_Ah = 1U; g_ctrl.meas.u32Charge_uAh = 234567U;
-    g_ctrl.meas.u32Energy_Wh = 12U; g_ctrl.meas.u32Energy_uWh = 345678U;
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    g_ctrl.sMeas.u32Charge_Ah = 1U; g_ctrl.sMeas.u32Charge_uAh = 234567U;
+    g_ctrl.sMeas.u32Energy_Wh = 12U; g_ctrl.sMeas.u32Energy_uWh = 345678U;
     vEl15SessLogTick(&sLog, &g_ctrl, 4000U);
     exec_scpi("*RST");
-    assert(!g_ctrl.load_on && g_ctrl.meas.u32Charge_Ah == 0U && g_ctrl.meas.u32Charge_uAh == 0U);
+    assert(!g_ctrl.bLoadOn && g_ctrl.sMeas.u32Charge_Ah == 0U && g_ctrl.sMeas.u32Charge_uAh == 0U);
     vEl15SessLogTick(&sLog, &g_ctrl, 4010U);
     assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
     assert(xEl15StorageReadSession(&sSt, sSt.u32SessCount - 1U, &sRec) == 0);
@@ -1911,10 +1911,10 @@ static void test_session_log_producer(void)
 
     // Trigger (f): Remote USB/BT failsafe drop
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on && g_ctrl.load_started_remote);
+    assert(g_ctrl.bLoadOn && g_ctrl.bLoadStartedRemote);
     vEl15SessLogTick(&sLog, &g_ctrl, 5000U);
-    if (g_ctrl.load_on && g_ctrl.bt_failsafe_off && g_ctrl.load_started_remote) mock_gate_off();
-    assert(!g_ctrl.load_on);
+    if (g_ctrl.bLoadOn && g_ctrl.bBtFailsafeOff && g_ctrl.bLoadStartedRemote) mock_gate_off();
+    assert(!g_ctrl.bLoadOn);
     vEl15SessLogTick(&sLog, &g_ctrl, 5050U);
     assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) == 2);
 
@@ -1922,14 +1922,14 @@ static void test_session_log_producer(void)
     assert(xEl15StorageClearSession(&sSt) == 0);
     uint32_t u32Er256 = 0U, u32Pr256 = 0U;
     for (uint32_t b = 0U; b < 9U; b++) { // 9 * 256 = 2304 > 2048 -> rotates once to /log/session.old!
-        el15_ctrl_reset(&g_ctrl);
-        assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
+        vEl15CtrlReset(&g_ctrl);
+        assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
         for (uint32_t s = 0U; s < 255U; s++) {
-            g_ctrl.meas.meas_v = 10.0f + (float)b;
-            g_ctrl.meas.meas_i = 0.5f;
+            g_ctrl.sMeas.fVolt_V = 10.0f + (float)b;
+            g_ctrl.sMeas.fCurr_A = 0.5f;
             vEl15SessLogTick(&sLog, &g_ctrl, b * 300000U + s * 1000U);
         }
-        el15_ctrl_set_load(&g_ctrl, false);
+        xEl15CtrlSetLoad(&g_ctrl, false);
         vEl15SessLogTick(&sLog, &g_ctrl, b * 300000U + 255000U);
         assert(sLog.u16Count == 256U);
         u32Er0 = sNor.u32EraseCnt; u32Pr0 = sNor.u32ProgCnt;
@@ -1987,7 +1987,7 @@ static void test_session_log_producer(void)
     assert(xEl15StorageReadSession(&sSt, el15LOG_MAX_SESSION_REC - 1U, &sRec) == 0);
 
     // P3-F2: DATA:LOG:CLE succeeds when load_on == false
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
     exec_scpi("DATA:LOG:CLE");
     assert(strncmp(exec_scpi("SYST:ERR?"), "0,", 2) == 0 && sSt.u32SessCount == 0U);
     vEl15StorageUnmount(&sSt);
@@ -2009,13 +2009,13 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
     el15_prof_store_t sP;
     el15_disp_pwr_t sDp;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sH);
-    assert(el15_ctrl_set_load(&g_ctrl, true) == 0);
-    el15_ctrl_update_meas(&g_ctrl, 12.345f, 2.500f, 38.0f, 1.0f, 0U);
-    assert(!el15_safety_is_tripped(&g_ctrl.safety));
+    assert(xEl15CtrlSetLoad(&g_ctrl, true) == 0);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.345f, 2.500f, 38.0f, 1.0f, 0U);
+    assert(!bEl15SafetyIsTripped(&g_ctrl.sSafety));
     for (uint32_t i = 0U; i < 600U; i++) {
         vEl15HistPush(&sH, (i == 300U) ? 240000 : 123450, 25000);
     }
@@ -2035,7 +2035,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
             u32Strips++;
         }
         assert(u32Strips == 11U);
-        assert(el15_crc32(au16FbSlice, sizeof(au16FbSlice)) == el15_crc32(au16FbRef, sizeof(au16FbRef)));
+        assert(u32El15Crc32(au16FbSlice, sizeof(au16FbSlice)) == u32El15Crc32(au16FbRef, sizeof(au16FbRef)));
         assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
     }
 
@@ -2084,12 +2084,12 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
 
         // 1d. E6 LIST running-state, per-step conflict + STEP # footer, and MODE scrollbar parity
         el15_ctrl_t sListCtrl = g_ctrl;
-        sListCtrl.opmode = EL15_OPMODE_LIST;
-        sListCtrl.list.count = 3U;
-        sListCtrl.list.steps[0] = (el15_list_step_t){ EL15_FUNC_CURR, 0.5f, 1000U };
-        sListCtrl.list.steps[1] = (el15_list_step_t){ EL15_FUNC_VOLT, 11.5f, 1500U };
-        sListCtrl.list.steps[2] = (el15_list_step_t){ EL15_FUNC_CURR, 12.0f, 500U };
-        sListCtrl.safety.cfg.ocp_a = 5.0f; // Step 3 conflicts (>OCP), Step 1 valid!
+        sListCtrl.eOpMode = EL15_OPMODE_LIST;
+        sListCtrl.sList.u8Count = 3U;
+        sListCtrl.sList.asSteps[0] = (el15_list_step_t){ EL15_FUNC_CURR, 0.5f, 1000U };
+        sListCtrl.sList.asSteps[1] = (el15_list_step_t){ EL15_FUNC_VOLT, 11.5f, 1500U };
+        sListCtrl.sList.asSteps[2] = (el15_list_step_t){ EL15_FUNC_CURR, 12.0f, 500U };
+        sListCtrl.sSafety.sCfg.fOcp_A = 5.0f; // Step 3 conflicts (>OCP), Step 1 valid!
         const struct { el15_screen_e eScr; uint8_t u8Foc; uint8_t u8Sub; bool bRun; } k_asE6Cases[5] = {
             { el15SCR_LIST, 3U, 0U, false }, // Conflict on S3 while viewing valid S1 + STEP # HoldOK footer
             { el15SCR_LIST, 4U, 2U, false }, // Viewing conflicting S3 (>OxP! red LEVEL card)
@@ -2098,10 +2098,10 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
             { el15SCR_MODE, 7U, 0U, false }, // MODE scrollbar bottom (u8First=2)
         };
         for (uint8_t c = 0U; c < 5U; c++) {
-            sListCtrl.list.running     = k_asE6Cases[c].bRun;
-            sListCtrl.list.active_step = 1U;
-            sListCtrl.list.active_cyc  = 1U;
-            sListCtrl.list.step_rem_ms = 1200U;
+            sListCtrl.sList.bRunning     = k_asE6Cases[c].bRun;
+            sListCtrl.sList.u8ActiveStep = 1U;
+            sListCtrl.sList.u16ActiveCyc  = 1U;
+            sListCtrl.sList.u32StepRem_ms = 1200U;
             el15_ui_state_t sE6 = { k_asE6Cases[c].eScr, k_asE6Cases[c].u8Foc, NULL, k_asE6Cases[c].u8Sub,
                                     {0}, {0}, {0}, 0U, NULL, false };
             memset(au16FbRef,   0, sizeof(au16FbRef));
@@ -2161,8 +2161,8 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
     }
     assert(sPreCtx.bActive && sPreCtx.eScr == el15SCR_LOAD);
     // Trip OVP fault mid-frame -> preempt immediately from y=0
-    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 0.0f, 38.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
-    assert(el15_safety_is_tripped(&g_ctrl.safety));
+    assert((u16El15CtrlUpdateMeas(&g_ctrl, 65.0f, 0.0f, 38.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(bEl15SafetyIsTripped(&g_ctrl.sSafety));
     vEl15UiFrameBegin(&sPreCtx, &sLoad, &g_ctrl, &sH, false);
     assert(sPreCtx.eScr == el15SCR_FAULT && sPreCtx.i16Y == 0);
     uint32_t u32FltStrips = 0U;
@@ -2174,7 +2174,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
 
     memset(au16FbRef, 0, sizeof(au16FbRef));
     vEl15UiRenderFrame(&sLoad, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
-    assert(el15_crc32(au16FbSlice, sizeof(au16FbSlice)) == el15_crc32(au16FbRef, sizeof(au16FbRef)));
+    assert(u32El15Crc32(au16FbSlice, sizeof(au16FbSlice)) == u32El15Crc32(au16FbRef, sizeof(au16FbRef)));
     assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
     printf("[PASS] test_ui_strip_sliced_parity_and_preemption (18 screens + HELP + TopBar + P1 fault preempt)\n");
 }
@@ -2187,12 +2187,12 @@ static void test_trace_data_export(void)
     el15_disp_pwr_t sDp;
     bool bPlotPaused = false;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sLive);
     vEl15HistInit(&sFreeze);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
     vEl15ScpiBindEnv(&sP, &sDp, &sLive);
     vEl15ScpiBindTraceFreeze(&sFreeze, &bPlotPaused);
 
@@ -2364,9 +2364,9 @@ static void test_transient_mode_and_safety(void)
     char acMsg[64];
 
     vEl15CalInitDefaults(&sCal);
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15TranDisarm(&sRt, &g_ctrl);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
     vEl15ScpiBindTranTrigCb(bMockTranTrig, &sHw);
 
     // 1. *RST defaults & SCPI get/set/SI/MIN/MAX/DEF
@@ -2428,13 +2428,13 @@ static void test_transient_mode_and_safety(void)
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "TRAN I=0!") == 0);
     exec_scpi("INP ON");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
 
     exec_scpi("CURR:PROT 2.0; TRAN:ALEV 0.5; TRAN:BLEV 2.5");
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "TRAN > OCP!") == 0);
     exec_scpi("INP ON");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
 
     exec_scpi("TRAN:ALEV 2.5; TRAN:BLEV 0.5");
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "TRAN > OCP!") == 0);
@@ -2444,7 +2444,7 @@ static void test_transient_mode_and_safety(void)
     // Case A: Both <= 1.2 A -> Bank 1 locked for both A and B
     exec_scpi("TRAN:MODE CONT; TRAN:ALEV 0.2; TRAN:BLEV 1.0; TRAN:FREQ 500; TRAN:DCYC 1");
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     uint32_t u32InitDac = 0U, u32OutDac = 0U;
     uint16_t u16Pr = 0U;
     bool bWr = false;
@@ -2489,15 +2489,15 @@ static void test_transient_mode_and_safety(void)
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
 
     // 5. Mid-pulse P1 OVP fault preemption -> disarms engine, writes HARD-OFF, stops timer, cannot re-enable
-    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 2.0f, 35.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
-    assert(!g_ctrl.load_on);
+    assert((u16El15CtrlUpdateMeas(&g_ctrl, 65.0f, 2.0f, 35.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(!g_ctrl.bLoadOn);
     assert(!bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
     assert(bWr && u32OutDac == el15DAC_HARD_OFF && u16Pr == 0U && !sRt.bArmed);
     assert(strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
     // Repeated ISR tick after fault cannot re-enable DAC
     assert(!bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
     assert(bWr && u32OutDac == el15DAC_HARD_OFF && !sRt.bArmed);
-    el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.0f, 35.0f, 0.005f, 0U);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 0.0f, 35.0f, 0.005f, 0U);
     exec_scpi("INP:PROT:CLE");
 
     // 6. PULS mode: Level A=0.0 A (HARD-OFF), B=1.0 A, 0.60001 s (60,001-tick chunk edge) + 10.0 s max pulse
@@ -2506,7 +2506,7 @@ static void test_transient_mode_and_safety(void)
     exec_scpi("*TRG"); // Load OFF -> rejected -221
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     // Compound immediate *TRG auto-arms inside callback and launches pulse to Level B
     exec_scpi("*TRG");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
@@ -2533,9 +2533,9 @@ static void test_transient_mode_and_safety(void)
     assert(u32MaxSum == 1000000UL && bWr && u32OutDac == sRt.u32DacA && strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
 
     // 7. TOGG mode: switching TRAN:MODE while Load ON forces Load OFF (P1), then A <-> B on *TRG/TRIG
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi("TRAN:MODE TOGG");
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
     vEl15TranDisarm(&sRt, &g_ctrl);
     exec_scpi("TRAN:ALEV 0.2; TRAN:BLEV 0.8; INP ON");
     assert(bEl15TranArm(&sRt, &g_ctrl, &sCal, &u32InitDac, &u16Pr) && u16Pr == 0U);
@@ -2548,13 +2548,13 @@ static void test_transient_mode_and_safety(void)
     // 8. INP OFF, non-TRAN mode *TRG rejection (-221), and *RST reset
     exec_scpi("INP OFF");
     vEl15TranDisarm(&sRt, &g_ctrl);
-    assert(!g_ctrl.load_on && strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
+    assert(!g_ctrl.bLoadOn && strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
     exec_scpi("FUNC:MODE FIX; INP ON");
     exec_scpi("*CLS");
     exec_scpi("*TRG");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     exec_scpi("*RST");
-    assert(!g_ctrl.load_on && g_ctrl.opmode == EL15_OPMODE_FIXED && g_ctrl.tran.mode == EL15_TRAN_CONT);
+    assert(!g_ctrl.bLoadOn && g_ctrl.eOpMode == EL15_OPMODE_FIXED && g_ctrl.sTran.eMode == EL15_TRAN_CONT);
     assert(strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
 
     printf("[PASS] test_transient_mode_and_safety (CONT/PULS/TOGG, dual-bank lock, 60001/1M chunks, P1 fault preempt)\n");
@@ -2574,11 +2574,11 @@ static void test_list_and_timer_mode(void)
     sNor.i32FailProgAfter = -1;
     sNor.psGuardCtrl = &g_ctrl;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
     assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
     vEl15OtaInit(&sOta, &sSt);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
     vEl15SessLogInit(&sLog);
 
@@ -2593,43 +2593,43 @@ static void test_list_and_timer_mode(void)
     exec_scpi("TIM 86401"); assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
 
     exec_scpi("CURR 1.0; TIM 1; INP ON");
-    assert(g_ctrl.load_on && strcmp(exec_scpi("TIM:REM?"), "1.00") == 0);
+    assert(g_ctrl.bLoadOn && strcmp(exec_scpi("TIM:REM?"), "1.00") == 0);
     // Reject TIM mutation while load is active (-221)
     exec_scpi("TIM 5");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
 
     uint32_t u32Er0 = sNor.u32EraseCnt, u32Pr0 = sNor.u32ProgCnt;
     for (uint32_t k = 0U; k < 100U; k++) { // 500 ms
-        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, k * 5U);
     }
-    assert(g_ctrl.load_on && !g_ctrl.timer_done_event && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
+    assert(g_ctrl.bLoadOn && !g_ctrl.bTimerDoneEvent && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
     // E3-F1: Duplicate idempotent INP ON mid-countdown must NOT reset timer_rem_ms
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
+    assert(g_ctrl.bLoadOn && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
     assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0); // Zero Flash I/O while load ON
     for (uint32_t k = 100U; k < 200U; k++) { // Reach exact 1,000 ms
-        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, k * 5U);
     }
-    assert(!g_ctrl.load_on && g_ctrl.timer_done_event && strcmp(exec_scpi("TIM:REM?"), "0.00") == 0);
+    assert(!g_ctrl.bLoadOn && g_ctrl.bTimerDoneEvent && strcmp(exec_scpi("TIM:REM?"), "0.00") == 0);
     vEl15SessLogTick(&sLog, &g_ctrl, 1005U);
     assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) >= 1);
 
     // TIM works in BATT and TRAN modes too
     exec_scpi("FUNC:MODE BATT; BATT:LEV 0.5; BATT:CUT 3.0; TIM 1; INP ON");
-    for (uint32_t k = 0U; k < 200U; k++) el15_ctrl_update_meas(&g_ctrl, 4.0f, 0.5f, 30.0f, 0.005f, 0U);
-    assert(!g_ctrl.load_on && g_ctrl.timer_done_event);
+    for (uint32_t k = 0U; k < 200U; k++) u16El15CtrlUpdateMeas(&g_ctrl, 4.0f, 0.5f, 30.0f, 0.005f, 0U);
+    assert(!g_ctrl.bLoadOn && g_ctrl.bTimerDoneEvent);
     exec_scpi("FUNC:MODE TRAN; TRAN:ALEV 0.2; TRAN:BLEV 0.8; TIM 1; INP ON");
-    for (uint32_t k = 0U; k < 200U; k++) el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.5f, 30.0f, 0.005f, 0U);
-    assert(!g_ctrl.load_on && g_ctrl.timer_done_event);
+    for (uint32_t k = 0U; k < 200U; k++) u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 0.5f, 30.0f, 0.005f, 0U);
+    assert(!g_ctrl.bLoadOn && g_ctrl.bTimerDoneEvent);
 
     // TIM 0 disables timer; *RST resets timer
     exec_scpi("FUNC:MODE FIX; TIM 0; INP ON");
-    for (uint32_t k = 0U; k < 400U; k++) el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 30.0f, 0.005f, 0U);
-    assert(g_ctrl.load_on && !g_ctrl.timer_done_event);
+    for (uint32_t k = 0U; k < 400U; k++) u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 30.0f, 0.005f, 0U);
+    assert(g_ctrl.bLoadOn && !g_ctrl.bTimerDoneEvent);
     exec_scpi("INP OFF; TIM 10; *RST");
-    assert(strcmp(exec_scpi("TIM?"), "0") == 0 && !g_ctrl.timer_done_event);
+    assert(strcmp(exec_scpi("TIM?"), "0") == 0 && !g_ctrl.bTimerDoneEvent);
 
     // 2. LIST:* defaults, mixed CC/CV/CR/CP steps, finite repeat=2 auto-stop & G-07 flush
     assert(strcmp(exec_scpi("LIST:COUN?"), "2") == 0);
@@ -2651,7 +2651,7 @@ static void test_list_and_timer_mode(void)
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
 
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on && g_ctrl.list.running);
+    assert(g_ctrl.bLoadOn && g_ctrl.sList.bRunning);
     assert(strcmp(exec_scpi("LIST:STAT?"), "1,1,1,0.10") == 0);
     // Reject LIST mutations while running (-221)
     exec_scpi("LIST:COUN 2");          assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
@@ -2661,25 +2661,25 @@ static void test_list_and_timer_mode(void)
     // Step through 2 full cycles (8 steps * 20 ticks = 160 ticks @ 5 ms = 800 ms)
     vEl15SessLogInit(&sLog);
     for (uint32_t k = 0U; k < 20U; k++) { // Step 1 -> Step 2 (cyc 1)
-        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);
     }
-    assert(g_ctrl.list.running && g_ctrl.list.active_step == 1U && g_ctrl.list.active_cyc == 1U);
+    assert(g_ctrl.sList.bRunning && g_ctrl.sList.u8ActiveStep == 1U && g_ctrl.sList.u16ActiveCyc == 1U);
     assert(strcmp(exec_scpi("LIST:STAT?"), "1,2,1,0.10") == 0);
     // E3-F1: Duplicate idempotent INP ON mid-LIST must NOT restart Step 1 / Cycle 1
     exec_scpi("INP ON");
-    assert(g_ctrl.list.running && strcmp(exec_scpi("LIST:STAT?"), "1,2,1,0.10") == 0);
+    assert(g_ctrl.sList.bRunning && strcmp(exec_scpi("LIST:STAT?"), "1,2,1,0.10") == 0);
     for (uint32_t k = 20U; k < 80U; k++) { // Step 2, 3, 4 -> Cycle 2 Step 1
-        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);
     }
-    assert(g_ctrl.list.running && g_ctrl.list.active_step == 0U && g_ctrl.list.active_cyc == 2U);
+    assert(g_ctrl.sList.bRunning && g_ctrl.sList.u8ActiveStep == 0U && g_ctrl.sList.u16ActiveCyc == 2U);
     assert(strcmp(exec_scpi("LIST:STAT?"), "1,1,2,0.10") == 0);
     for (uint32_t k = 80U; k < 160U; k++) { // Finish Cycle 2 -> auto-stop!
-        el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);
     }
-    assert(!g_ctrl.load_on && !g_ctrl.list.running && g_ctrl.list_done_event);
+    assert(!g_ctrl.bLoadOn && !g_ctrl.sList.bRunning && g_ctrl.bListDoneEvent);
     assert(strcmp(exec_scpi("LIST:STAT?"), "0,0,0,0.00") == 0);
     vEl15SessLogTick(&sLog, &g_ctrl, 3000U);
     assert(sLog.bFlushPending && xEl15SessLogFlush(&sLog, &g_ctrl, &sSt) >= 1);
@@ -2687,11 +2687,11 @@ static void test_list_and_timer_mode(void)
     // 3. Infinite repeat (REP 0) wraps cleanly across 5 full cycles
     exec_scpi("LIST:COUN 2; LIST:REP 0; LIST:STEP 1,CURR,0.5,0.05; LIST:STEP 2,CURR,1.0,0.05; INP ON");
     for (uint32_t k = 0U; k < 100U; k++) { // 500 ms = 5 full 2-step cycles
-        el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.8f, 32.0f, 0.005f, 0U);
+        u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 0.8f, 32.0f, 0.005f, 0U);
     }
-    assert(g_ctrl.load_on && g_ctrl.list.running && g_ctrl.list.active_cyc == 6U && !g_ctrl.list_done_event);
+    assert(g_ctrl.bLoadOn && g_ctrl.sList.bRunning && g_ctrl.sList.u16ActiveCyc == 6U && !g_ctrl.bListDoneEvent);
     exec_scpi("INP OFF");
-    assert(!g_ctrl.load_on && !g_ctrl.list.running);
+    assert(!g_ctrl.bLoadOn && !g_ctrl.sList.bRunning);
 
     // 4. P1 pre-flight atomic validation rejects ANY step > OxP before gate turns ON
     const char *pcMsg = NULL;
@@ -2701,31 +2701,31 @@ static void test_list_and_timer_mode(void)
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "LIST > OxP!") == 0);
     exec_scpi("*CLS");
     exec_scpi("INP ON");
-    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.load_on && !g_ctrl.list.running);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.bLoadOn && !g_ctrl.sList.bRunning);
     exec_scpi("CURR:PROT 12.5");
 
     exec_scpi("VOLT:PROT 8.0"); // Step 2 VOLT 10 V > 8 V OVP
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "LIST > OxP!") == 0);
     exec_scpi("INP ON");
-    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.load_on);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.bLoadOn);
     exec_scpi("VOLT:PROT 62.0");
 
     exec_scpi("POW:PROT 5.0"); // Step 4 POW 10 W > 5 W OPP
     assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "LIST > OxP!") == 0);
     exec_scpi("INP ON");
-    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.load_on);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221 && !g_ctrl.bLoadOn);
     exec_scpi("POW:PROT 153.0");
 
     // 5. Mid-sequence protection fault aborts immediately + *RST aborts cleanly
     exec_scpi("INP ON");
-    assert(g_ctrl.load_on && g_ctrl.list.running);
-    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 1.0f, 32.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
-    assert(!g_ctrl.load_on && !g_ctrl.list.running && strcmp(exec_scpi("LIST:STAT?"), "0,0,0,0.00") == 0);
-    el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.0f, 32.0f, 0.005f, 0U);
+    assert(g_ctrl.bLoadOn && g_ctrl.sList.bRunning);
+    assert((u16El15CtrlUpdateMeas(&g_ctrl, 65.0f, 1.0f, 32.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(!g_ctrl.bLoadOn && !g_ctrl.sList.bRunning && strcmp(exec_scpi("LIST:STAT?"), "0,0,0,0.00") == 0);
+    u16El15CtrlUpdateMeas(&g_ctrl, 12.0f, 0.0f, 32.0f, 0.005f, 0U);
     exec_scpi("INP:PROT:CLE; INP ON");
-    assert(g_ctrl.load_on && g_ctrl.list.running);
+    assert(g_ctrl.bLoadOn && g_ctrl.sList.bRunning);
     exec_scpi("*RST");
-    assert(!g_ctrl.load_on && !g_ctrl.list.running && g_ctrl.opmode == EL15_OPMODE_FIXED);
+    assert(!g_ctrl.bLoadOn && !g_ctrl.sList.bRunning && g_ctrl.eOpMode == EL15_OPMODE_FIXED);
 
     // 6. SCPI -222 / -224 bounds validation
     const char *apcBad222[] = {
@@ -2761,11 +2761,11 @@ static void test_web_bundle_hosting(void)
     sNor.i32FailProgAfter = -1;
     sNor.psGuardCtrl = &g_ctrl;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
     assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
     vEl15OtaInit(&sOta, &sSt);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
 
     // 1. Empty state on USB (ch0) and BLE (ch1); READ? returns -222
@@ -2789,7 +2789,7 @@ static void test_web_bundle_hosting(void)
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
 
     exec_scpi_ch(0, "SYST:DIAG ON; CURR 1.0; INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     exec_scpi_ch(0, "SYST:WEB:BEG 16,\"12345678\""); // Load ON -> -221
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
     exec_scpi_ch(0, "INP OFF");
@@ -2802,7 +2802,7 @@ static void test_web_bundle_hosting(void)
     for (size_t i = 0U; i < sizeof(au8Payload); i++) {
         au8Payload[i] = (uint8_t)((i * 73U + 19U) & 0xFFU);
     }
-    uint32_t u32Crc = el15_crc32(au8Payload, sizeof(au8Payload));
+    uint32_t u32Crc = u32El15Crc32(au8Payload, sizeof(au8Payload));
     char acCmd[512];
     snprintf(acCmd, sizeof(acCmd), "SYST:WEB:BEG %u,\"%08lX\"", (unsigned)sizeof(au8Payload), (unsigned long)u32Crc);
     exec_scpi_ch(0, acCmd);
@@ -2831,13 +2831,13 @@ static void test_web_bundle_hosting(void)
 
     // Full read-back over BLE (ch1) while Load is ON (verifies P1 zero-Flash-write read-only path!)
     exec_scpi_ch(0, "INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     uint32_t u32PrBefore = sNor.u32ProgCnt, u32ErBefore = sNor.u32EraseCnt;
     uint8_t au8ReadBack[sizeof(au8Payload)];
     for (size_t off = 0U; off < sizeof(au8Payload); off += 256U) {
         snprintf(acCmd, sizeof(acCmd), "SYST:WEB:READ? %u,256", (unsigned)off);
         const char *pcHex = exec_scpi_ch(1, acCmd);
-        int iDec = el15_hex_decode(pcHex, au8ReadBack + off, 256U);
+        int iDec = xEl15HexDecode(pcHex, au8ReadBack + off, 256U);
         assert(iDec == 256);
     }
     assert(memcmp(au8ReadBack, au8Payload, sizeof(au8Payload)) == 0);
@@ -2891,7 +2891,7 @@ static void test_web_bundle_hosting(void)
     assert(sSt.bWebStaging && lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) == LFS_ERR_OK);
     vEl15ScpiTick(6000U);
     vEl15ScpiTick(306000U);
-    assert(!g_ctrl.diag_unlocked && !sSt.bWebStaging);
+    assert(!g_ctrl.bDiagUnlocked && !sSt.bWebStaging);
     assert(lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) != LFS_ERR_OK);
     assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
     exec_scpi_ch(0, "SYST:DIAG ON");
@@ -2952,14 +2952,14 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
     sNor.i32FailProgAfter = -1;
     sNor.psGuardCtrl = &g_ctrl;
 
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     vEl15ProfInit(&sP);
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sH);
     el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
     assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
     vEl15OtaInit(&sOta, &sSt);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
 
     // 1. #8: SCPI TRAN & LIST edits auto-persist to /cfg/seq.bin when load_on == false; TIM stays volatile
@@ -2970,33 +2970,33 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
     exec_scpi("LIST:STEP 3,RES,40.0,2.50");
     exec_scpi("LIST:STEP 4,POW,25.0,0.20");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
-    assert(g_ctrl.timer_dur_ms == 120000UL);
+    assert(g_ctrl.u32TimerDur_ms == 120000UL);
 
     // Simulate clean power cycle: unmount/remount + fresh ctrl init + load /cfg/seq.bin
     vEl15StorageUnmount(&sSt);
     assert(xEl15StorageMount(&sSt, &sDev, false) == 0);
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == 0);
-    assert(!g_ctrl.load_on && g_ctrl.timer_dur_ms == 0UL);
-    assert(g_ctrl.tran.mode == EL15_TRAN_PULS && g_ctrl.tran.active_lvl == (uint8_t)EL15_TRAN_LVL_OFF);
-    assert(fabsf(g_ctrl.tran.level_a_a - 0.25f) < 1e-5f && fabsf(g_ctrl.tran.level_b_a - 2.50f) < 1e-5f);
-    assert(fabsf(g_ctrl.tran.freq_hz - 125.0f) < 1e-3f && fabsf(g_ctrl.tran.duty_pct - 35.0f) < 1e-3f);
-    assert(fabsf(g_ctrl.tran.pwidth_s - 0.075f) < 1e-5f);
-    assert(g_ctrl.list.count == 4U && g_ctrl.list.repeat == 3U && !g_ctrl.list.running);
-    assert(g_ctrl.list.steps[0].func == EL15_FUNC_CURR && fabsf(g_ctrl.list.steps[0].level - 0.75f) < 1e-5f && g_ctrl.list.steps[0].dwell_ms == 500UL);
-    assert(g_ctrl.list.steps[1].func == EL15_FUNC_VOLT && fabsf(g_ctrl.list.steps[1].level - 12.5f) < 1e-4f && g_ctrl.list.steps[1].dwell_ms == 1250UL);
-    assert(g_ctrl.list.steps[2].func == EL15_FUNC_RES  && fabsf(g_ctrl.list.steps[2].level - 40.0f) < 1e-4f && g_ctrl.list.steps[2].dwell_ms == 2500UL);
-    assert(g_ctrl.list.steps[3].func == EL15_FUNC_POW  && fabsf(g_ctrl.list.steps[3].level - 25.0f) < 1e-4f && g_ctrl.list.steps[3].dwell_ms == 200UL);
+    assert(!g_ctrl.bLoadOn && g_ctrl.u32TimerDur_ms == 0UL);
+    assert(g_ctrl.sTran.eMode == EL15_TRAN_PULS && g_ctrl.sTran.u8ActiveLvl == (uint8_t)EL15_TRAN_LVL_OFF);
+    assert(fabsf(g_ctrl.sTran.fLevelA_A - 0.25f) < 1e-5f && fabsf(g_ctrl.sTran.fLevelB_A - 2.50f) < 1e-5f);
+    assert(fabsf(g_ctrl.sTran.fFreq_Hz - 125.0f) < 1e-3f && fabsf(g_ctrl.sTran.fDuty_pct - 35.0f) < 1e-3f);
+    assert(fabsf(g_ctrl.sTran.fPwidth_s - 0.075f) < 1e-5f);
+    assert(g_ctrl.sList.u8Count == 4U && g_ctrl.sList.u16Repeat == 3U && !g_ctrl.sList.bRunning);
+    assert(g_ctrl.sList.asSteps[0].eFunc == EL15_FUNC_CURR && fabsf(g_ctrl.sList.asSteps[0].fLevel - 0.75f) < 1e-5f && g_ctrl.sList.asSteps[0].u32Dwell_ms == 500UL);
+    assert(g_ctrl.sList.asSteps[1].eFunc == EL15_FUNC_VOLT && fabsf(g_ctrl.sList.asSteps[1].fLevel - 12.5f) < 1e-4f && g_ctrl.sList.asSteps[1].u32Dwell_ms == 1250UL);
+    assert(g_ctrl.sList.asSteps[2].eFunc == EL15_FUNC_RES  && fabsf(g_ctrl.sList.asSteps[2].fLevel - 40.0f) < 1e-4f && g_ctrl.sList.asSteps[2].u32Dwell_ms == 2500UL);
+    assert(g_ctrl.sList.asSteps[3].eFunc == EL15_FUNC_POW  && fabsf(g_ctrl.sList.asSteps[3].fLevel - 25.0f) < 1e-4f && g_ctrl.sList.asSteps[3].u32Dwell_ms == 200UL);
 
     // 2. #8: *RST resets volatile working TRAN & LIST without deleting /cfg/seq.bin
     exec_scpi("*RST");
-    assert(g_ctrl.tran.mode == EL15_TRAN_CONT && g_ctrl.list.count == 2U && g_ctrl.list.repeat == 1U);
+    assert(g_ctrl.sTran.eMode == EL15_TRAN_CONT && g_ctrl.sList.u8Count == 2U && g_ctrl.sList.u16Repeat == 1U);
     assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == 0);
-    assert(g_ctrl.tran.mode == EL15_TRAN_PULS && g_ctrl.list.count == 4U && g_ctrl.list.repeat == 3U);
+    assert(g_ctrl.sTran.eMode == EL15_TRAN_PULS && g_ctrl.sList.u8Count == 4U && g_ctrl.sList.u16Repeat == 3U);
 
     // 3. #8 P1 Hard Invariant: ZERO Flash writes when load_on == true (both SCPI and direct API)
     exec_scpi("FUNC:MODE FIX; CURR 1.0; INP ON");
-    assert(g_ctrl.load_on);
+    assert(g_ctrl.bLoadOn);
     uint32_t u32Pr0 = sNor.u32ProgCnt, u32Er0 = sNor.u32EraseCnt;
     exec_scpi("TRAN:ALEV 0.5; TRAN:BLEV 3.0; TRAN:FREQ 200; TRAN:DCYC 60; TRAN:PWID 0.02");
     exec_scpi("LIST:COUN 5; LIST:REP 2; LIST:STEP 1,CURR,2.0,1.0");
@@ -3012,10 +3012,10 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
     assert(lfs_file_opencfg(&sSt.sLfs, &sF, "/cfg/seq.bin", LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sSt.sFileCfg) == LFS_ERR_OK);
     assert(lfs_file_write(&sSt.sLfs, &sF, &sRaw, sizeof(sRaw)) == (lfs_ssize_t)sizeof(sRaw));
     assert(lfs_file_close(&sSt.sLfs, &sF) == LFS_ERR_OK);
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     assert(xEl15StorageLoadSeq(&sSt, &sRaw) == -4);
     assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == -4);
-    assert(g_ctrl.tran.mode == EL15_TRAN_CONT && g_ctrl.list.count == 2U);
+    assert(g_ctrl.sTran.eMode == EL15_TRAN_CONT && g_ctrl.sList.u8Count == 2U);
 
     // 5. #8: Valid CRC32 with out-of-range / NaN fields falls back safely per field
     memset(&sRaw, 0, sizeof(sRaw));
@@ -3030,35 +3030,35 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
     sRaw.asSteps[0]    = (el15_seq_step_t){ (uint8_t)EL15_FUNC_VOLT, {0}, 15.0f, 500UL }; // Valid
     sRaw.asSteps[1]    = (el15_seq_step_t){ 9U,                      {0}, 999.0f, 10UL }; // Invalid -> default
     assert(xEl15StorageSaveSeq(&sSt, &sRaw) == 0);
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
     assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == 0);
-    assert(g_ctrl.tran.mode == EL15_TRAN_CONT && fabsf(g_ctrl.tran.level_a_a - 0.1f) < 1e-5f);
-    assert(fabsf(g_ctrl.tran.level_b_a - 1.0f) < 1e-5f && fabsf(g_ctrl.tran.freq_hz - 50.0f) < 1e-3f);
-    assert(fabsf(g_ctrl.tran.duty_pct - 50.0f) < 1e-3f && fabsf(g_ctrl.tran.pwidth_s - 0.05f) < 1e-5f);
-    assert(g_ctrl.list.count == 2U && g_ctrl.list.repeat == 1U);
-    assert(g_ctrl.list.steps[0].func == EL15_FUNC_VOLT && fabsf(g_ctrl.list.steps[0].level - 15.0f) < 1e-4f);
-    assert(g_ctrl.list.steps[1].func == EL15_FUNC_CURR && fabsf(g_ctrl.list.steps[1].level - 1.5f) < 1e-4f);
+    assert(g_ctrl.sTran.eMode == EL15_TRAN_CONT && fabsf(g_ctrl.sTran.fLevelA_A - 0.1f) < 1e-5f);
+    assert(fabsf(g_ctrl.sTran.fLevelB_A - 1.0f) < 1e-5f && fabsf(g_ctrl.sTran.fFreq_Hz - 50.0f) < 1e-3f);
+    assert(fabsf(g_ctrl.sTran.fDuty_pct - 50.0f) < 1e-3f && fabsf(g_ctrl.sTran.fPwidth_s - 0.05f) < 1e-5f);
+    assert(g_ctrl.sList.u8Count == 2U && g_ctrl.sList.u16Repeat == 1U);
+    assert(g_ctrl.sList.asSteps[0].eFunc == EL15_FUNC_VOLT && fabsf(g_ctrl.sList.asSteps[0].fLevel - 15.0f) < 1e-4f);
+    assert(g_ctrl.sList.asSteps[1].eFunc == EL15_FUNC_CURR && fabsf(g_ctrl.sList.asSteps[1].fLevel - 1.5f) < 1e-4f);
 
     // 6. #11: SYST:BOOT:MODE TRAN (7) & LIST (8) SCPI + LittleFS settings persistence (Load always OFF)
     exec_scpi("SYST:BOOT:MODE TRAN");
-    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "TRAN") == 0 && g_ctrl.boot_mode == 7U);
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "TRAN") == 0 && g_ctrl.u8BootMode == 7U);
     exec_scpi("SYST:BOOT:MODE TRANsient");
-    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "TRAN") == 0 && g_ctrl.boot_mode == 7U);
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "TRAN") == 0 && g_ctrl.u8BootMode == 7U);
     exec_scpi("SYST:BOOT:MODE LIST");
-    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "LIST") == 0 && g_ctrl.boot_mode == 8U);
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "LIST") == 0 && g_ctrl.u8BootMode == 8U);
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
     exec_scpi("SYST:BOOT:MODE BOGUS");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -224);
 
     el15_settings_t sSetOut, sSetIn;
     memset(&sSetOut, 0, sizeof(sSetOut));
-    sSetOut.u8BootMode = g_ctrl.boot_mode;
+    sSetOut.u8BootMode = g_ctrl.u8BootMode;
     assert(xEl15StorageSaveSettings(&sSt, &sSetOut) == 0);
     assert(xEl15StorageLoadSettings(&sSt, &sSetIn) == 0 && sSetIn.u8BootMode == 8U);
     sSetOut.u8BootMode = 7U;
     assert(xEl15StorageSaveSettings(&sSt, &sSetOut) == 0);
     assert(xEl15StorageLoadSettings(&sSt, &sSetIn) == 0 && sSetIn.u8BootMode == 7U);
-    assert(!g_ctrl.load_on);
+    assert(!g_ctrl.bLoadOn);
 
     // 7. #9: Exact pixel-width checks (footers <= 308 px; Card 3 inline <= 94 px) + strip parity
     static const char *const kFooters[] = {
@@ -3082,10 +3082,10 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
     }
 
     el15_ctrl_t sUiCtrl = g_ctrl;
-    sUiCtrl.opmode = EL15_OPMODE_LIST;
-    sUiCtrl.list.count = 16U;
-    sUiCtrl.list.steps[15] = (el15_list_step_t){ EL15_FUNC_VOLT, 12.0f, 1000UL };
-    sUiCtrl.list.steps[2]  = (el15_list_step_t){ EL15_FUNC_CURR, 10.0f, 500UL };
+    sUiCtrl.eOpMode = EL15_OPMODE_LIST;
+    sUiCtrl.sList.u8Count = 16U;
+    sUiCtrl.sList.asSteps[15] = (el15_list_step_t){ EL15_FUNC_VOLT, 12.0f, 1000UL };
+    sUiCtrl.sList.asSteps[2]  = (el15_list_step_t){ EL15_FUNC_CURR, 10.0f, 500UL };
     const struct { el15_screen_e eScr; uint8_t u8Foc; el15_inline_edit_t sInl; float fOcp; uint8_t u8Bm; } kUiCases[] = {
         { el15SCR_LIST,   3U, { true,  3U, (15 | (1 << 4)) }, 12.5f, 0U }, // Inline ◀S16 CV▶
         { el15SCR_LIST,   6U, { false, 0U, 0 },               12.5f, 0U }, // STATE IDLE Focus Ring
@@ -3094,8 +3094,8 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
         { el15SCR_SYSTEM, 4U, { false, 0U, 0 },               12.5f, 8U }, // Boot Screen = LIST
     };
     for (size_t k = 0U; k < sizeof(kUiCases) / sizeof(kUiCases[0]); k++) {
-        sUiCtrl.safety.cfg.ocp_a = kUiCases[k].fOcp;
-        sUiCtrl.boot_mode        = kUiCases[k].u8Bm;
+        sUiCtrl.sSafety.sCfg.fOcp_A = kUiCases[k].fOcp;
+        sUiCtrl.u8BootMode        = kUiCases[k].u8Bm;
         el15_ui_state_t sUi = { kUiCases[k].eScr, kUiCases[k].u8Foc, NULL, 0U, {0}, {0}, kUiCases[k].sInl, 0U, NULL, false };
         memset(au16FbRef,   0, sizeof(au16FbRef));
         memset(au16FbSlice, 0, sizeof(au16FbSlice));
@@ -3119,8 +3119,8 @@ static void test_stage_f1_seq_boot_and_list_ui(void)
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
-    el15_ctrl_init(&g_ctrl, mock_gate_off);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
+    vEl15CtrlInit(&g_ctrl, mock_gate_off);
+    assert(xEl15ScpiInit(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.1.0") == 0);
     vEl15PerfReset();
 
     // 1. Bucket min/max/count + 32-bit CYCCNT wraparound subtraction (0xFFFFFFF0 -> 0x00000030 = 64 cycles)

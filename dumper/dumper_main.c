@@ -15,162 +15,163 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static uint32_t dmp_crc32(const uint8_t *data, size_t len)
+static uint32_t u32DmpCrc32(const uint8_t *pu8Data, size_t xLen)
 {
-    uint32_t crc = 0xFFFFFFFFUL;
-    for (size_t i = 0; i < len; i++) {
-        crc ^= (uint32_t)data[i];
-        for (int b = 0; b < 8; b++) {
-            uint32_t mask = (uint32_t)-(int32_t)(crc & 1UL);
-            crc = (crc >> 1) ^ (0xEDB88320UL & mask);
+    uint32_t u32Crc = 0xFFFFFFFFUL;
+    for (size_t xI = 0U; xI < xLen; xI++) {
+        u32Crc ^= (uint32_t)pu8Data[xI];
+        for (int iB = 0; iB < 8; iB++) {
+            uint32_t u32Mask = (uint32_t)-(int32_t)(u32Crc & 1UL);
+            u32Crc = (u32Crc >> 1) ^ (0xEDB88320UL & u32Mask);
         }
     }
-    return ~crc;
+    return ~u32Crc;
 }
 
 // Single-cable USB-C CDC transport (AT32F403A USBD 0x40005C00 + HICK48/ACC)
-static void tx_byte(uint8_t b)
+static void vTxByte(uint8_t u8Byte)
 {
-    vEl15UsbdCdcPutByteBlocking(b);
+    vEl15UsbdCdcPutByteBlocking(u8Byte);
 }
 
-static uint8_t rx_byte(void)
+static uint8_t u8RxByte(void)
 {
     return u8El15UsbdCdcGetByteBlocking();
 }
 
-static void put_u16_le(uint8_t *p, uint16_t v)
+static void vPutU16Le(uint8_t *pu8Dst, uint16_t u16Val)
 {
-    p[0] = (uint8_t)(v & 0xFFU);
-    p[1] = (uint8_t)((v >> 8) & 0xFFU);
+    pu8Dst[0] = (uint8_t)(u16Val & 0xFFU);
+    pu8Dst[1] = (uint8_t)((u16Val >> 8) & 0xFFU);
 }
 
-static void put_u32_le(uint8_t *p, uint32_t v)
+static void vPutU32Le(uint8_t *pu8Dst, uint32_t u32Val)
 {
-    p[0] = (uint8_t)(v & 0xFFU);
-    p[1] = (uint8_t)((v >> 8) & 0xFFU);
-    p[2] = (uint8_t)((v >> 16) & 0xFFU);
-    p[3] = (uint8_t)((v >> 24) & 0xFFU);
+    pu8Dst[0] = (uint8_t)(u32Val & 0xFFU);
+    pu8Dst[1] = (uint8_t)((u32Val >> 8) & 0xFFU);
+    pu8Dst[2] = (uint8_t)((u32Val >> 16) & 0xFFU);
+    pu8Dst[3] = (uint8_t)((u32Val >> 24) & 0xFFU);
 }
 
-static uint16_t get_u16_le(const uint8_t *p)
+static uint16_t u16GetU16Le(const uint8_t *pu8Src)
 {
-    return (uint16_t)p[0] | (uint16_t)((uint16_t)p[1] << 8);
+    return (uint16_t)pu8Src[0] | (uint16_t)((uint16_t)pu8Src[1] << 8);
 }
 
-static uint32_t get_u32_le(const uint8_t *p)
+static uint32_t u32GetU32Le(const uint8_t *pu8Src)
 {
-    return (uint32_t)p[0]
-         | ((uint32_t)p[1] << 8)
-         | ((uint32_t)p[2] << 16)
-         | ((uint32_t)p[3] << 24);
+    return (uint32_t)pu8Src[0]
+         | ((uint32_t)pu8Src[1] << 8)
+         | ((uint32_t)pu8Src[2] << 16)
+         | ((uint32_t)pu8Src[3] << 24);
 }
 
-static void send_rsp(uint8_t cmd, uint8_t status, uint32_t addr, const uint8_t *data, uint16_t len)
+static void vSendRsp(uint8_t u8Cmd, uint8_t u8Status, uint32_t u32Addr,
+                     const uint8_t *pu8Data, uint16_t u16Len)
 {
-    uint8_t hdr[9];
-    hdr[0] = DMP_MAGIC_RSP;
-    hdr[1] = cmd;
-    hdr[2] = status;
-    put_u32_le(&hdr[3], addr);
-    put_u16_le(&hdr[7], len);
+    uint8_t au8Hdr[9];
+    au8Hdr[0] = DMP_MAGIC_RSP;
+    au8Hdr[1] = u8Cmd;
+    au8Hdr[2] = u8Status;
+    vPutU32Le(&au8Hdr[3], u32Addr);
+    vPutU16Le(&au8Hdr[7], u16Len);
 
     // Compute streaming CRC32 over header + payload
-    uint32_t crc = 0xFFFFFFFFUL;
-    for (size_t i = 0; i < sizeof(hdr); i++) {
-        crc ^= (uint32_t)hdr[i];
-        for (int b = 0; b < 8; b++) {
-            uint32_t mask = (uint32_t)-(int32_t)(crc & 1UL);
-            crc = (crc >> 1) ^ (0xEDB88320UL & mask);
+    uint32_t u32Crc = 0xFFFFFFFFUL;
+    for (size_t xI = 0U; xI < sizeof(au8Hdr); xI++) {
+        u32Crc ^= (uint32_t)au8Hdr[xI];
+        for (int iB = 0; iB < 8; iB++) {
+            uint32_t u32Mask = (uint32_t)-(int32_t)(u32Crc & 1UL);
+            u32Crc = (u32Crc >> 1) ^ (0xEDB88320UL & u32Mask);
         }
-        tx_byte(hdr[i]);
+        vTxByte(au8Hdr[xI]);
     }
-    for (uint16_t i = 0; i < len; i++) {
-        uint8_t ch = data[i];
-        crc ^= (uint32_t)ch;
-        for (int b = 0; b < 8; b++) {
-            uint32_t mask = (uint32_t)-(int32_t)(crc & 1UL);
-            crc = (crc >> 1) ^ (0xEDB88320UL & mask);
+    for (uint16_t u16I = 0U; u16I < u16Len; u16I++) {
+        uint8_t u8Ch = pu8Data[u16I];
+        u32Crc ^= (uint32_t)u8Ch;
+        for (int iB = 0; iB < 8; iB++) {
+            uint32_t u32Mask = (uint32_t)-(int32_t)(u32Crc & 1UL);
+            u32Crc = (u32Crc >> 1) ^ (0xEDB88320UL & u32Mask);
         }
-        tx_byte(ch);
+        vTxByte(u8Ch);
     }
-    crc = ~crc;
-    uint8_t cb[4];
-    put_u32_le(cb, crc);
-    for (int i = 0; i < 4; i++) {
-        tx_byte(cb[i]);
+    u32Crc = ~u32Crc;
+    uint8_t au8Cb[4];
+    vPutU32Le(au8Cb, u32Crc);
+    for (int iI = 0; iI < 4; iI++) {
+        vTxByte(au8Cb[iI]);
     }
     vEl15UsbdCdcFlush();
 }
 
-static int addr_allowed(uint32_t addr, uint32_t len)
+static bool bAddrAllowed(uint32_t u32Addr, uint32_t u32Len)
 {
-    uint32_t flash_bytes = (uint32_t)AT32_FLASH_SIZE_KB * 1024UL;
-    if (flash_bytes == 0 || flash_bytes > 1024UL * 1024UL) {
-        flash_bytes = 1024UL * 1024UL; // AT32F403AVGT7 verified 1 MB dual-bank Flash
+    uint32_t u32FlashBytes = (uint32_t)AT32_FLASH_SIZE_KB * 1024UL;
+    if (u32FlashBytes == 0U || u32FlashBytes > 1024UL * 1024UL) {
+        u32FlashBytes = 1024UL * 1024UL; // AT32F403AVGT7 verified 1 MB dual-bank Flash
     }
     // D-03: Overflow-safe subtraction bounds checks (prevent 32-bit wrap at 0xFFFFxxxx)
-    if (len <= flash_bytes && addr >= AT32_FLASH_BASE && (addr - AT32_FLASH_BASE) <= (flash_bytes - len)) {
-        return 1;
+    if (u32Len <= u32FlashBytes && u32Addr >= AT32_FLASH_BASE && (u32Addr - AT32_FLASH_BASE) <= (u32FlashBytes - u32Len)) {
+        return true;
     }
-    if (len <= 12UL && addr >= AT32_UID_BASE && (addr - AT32_UID_BASE) <= (12UL - len)) {
-        return 1;
+    if (u32Len <= 12UL && u32Addr >= AT32_UID_BASE && (u32Addr - AT32_UID_BASE) <= (12UL - u32Len)) {
+        return true;
     }
-    if (len <= AT32_OPT_SIZE && addr >= AT32_OPT_BASE && (addr - AT32_OPT_BASE) <= (AT32_OPT_SIZE - len)) {
-        return 1;
+    if (u32Len <= AT32_OPT_SIZE && u32Addr >= AT32_OPT_BASE && (u32Addr - AT32_OPT_BASE) <= (AT32_OPT_SIZE - u32Len)) {
+        return true;
     }
-    return 0;
+    return false;
 }
 
 int main(void)
 {
-    uint8_t req[12];
-    uint8_t info[80];
+    uint8_t au8Req[12];
+    uint8_t au8Info[80];
 
     vEl15BspClockInit240MHz();
     vEl15UsbdCdcInit();
 
     for (;;) {
         // Wait for request magic 0x5A
-        if (rx_byte() != DMP_MAGIC_REQ) {
+        if (u8RxByte() != DMP_MAGIC_REQ) {
             continue;
         }
-        req[0] = DMP_MAGIC_REQ;
-        for (int i = 1; i < 12; i++) {
-            req[i] = rx_byte();
+        au8Req[0] = DMP_MAGIC_REQ;
+        for (int iI = 1; iI < 12; iI++) {
+            au8Req[iI] = u8RxByte();
         }
-        uint8_t cmd   = req[1];
-        uint32_t addr = get_u32_le(&req[2]);
-        uint16_t len  = get_u16_le(&req[6]);
-        uint32_t crc  = get_u32_le(&req[8]);
+        uint8_t  u8Cmd   = au8Req[1];
+        uint32_t u32Addr = u32GetU32Le(&au8Req[2]);
+        uint16_t u16Len  = u16GetU16Le(&au8Req[6]);
+        uint32_t u32Crc  = u32GetU32Le(&au8Req[8]);
 
-        if (dmp_crc32(req, 8) != crc) {
-            send_rsp(cmd, DMP_STATUS_BAD_CRC, addr, NULL, 0);
+        if (u32DmpCrc32(au8Req, 8U) != u32Crc) {
+            vSendRsp(u8Cmd, DMP_STATUS_BAD_CRC, u32Addr, NULL, 0U);
             continue;
         }
 
-        if (cmd == DMP_CMD_INFO) {
-            put_u16_le(&info[0], AT32_FLASH_SIZE_KB);
-            put_u16_le(&info[2], 224U);
-            const volatile uint8_t *uid = (const volatile uint8_t *)(uintptr_t)AT32_UID_ADDR;
-            for (int i = 0; i < 12; i++) info[4 + i] = uid[i];
-            const volatile uint8_t *opt = (const volatile uint8_t *)(uintptr_t)AT32_OPT_ADDR;
-            for (int i = 0; i < 64; i++) info[16 + i] = opt[i];
-            send_rsp(cmd, DMP_STATUS_OK, 0, info, sizeof(info));
-        } else if (cmd == DMP_CMD_READ) {
-            if (len == 0 || len > DMP_MAX_READ_LEN) {
-                send_rsp(cmd, DMP_STATUS_BAD_LEN, addr, NULL, 0);
-            } else if (!addr_allowed(addr, len)) {
-                send_rsp(cmd, DMP_STATUS_BAD_ADDR, addr, NULL, 0);
+        if (u8Cmd == DMP_CMD_INFO) {
+            vPutU16Le(&au8Info[0], AT32_FLASH_SIZE_KB);
+            vPutU16Le(&au8Info[2], 224U);
+            const volatile uint8_t *pu8Uid = (const volatile uint8_t *)(uintptr_t)AT32_UID_ADDR;
+            for (int iI = 0; iI < 12; iI++) au8Info[4 + iI] = pu8Uid[iI];
+            const volatile uint8_t *pu8Opt = (const volatile uint8_t *)(uintptr_t)AT32_OPT_ADDR;
+            for (int iI = 0; iI < 64; iI++) au8Info[16 + iI] = pu8Opt[iI];
+            vSendRsp(u8Cmd, DMP_STATUS_OK, 0U, au8Info, (uint16_t)sizeof(au8Info));
+        } else if (u8Cmd == DMP_CMD_READ) {
+            if (u16Len == 0U || u16Len > DMP_MAX_READ_LEN) {
+                vSendRsp(u8Cmd, DMP_STATUS_BAD_LEN, u32Addr, NULL, 0U);
+            } else if (!bAddrAllowed(u32Addr, u16Len)) {
+                vSendRsp(u8Cmd, DMP_STATUS_BAD_ADDR, u32Addr, NULL, 0U);
             } else {
-                send_rsp(cmd, DMP_STATUS_OK, addr, (const uint8_t *)(uintptr_t)addr, len);
+                vSendRsp(u8Cmd, DMP_STATUS_OK, u32Addr, (const uint8_t *)(uintptr_t)u32Addr, u16Len);
             }
-        } else if (cmd == DMP_CMD_REBOOT_DFU) {
-            send_rsp(cmd, DMP_STATUS_OK, 0, NULL, 0);
+        } else if (u8Cmd == DMP_CMD_REBOOT_DFU) {
+            vSendRsp(u8Cmd, DMP_STATUS_OK, 0U, NULL, 0U);
             SCB_AIRCR = 0x05FA0004UL; // System reset (hold Gear to enter DFU)
             while (1) {}
         } else {
-            send_rsp(cmd, DMP_STATUS_BAD_CMD, addr, NULL, 0);
+            vSendRsp(u8Cmd, DMP_STATUS_BAD_CMD, u32Addr, NULL, 0U);
         }
     }
 }
