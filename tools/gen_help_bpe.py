@@ -258,7 +258,7 @@ FOCUS_CARDS = [
     ("SYS > BUZZER",
      "Audible feedback volume (OFF, 1..4).\nLive tone preview on PA10 buzzer.\n◀▶: Step  OK: Save  ↩: Cancel\nPersists across reboots in LittleFS.\nSCPI: SYST:ERR?"),
     ("SYS > BOOT SCREEN",
-     "Screen displayed after power-up:\nMAIN or CC/CV/CR/CP/BATT/DCR.\n◀▶: Step  OK: Save  ↩: Cancel\nLoad ALWAYS powers up OFF (P1 safe).\nSCPI: SYST:BOOT:MODE <screen>"),
+     "Screen displayed after power-up:\nMAIN, CC..CP, BATT, DCR, TRAN, LIST.\n◀▶: Step  OK: Save  ↩: Cancel\nLoad ALWAYS powers up OFF (P1 safe).\nSCPI: SYST:BOOT:MODE <screen>"),
     ("SYS > FACTORY *RST",
      "Restores default setpoints, OxP,\nbrightness, and locks SYST:DIAG.\nDoes NOT erase saved NVS profiles.\nOK: Reset defaults now & save.\nSCPI: *RST"),
     # 38..43: COMM
@@ -297,7 +297,7 @@ FOCUS_CARDS = [
     ("MODE > LIST",
      "Programmable 1..16-step sequence.\nMixed CC/CV/CR/CP + dwell & repeat.\nPre-checks all steps vs OxP on ON.\nOK: Enter LIST (Load OFF first).\nSCPI: FUNC:MODE LIST ; LIST:STEP"),
     ("LIST & TIMER",
-     "STEPS 1..16, REPEAT (0=inf), TIMER.\nHold OK on STEP # cycles CC/CV/CR/CP.\nRAM-only (resets on reboot / *RST).\nStop Load before editing steps.\nSCPI: TIM ; LIST:COUN/STEP/REP/STAT?"),
+     "STEPS 1..16, REPEAT (0=inf), TIMER.\nOK on STEP #: ◀▶ step, ▲▼ CC-CP.\nFocus STATE/CHECK: OK Plot/Prot.\nSteps persist (TIMER is RAM-only).\nSCPI: TIM ; LIST:COUN/STEP/REP/STAT?"),
     # 54: Global Page 2 (always last card)
     ("GLOBAL KEYS & SCPI",
      "⚙: MENU      Hold 1s: HELP\n⌂: Active    Hold 1s: LCD Sleep\n⏻: Load OFF  Hold 1s: Key Lock\n↩: 1 lvl up  Popover: Abort\nSCPI: SYST:HELP:TOP? / SYNT?"),

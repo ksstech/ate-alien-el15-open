@@ -65,8 +65,8 @@ static uint16_t u16FuncPillBg(el15_func_e eFunc, uint16_t *pu16Fg)
 
 static const char *pcBootModeTag(uint8_t u8M)
 {
-    static const char *const apc[7] = { "MAIN", "CC", "CV", "CR", "CP", "BATT", "DCR" };
-    return (u8M < 7U) ? apc[u8M] : "MAIN";
+    static const char *const apc[9] = { "MAIN", "CC", "CV", "CR", "CP", "BATT", "DCR", "TRAN", "LIST" };
+    return (u8M < 9U) ? apc[u8M] : "MAIN";
 }
 
 static __attribute__((noinline)) void vDrawPill(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
@@ -471,12 +471,18 @@ static __attribute__((noinline)) void vRenderDcr(el15_strip_t *psSt, const el15_
 
 static __attribute__((noinline)) void vDrawHeroViState(el15_strip_t *psSt, const el15_ctrl_t *psCtrl,
                                                        const char *pcTop, uint16_t u16TopCol,
-                                                       const char *pcPill, uint16_t u16PBg, uint16_t u16PFg)
+                                                       const char *pcPill, uint16_t u16PBg, uint16_t u16PFg,
+                                                       bool bStateFocused)
 {
     vDrawHeroViCard(psSt, 4,   23, 118, COL_VOLT, "VOLT", psCtrl->meas.meas_v, 3U, "V");
     vDrawHeroViCard(psSt, 126, 23, 118, COL_CYAN, "CURR", psCtrl->meas.meas_i,
                     (psCtrl->meas.meas_i < 10.0f) ? 4U : 3U, "A");
-    vEl15StripRoundRect(psSt, 248, 23, 68, 47, COL_CARD);
+    if (bStateFocused) {
+        vEl15StripRoundCard(psSt, 248, 23, 68, 47, COL_CARD_HI, COL_SEL);
+        vEl15StripRectOutline(psSt, 249, 24, 66, 45, COL_SEL);
+    } else {
+        vEl15StripRoundRect(psSt, 248, 23, 68, 47, COL_CARD);
+    }
     vEl15StripTextCenterAa(psSt, 282, 26, pcTop, u16TopCol, el15FONT_MD);
     vDrawPill(psSt, 252, 45, 60, 20, u16PBg, u16PFg, pcPill);
 }
@@ -493,7 +499,7 @@ static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15
     static const char *const kStLbl[3] = { "OFF", "LVL A", "LVL B" };
     uint8_t u8Lvl = psCtrl->load_on ? psCtrl->tran.active_lvl : (uint8_t)EL15_TRAN_LVL_OFF;
     if (u8Lvl > 2U) u8Lvl = 0U;
-    vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, kStLbl[u8Lvl], kStBg[u8Lvl], kStFg[u8Lvl]);
+    vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, kStLbl[u8Lvl], kStBg[u8Lvl], kStFg[u8Lvl], false);
 
     char acBuf[20];
     bool bZero = (psCtrl->tran.level_a_a <= 0.0f && psCtrl->tran.level_b_a <= 0.0f);
@@ -546,11 +552,15 @@ static __attribute__((noinline)) void vRenderTran(el15_strip_t *psSt, const el15
 
 static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
-    uint8_t u8F = psUi->u8Focus % 6U;
+    uint8_t u8F = psUi->u8Focus % 7U;
     uint8_t u8Cnt = (psCtrl->list.count >= 1U && psCtrl->list.count <= EL15_LIST_MAX_STEPS) ? psCtrl->list.count : 1U;
+    bool bStepInline = !psCtrl->list.running && !psCtrl->load_on &&
+                       psUi->sInline.bActive && psUi->sInline.u8Row == 3U && u8F == 3U;
     uint8_t u8Sel = psCtrl->list.running ? (psCtrl->list.active_step % u8Cnt)
-                                         : (psUi->u8SubAction % u8Cnt);
+                  : (bStepInline         ? ((uint8_t)(psUi->sInline.i32Draft & 0x0F) % u8Cnt)
+                                         : (psUi->u8SubAction % u8Cnt));
     const el15_list_step_t *psS = &psCtrl->list.steps[u8Sel];
+    el15_func_e eDispFunc = bStepInline ? (el15_func_e)((psUi->sInline.i32Draft >> 4) & 0x03) : psS->func;
     char acTop[16], acBuf[24];
 
     // Scan active steps via shared helper (per-step LEVEL highlight + first-bad badge)
@@ -562,7 +572,7 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
     }
 
     const char *pcTop = "STATE", *pcPill = "IDLE";
-    uint16_t u16StTc = COL_MUTED, u16PBg = COL_PILL_BG, u16PFg = COL_MUTED;
+    uint16_t u16StTc = (u8F == 6U) ? COL_SEL : COL_MUTED, u16PBg = COL_PILL_BG, u16PFg = COL_MUTED;
     if (psCtrl->list.running) {
         snprintf(acTop, sizeof(acTop), "S%u/%u", (unsigned)(psCtrl->list.active_step + 1U), (unsigned)u8Cnt);
         float fRem = (float)psCtrl->list.step_rem_ms * 0.001f;
@@ -572,7 +582,7 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
         snprintf(acBuf, sizeof(acBuf), "S%u OxP", (unsigned)u8FirstBad);
         pcTop = "CHECK"; u16StTc = COL_CRIT; pcPill = acBuf; u16PBg = COL_CRIT; u16PFg = COL_TEXT;
     }
-    vDrawHeroViState(psSt, psCtrl, pcTop, u16StTc, pcPill, u16PBg, u16PFg);
+    vDrawHeroViState(psSt, psCtrl, pcTop, u16StTc, pcPill, u16PBg, u16PFg, (u8F == 6U));
 
     for (uint8_t i = 0U; i < 6U; i++) {
         const char *pcT = "DWELL", *pcB = acBuf;
@@ -598,8 +608,15 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
             if (psCtrl->timer_dur_ms == 0U) { pcB = "OFF"; u16Bc = COL_MUTED; }
             else                            { snprintf(acBuf, sizeof(acBuf), "%lus", (unsigned long)u32S); u16Bc = COL_POW; }
         } else if (i == 3U) {
-            pcT = "STEP #"; snprintf(acBuf, sizeof(acBuf), "S%u %s", (unsigned)(u8Sel + 1U), pcFuncTag(psS->func));
-            u16Bc = COL_GOOD;
+            pcT = "STEP #";
+            if (bStepInline) {
+                snprintf(acBuf, sizeof(acBuf), "◀ S%u %s ▶", (unsigned)(u8Sel + 1U), pcFuncTag(eDispFunc));
+                u16Tc = COL_WARN;
+                u16Bc = COL_WARN;
+            } else {
+                snprintf(acBuf, sizeof(acBuf), "S%u %s", (unsigned)(u8Sel + 1U), pcFuncTag(eDispFunc));
+                u16Bc = COL_GOOD;
+            }
         } else if (i == 4U) {
             static const char *const kU[4] = { "A", "V", "Ω", "W" };
             pcT = (u8CurCf == 2U) ? "ERR!" : ((u8CurCf == 1U) ? ">OxP!" : "LEVEL");
@@ -615,9 +632,17 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
                      (int16_t)(74 + (int16_t)(i / 3U) * 39), 100, 36,
                      (i == u8F), 2, 18, pcT, u16Tc, pcB, u16Bc);
     }
-    vDrawFooter(psSt, (!psCtrl->list.running && u8F == 3U)
-                      ? "OK\tStep\tHoldOK\tCC-CP\t↩\tMode\t⏻\tRun"
-                      : "▲▼◀▶\tCard\tOK\tEdit\t↩\tMode\t⏻\tRun");
+    const char *pcFoot = "▲▼◀▶\tCard\tOK\tEdit\t↩\tMode\t⏻\tRun";
+    if (bStepInline) {
+        pcFoot = "◀▶\tStep\t▲▼\tMode\tOK\tSet\t↩\tEsc";
+    } else if (u8F == 6U) {
+        pcFoot = (u8FirstBad != 0U && !psCtrl->list.running)
+                 ? "OK\tProt\tHoldOK\tPlot\t↩\tMode"
+                 : "OK\tPlot\tHoldOK\tProt\t↩\tMode";
+    } else if (!psCtrl->list.running && u8F == 3U) {
+        pcFoot = "OK\tStep\tHoldOK\tCC-CP\t↩\tMode\t⏻\tRun";
+    }
+    vDrawFooter(psSt, pcFoot);
 }
 
 // ###################################### 5. MENU 2x4 GRID (Borderless Vector Tiles) #############

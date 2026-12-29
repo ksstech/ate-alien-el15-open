@@ -1600,7 +1600,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x0707ACB1UL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x26DAFF46UL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -2906,6 +2906,216 @@ static void test_web_bundle_hosting(void)
     printf("[PASS] test_web_bundle_hosting (2048 B upload, BLE Load-ON read, CRC/OTA/orphan/gate proofs)\n");
 }
 
+static int16_t i16MeasureFooterSpec(const char *pcSpec)
+{
+    char acBuf[80];
+    strncpy(acBuf, pcSpec, sizeof(acBuf) - 1U);
+    acBuf[sizeof(acBuf) - 1U] = '\0';
+    int16_t i16Sum = 0;
+    int iPairs = 0;
+    char *p = acBuf;
+    while (*p && iPairs < 4) {
+        char *pcK = p;
+        while (*p && *p != '\t') p++;
+        char *pcL = NULL;
+        if (*p == '\t') {
+            *p++ = '\0';
+            pcL = p;
+            while (*p && *p != '\t') p++;
+            if (*p == '\t') *p++ = '\0';
+        }
+        int16_t i16Kw = i16El15StripMeasureAa(pcK, el15FONT_MD);
+        int16_t i16Lw = (pcL && pcL[0]) ? i16El15StripMeasureAa(pcL, el15FONT_MD) : 0;
+        i16Sum = (int16_t)(i16Sum + i16Kw + (i16Lw > 0 ? (5 + i16Lw) : 0));
+        iPairs++;
+    }
+    if (iPairs > 1) i16Sum = (int16_t)(i16Sum + 6 * (iPairs - 1)); // Minimum 6 px gap
+    return i16Sum;
+}
+
+static void test_stage_f1_seq_boot_and_list_ui(void)
+{
+    static guarded_nor_t sNor;
+    static uint16_t au16FbRef[el15LCD_W * el15LCD_H];
+    static uint16_t au16FbSlice[el15LCD_W * el15LCD_H];
+    static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
+    static el15_hist_t sH;
+    el15_prof_store_t sP;
+    el15_disp_pwr_t sDp;
+    el15_storage_t sSt;
+    el15_ota_t sOta;
+    int iCode = 0;
+    char acMsg[64];
+
+    memset(sNor.au8Mem, 0xFF, sizeof(sNor.au8Mem));
+    sNor.u32ProgCnt = sNor.u32EraseCnt = 0U;
+    sNor.i32FailProgAfter = -1;
+    sNor.psGuardCtrl = &g_ctrl;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15ProfInit(&sP);
+    vEl15DispPwrInit(&sDp, 0U);
+    vEl15HistInit(&sH);
+    el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
+    assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
+    vEl15OtaInit(&sOta, &sSt);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    vEl15ScpiBindStorage(&sSt, &sOta);
+
+    // 1. #8: SCPI TRAN & LIST edits auto-persist to /cfg/seq.bin when load_on == false; TIM stays volatile
+    exec_scpi("TRAN:MODE PULS; TRAN:ALEV 0.25; TRAN:BLEV 2.50; TRAN:FREQ 125; TRAN:DCYC 35; TRAN:PWID 0.075");
+    exec_scpi("LIST:COUN 4; LIST:REP 3; TIM 120");
+    exec_scpi("LIST:STEP 1,CURR,0.75,0.50");
+    exec_scpi("LIST:STEP 2,VOLT,12.5,1.25");
+    exec_scpi("LIST:STEP 3,RES,40.0,2.50");
+    exec_scpi("LIST:STEP 4,POW,25.0,0.20");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    assert(g_ctrl.timer_dur_ms == 120000UL);
+
+    // Simulate clean power cycle: unmount/remount + fresh ctrl init + load /cfg/seq.bin
+    vEl15StorageUnmount(&sSt);
+    assert(xEl15StorageMount(&sSt, &sDev, false) == 0);
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == 0);
+    assert(!g_ctrl.load_on && g_ctrl.timer_dur_ms == 0UL);
+    assert(g_ctrl.tran.mode == EL15_TRAN_PULS && g_ctrl.tran.active_lvl == (uint8_t)EL15_TRAN_LVL_OFF);
+    assert(fabsf(g_ctrl.tran.level_a_a - 0.25f) < 1e-5f && fabsf(g_ctrl.tran.level_b_a - 2.50f) < 1e-5f);
+    assert(fabsf(g_ctrl.tran.freq_hz - 125.0f) < 1e-3f && fabsf(g_ctrl.tran.duty_pct - 35.0f) < 1e-3f);
+    assert(fabsf(g_ctrl.tran.pwidth_s - 0.075f) < 1e-5f);
+    assert(g_ctrl.list.count == 4U && g_ctrl.list.repeat == 3U && !g_ctrl.list.running);
+    assert(g_ctrl.list.steps[0].func == EL15_FUNC_CURR && fabsf(g_ctrl.list.steps[0].level - 0.75f) < 1e-5f && g_ctrl.list.steps[0].dwell_ms == 500UL);
+    assert(g_ctrl.list.steps[1].func == EL15_FUNC_VOLT && fabsf(g_ctrl.list.steps[1].level - 12.5f) < 1e-4f && g_ctrl.list.steps[1].dwell_ms == 1250UL);
+    assert(g_ctrl.list.steps[2].func == EL15_FUNC_RES  && fabsf(g_ctrl.list.steps[2].level - 40.0f) < 1e-4f && g_ctrl.list.steps[2].dwell_ms == 2500UL);
+    assert(g_ctrl.list.steps[3].func == EL15_FUNC_POW  && fabsf(g_ctrl.list.steps[3].level - 25.0f) < 1e-4f && g_ctrl.list.steps[3].dwell_ms == 200UL);
+
+    // 2. #8: *RST resets volatile working TRAN & LIST without deleting /cfg/seq.bin
+    exec_scpi("*RST");
+    assert(g_ctrl.tran.mode == EL15_TRAN_CONT && g_ctrl.list.count == 2U && g_ctrl.list.repeat == 1U);
+    assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == 0);
+    assert(g_ctrl.tran.mode == EL15_TRAN_PULS && g_ctrl.list.count == 4U && g_ctrl.list.repeat == 3U);
+
+    // 3. #8 P1 Hard Invariant: ZERO Flash writes when load_on == true (both SCPI and direct API)
+    exec_scpi("FUNC:MODE FIX; CURR 1.0; INP ON");
+    assert(g_ctrl.load_on);
+    uint32_t u32Pr0 = sNor.u32ProgCnt, u32Er0 = sNor.u32EraseCnt;
+    exec_scpi("TRAN:ALEV 0.5; TRAN:BLEV 3.0; TRAN:FREQ 200; TRAN:DCYC 60; TRAN:PWID 0.02");
+    exec_scpi("LIST:COUN 5; LIST:REP 2; LIST:STEP 1,CURR,2.0,1.0");
+    assert(xEl15StorageSaveSeqCtrl(&sSt, &g_ctrl) == -1);
+    assert(sNor.u32ProgCnt == u32Pr0 && sNor.u32EraseCnt == u32Er0);
+    exec_scpi("INP OFF");
+
+    // 4. #8: CRC32 corruption rejected (-4) and safe defaults preserved
+    el15_seq_cfg_t sRaw;
+    assert(xEl15StorageLoadSeq(&sSt, &sRaw) == 0);
+    sRaw.u32Crc32 ^= 0x00010000UL;
+    lfs_file_t sF;
+    assert(lfs_file_opencfg(&sSt.sLfs, &sF, "/cfg/seq.bin", LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sSt.sFileCfg) == LFS_ERR_OK);
+    assert(lfs_file_write(&sSt.sLfs, &sF, &sRaw, sizeof(sRaw)) == (lfs_ssize_t)sizeof(sRaw));
+    assert(lfs_file_close(&sSt.sLfs, &sF) == LFS_ERR_OK);
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(xEl15StorageLoadSeq(&sSt, &sRaw) == -4);
+    assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == -4);
+    assert(g_ctrl.tran.mode == EL15_TRAN_CONT && g_ctrl.list.count == 2U);
+
+    // 5. #8: Valid CRC32 with out-of-range / NaN fields falls back safely per field
+    memset(&sRaw, 0, sizeof(sRaw));
+    sRaw.u8TranMode    = 9U;      // Invalid -> keep default CONT
+    sRaw.u8ListCount   = 99U;     // Invalid -> keep default 2
+    sRaw.u16ListRepeat = 20000U;  // Invalid -> keep default 1
+    sRaw.fTranA_A      = NAN;     // Invalid -> keep default 0.1 A
+    sRaw.fTranB_A      = 99.0f;   // Invalid -> keep default 1.0 A
+    sRaw.fTranFreq_Hz  = 50.0f;   // Valid -> apply 50 Hz
+    sRaw.fTranDuty_pct = 150.0f;  // Invalid -> keep default 50%
+    sRaw.fTranPw_s     = -1.0f;   // Invalid -> keep default 0.05 s
+    sRaw.asSteps[0]    = (el15_seq_step_t){ (uint8_t)EL15_FUNC_VOLT, {0}, 15.0f, 500UL }; // Valid
+    sRaw.asSteps[1]    = (el15_seq_step_t){ 9U,                      {0}, 999.0f, 10UL }; // Invalid -> default
+    assert(xEl15StorageSaveSeq(&sSt, &sRaw) == 0);
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    assert(xEl15StorageLoadSeqCtrl(&sSt, &g_ctrl) == 0);
+    assert(g_ctrl.tran.mode == EL15_TRAN_CONT && fabsf(g_ctrl.tran.level_a_a - 0.1f) < 1e-5f);
+    assert(fabsf(g_ctrl.tran.level_b_a - 1.0f) < 1e-5f && fabsf(g_ctrl.tran.freq_hz - 50.0f) < 1e-3f);
+    assert(fabsf(g_ctrl.tran.duty_pct - 50.0f) < 1e-3f && fabsf(g_ctrl.tran.pwidth_s - 0.05f) < 1e-5f);
+    assert(g_ctrl.list.count == 2U && g_ctrl.list.repeat == 1U);
+    assert(g_ctrl.list.steps[0].func == EL15_FUNC_VOLT && fabsf(g_ctrl.list.steps[0].level - 15.0f) < 1e-4f);
+    assert(g_ctrl.list.steps[1].func == EL15_FUNC_CURR && fabsf(g_ctrl.list.steps[1].level - 1.5f) < 1e-4f);
+
+    // 6. #11: SYST:BOOT:MODE TRAN (7) & LIST (8) SCPI + LittleFS settings persistence (Load always OFF)
+    exec_scpi("SYST:BOOT:MODE TRAN");
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "TRAN") == 0 && g_ctrl.boot_mode == 7U);
+    exec_scpi("SYST:BOOT:MODE TRANsient");
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "TRAN") == 0 && g_ctrl.boot_mode == 7U);
+    exec_scpi("SYST:BOOT:MODE LIST");
+    assert(strcmp(exec_scpi("SYST:BOOT:MODE?"), "LIST") == 0 && g_ctrl.boot_mode == 8U);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    exec_scpi("SYST:BOOT:MODE BOGUS");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -224);
+
+    el15_settings_t sSetOut, sSetIn;
+    memset(&sSetOut, 0, sizeof(sSetOut));
+    sSetOut.u8BootMode = g_ctrl.boot_mode;
+    assert(xEl15StorageSaveSettings(&sSt, &sSetOut) == 0);
+    assert(xEl15StorageLoadSettings(&sSt, &sSetIn) == 0 && sSetIn.u8BootMode == 8U);
+    sSetOut.u8BootMode = 7U;
+    assert(xEl15StorageSaveSettings(&sSt, &sSetOut) == 0);
+    assert(xEl15StorageLoadSettings(&sSt, &sSetIn) == 0 && sSetIn.u8BootMode == 7U);
+    assert(!g_ctrl.load_on);
+
+    // 7. #9: Exact pixel-width checks (footers <= 308 px; Card 3 inline <= 94 px) + strip parity
+    static const char *const kFooters[] = {
+        "◀▶\tStep\t▲▼\tMode\tOK\tSet\t↩\tEsc",
+        "OK\tProt\tHoldOK\tPlot\t↩\tMode",
+        "OK\tPlot\tHoldOK\tProt\t↩\tMode",
+        "OK\tStep\tHoldOK\tCC-CP\t↩\tMode\t⏻\tRun",
+    };
+    int16_t i16MaxFootW = 0;
+    for (size_t k = 0U; k < sizeof(kFooters) / sizeof(kFooters[0]); k++) {
+        int16_t w = i16MeasureFooterSpec(kFooters[k]);
+        assert(w <= 308);
+        if (w > i16MaxFootW) i16MaxFootW = w;
+    }
+    static const char *const kStepLbls[] = { "◀ S16 CC ▶", "◀ S16 CV ▶", "◀ S16 CR ▶", "◀ S16 CP ▶" };
+    int16_t i16MaxStepW = 0;
+    for (size_t k = 0U; k < 4U; k++) {
+        int16_t w = i16El15StripMeasureAa(kStepLbls[k], el15FONT_MD);
+        assert(w <= 94);
+        if (w > i16MaxStepW) i16MaxStepW = w;
+    }
+
+    el15_ctrl_t sUiCtrl = g_ctrl;
+    sUiCtrl.opmode = EL15_OPMODE_LIST;
+    sUiCtrl.list.count = 16U;
+    sUiCtrl.list.steps[15] = (el15_list_step_t){ EL15_FUNC_VOLT, 12.0f, 1000UL };
+    sUiCtrl.list.steps[2]  = (el15_list_step_t){ EL15_FUNC_CURR, 10.0f, 500UL };
+    const struct { el15_screen_e eScr; uint8_t u8Foc; el15_inline_edit_t sInl; float fOcp; uint8_t u8Bm; } kUiCases[] = {
+        { el15SCR_LIST,   3U, { true,  3U, (15 | (1 << 4)) }, 12.5f, 0U }, // Inline ◀S16 CV▶
+        { el15SCR_LIST,   6U, { false, 0U, 0 },               12.5f, 0U }, // STATE IDLE Focus Ring
+        { el15SCR_LIST,   6U, { false, 0U, 0 },                5.0f, 0U }, // CHECK S3 OxP Focus Ring
+        { el15SCR_SYSTEM, 4U, { false, 0U, 0 },               12.5f, 7U }, // Boot Screen = TRAN
+        { el15SCR_SYSTEM, 4U, { false, 0U, 0 },               12.5f, 8U }, // Boot Screen = LIST
+    };
+    for (size_t k = 0U; k < sizeof(kUiCases) / sizeof(kUiCases[0]); k++) {
+        sUiCtrl.safety.cfg.ocp_a = kUiCases[k].fOcp;
+        sUiCtrl.boot_mode        = kUiCases[k].u8Bm;
+        el15_ui_state_t sUi = { kUiCases[k].eScr, kUiCases[k].u8Foc, NULL, 0U, {0}, {0}, kUiCases[k].sInl, 0U, NULL, false };
+        memset(au16FbRef,   0, sizeof(au16FbRef));
+        memset(au16FbSlice, 0, sizeof(au16FbSlice));
+        vEl15UiRenderFrame(&sUi, &sUiCtrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+        el15_ui_frame_ctx_t sCtx;
+        vEl15UiFrameBegin(&sCtx, &sUi, &sUiCtrl, &sH, false);
+        uint32_t u32Strips = 0U;
+        while (sCtx.bActive) {
+            (void)bEl15UiFrameStep(&sCtx, &sUi, &sUiCtrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+            u32Strips++;
+        }
+        assert(u32Strips == 11U && memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+    }
+
+    vEl15StorageUnmount(&sSt);
+    printf("[PASS] test_stage_f1_seq_boot_and_list_ui "
+           "(seq.bin RT/CRC/OOR/P1-zero-wr, boot TRAN/LIST, maxFoot=%dpx/308, maxStep=%dpx/94)\n",
+           (int)i16MaxFootW, (int)i16MaxStepW);
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -2989,6 +3199,7 @@ int main(void)
     test_transient_mode_and_safety();
     test_list_and_timer_mode();
     test_web_bundle_hosting();
+    test_stage_f1_seq_boot_and_list_ui();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif

@@ -583,7 +583,7 @@ static const el15_cfg_fmap_t k_asCfgFloats[13] = {
 
 static bool bPersistSettings(void)
 {
-    if (!g_sStorage.bMounted) return false;
+    if (!g_sStorage.bMounted || g_sCtrl.load_on) return false;
     _Static_assert(offsetof(el15_settings_t, fDcrI2_A) - offsetof(el15_settings_t, fOvp_V) == 12U * sizeof(float), "cfg float block");
     el15_settings_t sCfg;
     memset(&sCfg, 0, sizeof(sCfg));
@@ -612,6 +612,21 @@ static bool bPersistSettingsCb(void *pvUd)
     return bPersistSettings();
 }
 
+static __attribute__((noinline)) bool bPersistSeq(void)
+{
+    if (!g_sStorage.bMounted || g_sCtrl.load_on) return false;
+    WDT_CMD = WDT_CMD_RELOAD;
+    int iRv = xEl15StorageSaveSeqCtrl(&g_sStorage, &g_sCtrl);
+    WDT_CMD = WDT_CMD_RELOAD;
+    return (iRv == 0);
+}
+
+static __attribute__((noinline)) void vPersistSeqToast(void)
+{
+    bool bOk = bPersistSeq();
+    vShowToast(bOk ? "Saved" : "Applied (RAM)", bOk);
+}
+
 static void vApplyBootScreen(void)
 {
     g_u8NavDepth = 0U;
@@ -623,6 +638,8 @@ static void vApplyBootScreen(void)
     case 4U: el15_ctrl_set_func(&g_sCtrl, EL15_FUNC_POW);  g_eActiveOpScreen = el15SCR_LOAD; break;
     case 5U: el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_BATT); g_eActiveOpScreen = el15SCR_BATT; break;
     case 6U: el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_DCR);  g_eActiveOpScreen = el15SCR_DCR;  break;
+    case 7U: el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_TRAN); g_eActiveOpScreen = el15SCR_TRAN; break;
+    case 8U: el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_LIST); g_eActiveOpScreen = el15SCR_LIST; g_sUi.u8SubAction = 0U; break;
     default: g_eActiveOpScreen = el15SCR_MAIN; break;
     }
     g_sUi.eScreen = g_eActiveOpScreen;
@@ -631,31 +648,31 @@ static void vApplyBootScreen(void)
 static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
 {
     el15_settings_t sCfg;
-    if (xEl15StorageLoadSettings(&g_sStorage, &sCfg) != 0) {
-        return;
-    }
-    const float *pfSrc = &sCfg.fOvp_V;
-    for (uint8_t i = 0U; i < 13U; i++) {
-        float fV = pfSrc[i];
-        if (isfinite(fV) && fV >= k_asCfgFloats[i].fLo && fV <= k_asCfgFloats[i].fHi) {
-            *k_asCfgFloats[i].pfVar = fV;
+    if (xEl15StorageLoadSettings(&g_sStorage, &sCfg) == 0) {
+        const float *pfSrc = &sCfg.fOvp_V;
+        for (uint8_t i = 0U; i < 13U; i++) {
+            float fV = pfSrc[i];
+            if (isfinite(fV) && fV >= k_asCfgFloats[i].fLo && fV <= k_asCfgFloats[i].fHi) {
+                *k_asCfgFloats[i].pfVar = fV;
+            }
+        }
+        g_sCtrl.safety.cfg.uvp_enabled = (sCfg.u8UvpEnabled != 0U);
+        if (sCfg.u8ActiveLvl >= 1U && sCfg.u8ActiveLvl <= 10U)          g_sDisp.u8ActiveLvl = sCfg.u8ActiveLvl;
+        if (sCfg.u8DimLvl <= 10U)                                       g_sDisp.u8DimLvl = sCfg.u8DimLvl;
+        g_sDisp.u32DimDelay_ms   = sCfg.u32DimDelay_ms;
+        g_sDisp.u32SleepDelay_ms = sCfg.u32SleepDelay_ms;
+        g_sCtrl.bt_enabled       = (sCfg.u8BtEnabled != 0U);
+        g_sCtrl.remote_sense     = (sCfg.u8RemoteSense != 0U);
+        g_sCtrl.buzzer_level     = (sCfg.u8BuzzerLvl <= 4U) ? sCfg.u8BuzzerLvl : 1U;
+        g_sCtrl.boot_mode        = (sCfg.u8BootMode < 9U)   ? sCfg.u8BootMode  : 0U;
+        g_sCtrl.bt_failsafe_off  = (sCfg.u8BtFailsafeOff != 0U);
+        if (sCfg.acBleName[0] != '\0') {
+            strncpy(g_sCtrl.ble_name, sCfg.acBleName, sizeof(g_sCtrl.ble_name) - 1U);
+            g_sCtrl.ble_name[sizeof(g_sCtrl.ble_name) - 1U] = '\0';
+            g_sCtrl.ble_name_dirty = true;
         }
     }
-    g_sCtrl.safety.cfg.uvp_enabled = (sCfg.u8UvpEnabled != 0U);
-    if (sCfg.u8ActiveLvl >= 1U && sCfg.u8ActiveLvl <= 10U)          g_sDisp.u8ActiveLvl = sCfg.u8ActiveLvl;
-    if (sCfg.u8DimLvl <= 10U)                                       g_sDisp.u8DimLvl = sCfg.u8DimLvl;
-    g_sDisp.u32DimDelay_ms   = sCfg.u32DimDelay_ms;
-    g_sDisp.u32SleepDelay_ms = sCfg.u32SleepDelay_ms;
-    g_sCtrl.bt_enabled       = (sCfg.u8BtEnabled != 0U);
-    g_sCtrl.remote_sense     = (sCfg.u8RemoteSense != 0U);
-    g_sCtrl.buzzer_level     = (sCfg.u8BuzzerLvl <= 4U) ? sCfg.u8BuzzerLvl : 1U;
-    g_sCtrl.boot_mode        = (sCfg.u8BootMode < 7U)   ? sCfg.u8BootMode  : 0U;
-    g_sCtrl.bt_failsafe_off  = (sCfg.u8BtFailsafeOff != 0U);
-    if (sCfg.acBleName[0] != '\0') {
-        strncpy(g_sCtrl.ble_name, sCfg.acBleName, sizeof(g_sCtrl.ble_name) - 1U);
-        g_sCtrl.ble_name[sizeof(g_sCtrl.ble_name) - 1U] = '\0';
-        g_sCtrl.ble_name_dirty = true;
-    }
+    (void)xEl15StorageLoadSeqCtrl(&g_sStorage, &g_sCtrl);
 }
 
 // ###################################### NAVIGATION STACK #######################################
@@ -821,7 +838,7 @@ static __attribute__((noinline)) void vCommitNumEdit(void)
         uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.list.count > 0U) ? g_sCtrl.list.count : 1U);
         g_sCtrl.list.steps[u8S].level = fVal;
         e->bActive = false;
-        vShowToast("Applied (RAM)", true);
+        vPersistSeqToast();
         return;
     }
 
@@ -881,9 +898,11 @@ static __attribute__((noinline)) void vCommitNumEdit(void)
         g_sCtrl.list.steps[u8S].dwell_ms = (uint32_t)(fVal * 1000.0f + 0.5f);
     }
     e->bActive = false;
-    // EDIT_LIST_LVL and EDIT_PROF_* returned early; IDs >= EDIT_TRAN_A are RAM-only
-    if (e->u8TargetId >= EDIT_TRAN_A) {
+    // EDIT_TIMER_S is strictly volatile (P1 safety); TRAN & LIST edits persist to /cfg/seq.bin
+    if (e->u8TargetId == EDIT_TIMER_S) {
         vShowToast("Applied (RAM)", true);
+    } else if (e->u8TargetId >= EDIT_TRAN_A) {
+        vPersistSeqToast();
     } else {
         vPersistSettingsToast();
     }
@@ -1079,7 +1098,7 @@ static const el15_inline_spec_t k_asInlineSpec[10] = {
     { el15SCR_SYSTEM,    1U, 0U, 10U,        &g_sDisp.u8DimLvl                 }, // 1: Dim Level
     { el15SCR_SYSTEM,    2U, 0U,  4U | 0x80U, NULL                             }, // 2: Saver
     { el15SCR_SYSTEM,    3U, 0U,  4U,        &g_sCtrl.buzzer_level             }, // 3: Buzzer
-    { el15SCR_SYSTEM,    4U, 0U,  6U | 0x80U, &g_sCtrl.boot_mode               }, // 4: Boot Mode
+    { el15SCR_SYSTEM,    4U, 0U,  8U | 0x80U, &g_sCtrl.boot_mode               }, // 4: Boot Mode
     { el15SCR_COMM,      1U, 0U,  1U | 0x80U, (uint8_t *)&g_sCtrl.bt_enabled   }, // 5: Bluetooth
     { el15SCR_COMM,      4U, 0U,  1U | 0x80U, (uint8_t *)&g_sCtrl.bt_failsafe_off }, // 6: Failsafe
     { el15SCR_COMM,      5U, 0U,  1U | 0x80U, (uint8_t *)&g_sCtrl.remote_sense }, // 7: Sense
@@ -1091,6 +1110,7 @@ static const uint8_t k_au8SaverMin[5] = { 0U, 1U, 5U, 10U, 30U };
 
 static __attribute__((noinline)) bool bHandleInlineKey(uint8_t u8Key)
 {
+    if (g_sUi.eScreen == el15SCR_LIST) return false;
     if (g_sUi.sInline.bActive) {
         if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
             g_sUi.sInline.bActive = false;
@@ -1205,6 +1225,22 @@ static __attribute__((noinline)) bool bStepFocus(uint8_t u8Key, uint8_t u8N, uin
     return true;
 }
 
+static __attribute__((noinline)) void vListClampStepLevel(el15_list_step_t *psS)
+{
+    if (!bEl15ListStepValidHw(psS->func, psS->level, psS->dwell_ms)) {
+        static const float k_afDef[4] = { 0.5f, 12.0f, 100.0f, 10.0f };
+        psS->level = k_afDef[(uint8_t)psS->func & 3U];
+    }
+}
+
+static __attribute__((noinline)) bool bListHasConflict(uint8_t u8Cnt)
+{
+    for (uint8_t k = 0U; k < u8Cnt; k++) {
+        if (u8El15ListStepConflict(&g_sCtrl, k) != 0U) return true;
+    }
+    return false;
+}
+
 static __attribute__((noinline)) void vHandleLongPress(uint8_t u8Key)
 {
     if (u8Key == (uint8_t)el15KEY_POWER) {
@@ -1219,18 +1255,21 @@ static __attribute__((noinline)) void vHandleLongPress(uint8_t u8Key)
         g_sUi.u8HelpPage = (g_sUi.u8HelpPage == 0U) ? 1U : 0U;
     } else if (u8Key == (uint8_t)el15KEY_OK && !g_sCtrl.panel_locked &&
                g_sUi.eScreen == el15SCR_LIST && !g_sUi.sEdit.bActive &&
-               !g_sUi.sTextEdit.bActive && g_sUi.u8HelpPage == 0U &&
-               (g_sUi.u8Focus % 6U) == 3U && !g_sCtrl.load_on) {
+               !g_sUi.sTextEdit.bActive && g_sUi.u8HelpPage == 0U) {
+        uint8_t u8F = g_sUi.u8Focus % 7U;
         uint8_t u8Cnt = (g_sCtrl.list.count >= 1U && g_sCtrl.list.count <= EL15_LIST_MAX_STEPS)
                         ? g_sCtrl.list.count : 1U;
-        el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
-        psS->func = (el15_func_e)(((uint8_t)psS->func + 1U) % 4U);
-        if (!bEl15ListStepValidHw(psS->func, psS->level, psS->dwell_ms)) {
-            static const float k_afDef[4] = { 0.5f, 12.0f, 100.0f, 10.0f };
-            psS->level = k_afDef[(uint8_t)psS->func & 3U];
+        if (u8F == 3U && !g_sCtrl.load_on && !g_sUi.sInline.bActive) {
+            el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
+            psS->func = (el15_func_e)(((uint8_t)psS->func + 1U) % 4U);
+            vListClampStepLevel(psS);
+            vPersistSeqToast();
+            g_bUiDirty = true;
+        } else if (u8F == 6U) {
+            bool bBad = !g_sCtrl.list.running && bListHasConflict(u8Cnt);
+            vNavPush(bBad ? el15SCR_PLOT : el15SCR_PROT, 0U);
+            g_bUiDirty = true;
         }
-        vShowToast("Applied (RAM)", true);
-        g_bUiDirty = true;
     }
 }
 
@@ -1283,6 +1322,7 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
             vHwGateOff();
             vShowToast(pcConf ? pcConf : "SET > OxP LIMIT!", false);
         } else if (el15_ctrl_set_load(&g_sCtrl, true) == 0) {
+            g_sUi.sInline.bActive = false;
             vShowToast("LOAD ON", true);
         } else {
             vHwGateOff();
@@ -1381,11 +1421,59 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
     }
 
     case el15SCR_LIST: {
-        uint8_t u8F = g_sUi.u8Focus % 6U;
-        uint8_t u8Cnt = (g_sCtrl.list.count >= 1U) ? g_sCtrl.list.count : 1U;
-        if (bStepFocus(u8Key, 6U, 3U)) break;
-        if (u8Key == (uint8_t)el15KEY_OK) {
+        uint8_t u8F   = g_sUi.u8Focus % 7U;
+        uint8_t u8Cnt = (g_sCtrl.list.count >= 1U && g_sCtrl.list.count <= EL15_LIST_MAX_STEPS)
+                        ? g_sCtrl.list.count : 1U;
+        if (g_sUi.sInline.bActive && g_sUi.sInline.u8Row == 3U) {
             if (g_sCtrl.load_on) {
+                g_sUi.sInline.bActive = false;
+                break;
+            }
+            uint8_t u8Cur  = (uint8_t)(g_sUi.sInline.i32Draft & 0x0F) % u8Cnt;
+            uint8_t u8Func = (uint8_t)((g_sUi.sInline.i32Draft >> 4) & 0x03);
+            if (u8Key == (uint8_t)el15KEY_LEFT || u8Key == (uint8_t)el15KEY_RIGHT) {
+                uint8_t u8Next = (u8Key == (uint8_t)el15KEY_RIGHT)
+                                 ? (uint8_t)((u8Cur + 1U) % u8Cnt)
+                                 : (uint8_t)((u8Cur + u8Cnt - 1U) % u8Cnt);
+                uint8_t u8Nf = (uint8_t)g_sCtrl.list.steps[u8Next].func & 3U;
+                g_sUi.sInline.i32Draft = (int32_t)(u8Next | (u8Nf << 4));
+            } else if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
+                u8Func = (u8Key == (uint8_t)el15KEY_UP) ? (uint8_t)((u8Func + 1U) & 3U)
+                                                        : (uint8_t)((u8Func + 3U) & 3U);
+                g_sUi.sInline.i32Draft = (int32_t)(u8Cur | (u8Func << 4));
+            } else if (u8Key == (uint8_t)el15KEY_OK) {
+                g_sUi.u8SubAction     = u8Cur;
+                g_sUi.sInline.bActive = false;
+                el15_list_step_t *psS = &g_sCtrl.list.steps[u8Cur];
+                if (psS->func != (el15_func_e)u8Func) {
+                    psS->func = (el15_func_e)u8Func;
+                    vListClampStepLevel(psS);
+                    vPersistSeqToast();
+                }
+            } else if (u8Key == (uint8_t)el15KEY_BACK) {
+                g_sUi.sInline.bActive = false;
+                vShowToast("Edit cancelled", false);
+            }
+            break;
+        }
+        if (u8Key == (uint8_t)el15KEY_LEFT) {
+            g_sUi.u8Focus = (u8F == 0U) ? 6U : (uint8_t)(u8F - 1U);
+            break;
+        } else if (u8Key == (uint8_t)el15KEY_RIGHT) {
+            g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 7U);
+            break;
+        } else if (u8Key == (uint8_t)el15KEY_UP) {
+            g_sUi.u8Focus = (u8F == 6U) ? 5U : ((u8F < 3U) ? 6U : (uint8_t)(u8F - 3U));
+            break;
+        } else if (u8Key == (uint8_t)el15KEY_DOWN) {
+            g_sUi.u8Focus = (u8F == 6U) ? 2U : ((u8F >= 3U) ? 6U : (uint8_t)(u8F + 3U));
+            break;
+        }
+        if (u8Key == (uint8_t)el15KEY_OK) {
+            if (u8F == 6U) {
+                bool bBad = !g_sCtrl.list.running && bListHasConflict(u8Cnt);
+                vNavPush(bBad ? el15SCR_PROT : el15SCR_PLOT, 0U);
+            } else if (g_sCtrl.load_on) {
                 vShowToast("Stop load to edit", false);
             } else if (u8F == 0U) {
                 vOpenNumEdit(EDIT_LIST_CNT, (float)u8Cnt, 0.0f);
@@ -1394,7 +1482,11 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
             } else if (u8F == 2U) {
                 vOpenNumEdit(EDIT_TIMER_S, (float)(g_sCtrl.timer_dur_ms / 1000UL), 0.0f);
             } else if (u8F == 3U) {
-                g_sUi.u8SubAction = (uint8_t)((g_sUi.u8SubAction + 1U) % u8Cnt);
+                uint8_t u8Sel = g_sUi.u8SubAction % u8Cnt;
+                uint8_t u8Fn  = (uint8_t)g_sCtrl.list.steps[u8Sel].func & 3U;
+                g_sUi.sInline.bActive  = true;
+                g_sUi.sInline.u8Row    = 3U;
+                g_sUi.sInline.i32Draft = (int32_t)(u8Sel | (u8Fn << 4));
             } else {
                 const el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
                 if (u8F == 4U) {
@@ -1419,6 +1511,7 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
             if (u8F == 0U) {
                 vHwGateOff();
                 g_sCtrl.tran.mode = (el15_tran_mode_e)(((uint8_t)eTm + 1U) % 3U);
+                vPersistSeqToast();
             } else if (u8F == 1U || u8F == 2U) {
                 vOpenNumEdit((u8F == 1U) ? EDIT_TRAN_A : EDIT_TRAN_B,
                              (u8F == 1U) ? g_sCtrl.tran.level_a_a : g_sCtrl.tran.level_b_a,

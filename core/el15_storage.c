@@ -2,12 +2,15 @@
 // el15_storage.c — Zero-heap LittleFS persistent profiles, session history & freestanding event log
 #include "el15_storage.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
 _Static_assert(sizeof(el15_sess_rec_t) == 24U, "Session record must stay 24 bytes");
 _Static_assert(sizeof(el15_evt_rec_t) == 8U, "Event record must stay 8 bytes");
 _Static_assert(sizeof(el15_web_hdr_t) == 12U, "Web bundle header must stay 12 bytes");
+_Static_assert(sizeof(el15_seq_step_t) == 12U, "Sequence step record must stay 12 bytes");
+_Static_assert(sizeof(el15_seq_cfg_t) == 224U, "Sequence config ESQ1 layout must stay 224 bytes");
 
 static const char kWebTmpPath[] = "/web/app.tmp";
 static const char kWebBinPath[] = "/web/app.gz";
@@ -284,6 +287,97 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
         return 0;
     }
     return -3;
+}
+
+static bool bSeqInRngF(float fVal, float fLo, float fHi)
+{
+    return isfinite(fVal) && fVal >= fLo && fVal <= fHi;
+}
+
+int xEl15StorageSaveSeq(el15_storage_t *psSt, const el15_seq_cfg_t *psSeq)
+{
+    if (!psSt || !psSt->bMounted || !psSeq) return -1;
+    el15_seq_cfg_t sOut;
+    memset(&sOut, 0, sizeof(sOut));
+    sOut = *psSeq;
+    sOut.u32Magic = el15SEQ_MAGIC;
+    for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
+        memset(sOut.asSteps[i].au8Pad, 0, sizeof(sOut.asSteps[i].au8Pad));
+    }
+    sOut.u32Crc32 = el15_crc32(&sOut, offsetof(el15_seq_cfg_t, u32Crc32));
+    return xWriteAtomic(psSt, "/cfg/seq.tmp", "/cfg/seq.bin", &sOut, sizeof(sOut));
+}
+
+int xEl15StorageLoadSeq(el15_storage_t *psSt, el15_seq_cfg_t *psSeq)
+{
+    if (!psSt || !psSt->bMounted || !psSeq) return -1;
+    el15_seq_cfg_t sTmp;
+    if (xReadAt(psSt, "/cfg/seq.bin", 0U, &sTmp, sizeof(sTmp)) != (int)sizeof(sTmp)) return -2;
+    if (sTmp.u32Magic != el15SEQ_MAGIC) return -3;
+    if (el15_crc32(&sTmp, offsetof(el15_seq_cfg_t, u32Crc32)) != sTmp.u32Crc32) return -4;
+    *psSeq = sTmp;
+    return 0;
+}
+
+int xEl15StorageSaveSeqCtrl(el15_storage_t *psSt, const el15_ctrl_t *psCtrl)
+{
+    // P1 safety gate: zero Flash writes while load is ON
+    if (!psSt || !psSt->bMounted || !psCtrl || psCtrl->load_on) return -1;
+    el15_seq_cfg_t sSeq;
+    memset(&sSeq, 0, sizeof(sSeq));
+    sSeq.u8TranMode    = (uint8_t)psCtrl->tran.mode;
+    sSeq.u8ListCount   = psCtrl->list.count;
+    sSeq.u16ListRepeat = psCtrl->list.repeat;
+    sSeq.fTranA_A      = psCtrl->tran.level_a_a;
+    sSeq.fTranB_A      = psCtrl->tran.level_b_a;
+    sSeq.fTranFreq_Hz  = psCtrl->tran.freq_hz;
+    sSeq.fTranDuty_pct = psCtrl->tran.duty_pct;
+    sSeq.fTranPw_s     = psCtrl->tran.pwidth_s;
+    for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
+        sSeq.asSteps[i].u8Func      = (uint8_t)psCtrl->list.steps[i].func;
+        sSeq.asSteps[i].fLevel      = psCtrl->list.steps[i].level;
+        sSeq.asSteps[i].u32Dwell_ms = psCtrl->list.steps[i].dwell_ms;
+    }
+    return xEl15StorageSaveSeq(psSt, &sSeq);
+}
+
+int xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15_ctrl_t *psCtrl)
+{
+    if (!psSt || !psSt->bMounted || !psCtrl) return -1;
+    el15_seq_cfg_t sSeq;
+    int iRv = xEl15StorageLoadSeq(psSt, &sSeq);
+    if (iRv != 0) return iRv;
+
+    if (sSeq.u8TranMode <= (uint8_t)EL15_TRAN_TOGG) {
+        psCtrl->tran.mode = (el15_tran_mode_e)sSeq.u8TranMode;
+    }
+    if (bSeqInRngF(sSeq.fTranA_A,      EL15_CURR_MIN,      EL15_CURR_MAX))      psCtrl->tran.level_a_a = sSeq.fTranA_A;
+    if (bSeqInRngF(sSeq.fTranB_A,      EL15_CURR_MIN,      EL15_CURR_MAX))      psCtrl->tran.level_b_a = sSeq.fTranB_A;
+    if (bSeqInRngF(sSeq.fTranFreq_Hz,  EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX)) psCtrl->tran.freq_hz   = sSeq.fTranFreq_Hz;
+    if (bSeqInRngF(sSeq.fTranDuty_pct, EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX)) psCtrl->tran.duty_pct  = sSeq.fTranDuty_pct;
+    if (bSeqInRngF(sSeq.fTranPw_s,     EL15_TRAN_PW_MIN,   EL15_TRAN_PW_MAX))   psCtrl->tran.pwidth_s  = sSeq.fTranPw_s;
+    psCtrl->tran.active_lvl = (uint8_t)EL15_TRAN_LVL_OFF;
+
+    if (sSeq.u8ListCount >= 1U && sSeq.u8ListCount <= EL15_LIST_MAX_STEPS) {
+        psCtrl->list.count = sSeq.u8ListCount;
+    }
+    if (sSeq.u16ListRepeat <= EL15_LIST_REP_MAX) {
+        psCtrl->list.repeat = sSeq.u16ListRepeat;
+    }
+    for (uint8_t i = 0U; i < EL15_LIST_MAX_STEPS; i++) {
+        const el15_seq_step_t *psIn = &sSeq.asSteps[i];
+        if (psIn->u8Func <= (uint8_t)EL15_FUNC_POW &&
+            bEl15ListStepValidHw((el15_func_e)psIn->u8Func, psIn->fLevel, psIn->u32Dwell_ms)) {
+            psCtrl->list.steps[i].func     = (el15_func_e)psIn->u8Func;
+            psCtrl->list.steps[i].level    = psIn->fLevel;
+            psCtrl->list.steps[i].dwell_ms = psIn->u32Dwell_ms;
+        }
+    }
+    psCtrl->list.running     = false;
+    psCtrl->list.active_step = 0U;
+    psCtrl->list.active_cyc  = 0U;
+    psCtrl->list.step_rem_ms = 0U;
+    return 0;
 }
 
 int xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *psRecs, uint32_t u32Count)

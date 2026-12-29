@@ -57,6 +57,13 @@ static void vPersistSettingsCb(void)
     }
 }
 
+static __attribute__((noinline)) void vPersistSeq(void)
+{
+    if (s_ctrl && !s_ctrl->load_on && s_sEnv.psStorage && s_sEnv.psStorage->bMounted) {
+        (void)xEl15StorageSaveSeqCtrl(s_sEnv.psStorage, s_ctrl);
+    }
+}
+
 static bool bValidBleName(const char *pcName)
 {
     if (!pcName) return false;
@@ -219,8 +226,8 @@ static const char *const KW_MODE_S[]  = { "FIX", "BATT", "DCR", "TRAN", "LIST" }
 static const char *const KW_TMODE[]   = { "CONTinuous", "PULSe", "TOGGle", NULL };
 static const char *const KW_TMODE_S[] = { "CONT", "PULS", "TOGG" };
 static const char *const KW_SENSE[]   = { "INTernal", "EXTernal", NULL };
-static const char *const KW_BOOT[]   = { "MAIN", "CC", "CV", "CR", "CP", "BATTery", "DCR", NULL };
-static const char *const KW_BOOT_S[] = { "MAIN", "CC", "CV", "CR", "CP", "BATT", "DCR" };
+static const char *const KW_BOOT[]   = { "MAIN", "CC", "CV", "CR", "CP", "BATTery", "DCR", "TRANsient", "LIST", NULL };
+static const char *const KW_BOOT_S[] = { "MAIN", "CC", "CV", "CR", "CP", "BATT", "DCR", "TRAN", "LIST" };
 
 // ###################################### parameters #############################################
 
@@ -397,19 +404,20 @@ static int xCmdTranModeSet(scpi_t *c, const scpi_val_t *v, int n)
     if (s_ctrl->tran.mode != eNext) {
         (void)el15_ctrl_set_load(s_ctrl, false); // P1: force Load OFF when switching transient mode
         s_ctrl->tran.mode = eNext;
+        vPersistSeq();
     }
     return 0;
 }
 static int xCmdTranModeQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", KW_TMODE_S[s_ctrl->tran.mode]); return 0; }
-static int xCmdTranASet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->tran.level_a_a = v[0].d; return 0; }
+static int xCmdTranASet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->tran.level_a_a = v[0].d; vPersistSeq(); return 0; }
 static int xCmdTranAQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.level_a_a, 4U); return 0; }
-static int xCmdTranBSet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->tran.level_b_a = v[0].d; return 0; }
+static int xCmdTranBSet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->tran.level_b_a = v[0].d; vPersistSeq(); return 0; }
 static int xCmdTranBQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.level_b_a, 4U); return 0; }
-static int xCmdTranFreqSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->tran.freq_hz = v[0].d; return 0; }
+static int xCmdTranFreqSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->tran.freq_hz = v[0].d; vPersistSeq(); return 0; }
 static int xCmdTranFreqQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.freq_hz, 2U); return 0; }
-static int xCmdTranDutySet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->tran.duty_pct = v[0].d; return 0; }
+static int xCmdTranDutySet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->tran.duty_pct = v[0].d; vPersistSeq(); return 0; }
 static int xCmdTranDutyQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.duty_pct, 2U); return 0; }
-static int xCmdTranPwSet(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->tran.pwidth_s = v[0].d; return 0; }
+static int xCmdTranPwSet(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->tran.pwidth_s = v[0].d; vPersistSeq(); return 0; }
 static int xCmdTranPwQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.pwidth_s, 4U); return 0; }
 static int xCmdTranStatQry(scpi_t *c, const scpi_val_t *v, int n)
 {
@@ -457,6 +465,7 @@ static int xCmdListCntSet(scpi_t *c, const scpi_val_t *v, int n)
     (void)c; (void)n;
     if (s_ctrl->list.running) return -221; // P1: reject sequence mutation while running
     s_ctrl->list.count = (uint8_t)v[0].i;
+    vPersistSeq();
     return 0;
 }
 static int xCmdListCntQry(scpi_t *c, const scpi_val_t *v, int n)
@@ -470,6 +479,7 @@ static int xCmdListRepSet(scpi_t *c, const scpi_val_t *v, int n)
     (void)c; (void)n;
     if (s_ctrl->list.running) return -221;
     s_ctrl->list.repeat = (uint16_t)v[0].i;
+    vPersistSeq();
     return 0;
 }
 static int xCmdListRepQry(scpi_t *c, const scpi_val_t *v, int n)
@@ -492,6 +502,7 @@ static int xCmdListStepSet(scpi_t *c, const scpi_val_t *v, int n)
     s_ctrl->list.steps[u8Idx].func     = eFunc;
     s_ctrl->list.steps[u8Idx].level    = fLvl;
     s_ctrl->list.steps[u8Idx].dwell_ms = u32Dw;
+    vPersistSeq();
     return 0;
 }
 static int xCmdListStepQry(scpi_t *c, const scpi_val_t *v, int n)
@@ -837,7 +848,7 @@ static int xCmdBootSet(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdBootQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    uint8_t u8M = (s_ctrl && s_ctrl->boot_mode < 7U) ? s_ctrl->boot_mode : 0U;
+    uint8_t u8M = (s_ctrl && s_ctrl->boot_mode < 9U) ? s_ctrl->boot_mode : 0U;
     vScpiReply(psC, "%s", KW_BOOT_S[u8M]);
     return 0;
 }

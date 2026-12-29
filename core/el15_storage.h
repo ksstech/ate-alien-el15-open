@@ -19,6 +19,7 @@ extern "C" {
 #define el15LOG_MAX_EVENT_REC   512U  // 4 KiB circular freestanding error/fault ring
 #define el15SETTINGS_MAGIC_V2   0x454C5332UL // Legacy "ELS2" (double fields, auto-migrated on read)
 #define el15SETTINGS_MAGIC      0x454C5333UL // Current "ELS3" (float fields)
+#define el15SEQ_MAGIC           0x31515345UL // "ESQ1" (/cfg/seq.bin TRAN + LIST persistence)
 #define el15WEB_MAGIC           0x42455745UL // "EWEB" 12-byte header prefix in /web/app.gz
 #define el15WEB_MAX_BYTES       65536UL      // 64 KiB max gzipped web bundle (preserves OTA/log headroom)
 #define el15WEB_READ_MAX        256U         // Max bytes per SYST:WEB:READ? reply (512 hex chars)
@@ -60,6 +61,29 @@ typedef struct {
     uint8_t  u8BtFailsafeOff;
     uint32_t u32Crc32;
 } el15_settings_t;
+
+// Compact CRC32-protected TRAN & LIST sequence step (/cfg/seq.bin, ESQ1 layout)
+typedef struct {
+    uint8_t  u8Func;      // el15_func_e (0..3)
+    uint8_t  au8Pad[3];
+    float    fLevel;      // A / V / Ohm / W
+    uint32_t u32Dwell_ms; // 50..86400000 ms
+} el15_seq_step_t;
+
+// Persistent TRAN & LIST configuration (/cfg/seq.bin; excludes volatile runtime fields and timer_dur_ms)
+typedef struct {
+    uint32_t        u32Magic;      // el15SEQ_MAGIC ("ESQ1")
+    uint8_t         u8TranMode;    // el15_tran_mode_e (0..2)
+    uint8_t         u8ListCount;   // 1..16
+    uint16_t        u16ListRepeat; // 0..9999
+    float           fTranA_A;
+    float           fTranB_A;
+    float           fTranFreq_Hz;
+    float           fTranDuty_pct;
+    float           fTranPw_s;
+    el15_seq_step_t asSteps[EL15_LIST_MAX_STEPS];
+    uint32_t        u32Crc32;
+} el15_seq_cfg_t;
 
 // 24-byte CRC-8 binary session sample record
 typedef struct {
@@ -120,6 +144,12 @@ int     xEl15StorageLoadProfiles(el15_storage_t *psSt, el15_prof_store_t *psProf
 // Persistent CRC32 instrument settings (/cfg/settings.bin)
 int     xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg);
 int     xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg);
+
+// Persistent CRC32 TRAN & LIST configuration (/cfg/seq.bin, P1 load-OFF gated)
+int     xEl15StorageSaveSeq(el15_storage_t *psSt, const el15_seq_cfg_t *psSeq);
+int     xEl15StorageLoadSeq(el15_storage_t *psSt, el15_seq_cfg_t *psSeq);
+int     xEl15StorageSaveSeqCtrl(el15_storage_t *psSt, const el15_ctrl_t *psCtrl);
+int     xEl15StorageLoadSeqCtrl(el15_storage_t *psSt, el15_ctrl_t *psCtrl);
 
 // Persistent session telemetry log (/log/session.bin)
 int     xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec);
