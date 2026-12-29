@@ -16,7 +16,7 @@ Every command, address, and expected response in this document is verified again
 
 > [!IMPORTANT]
 > **Current Firmware Scope (`v0.2.0`):**
-> - **Working and live-verified on two independent EL15 HW 2.0 units (`JD9853` `0x985300` & `ST7789V` `0x858552`):** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware version (`HW 2.0`) and factory serial in `*IDN?` and `DIAG`, color LCD auto-detect, high-legibility 16-screen Focus-Ring UI (`Md10x16` minimum font, `Lg14x24` / `XL 18×30` hero numerals, 4-decimal auto-ranging current `0.0000A -> 10.000A`, non-blocking strip-sliced `200 Hz` rendering `P4-RT-01`), 9-button keypad, factory-calibrated voltmeter and dual-bank ammeter (OEM Sector `501`, adaptive `1200/2000 SPS` MUX-settle discard), active load regulation (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, 2-step `DCR` pulse, `93 W` sustained thermal soak with automatic fan ramp `0 → 3`) using composite `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502`), live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` protection trips (`0x0FFF0000` hard-OFF), heatsink NTC temperature, `4 kHz` cooling fan PWM (`PA9`) and piezo buzzer (`PA10`), `304 KiB` LittleFS persistent settings, 8 profiles, and P1-safe RAM-buffered session logging (`G-07`), USB-C CDC SCPI, Bluetooth (`BLE FFF0` + Classic `SPP`) SCPI + optional `atk-xtool` compatibility, on-device Context & SCPI Help, and hands-free SCPI OTA ([README.md](../README.md#L9-L13)).
+> - **Working and live-verified on two independent EL15 HW 2.0 units (`JD9853` `0x985300` & `ST7789V` `0x858552`):** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware version (`HW 2.0`) and factory serial in `*IDN?` and `DIAG`, color LCD auto-detect, high-legibility 18-screen Focus-Ring UI (`Md10x16` minimum font, `Lg14x24` / `XL 18×30` hero numerals, 4-decimal auto-ranging current `0.0000A -> 10.000A`, non-blocking strip-sliced `200 Hz` rendering `P4-RT-01`, including `TRAN` & `LIST` screens), 9-button keypad, factory-calibrated voltmeter and dual-bank ammeter (OEM Sector `501`, adaptive `1200/2000 SPS` MUX-settle discard), active load regulation (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, 2-step `DCR` pulse, `93 W` sustained thermal soak with automatic fan ramp `0 → 3`) using composite `PA4/PA5` coarse + inverting fine vernier DAC (OEM Sector `502`), `TRACe:*` waveform export, `TRANsient:*` pulse mode, `LIST:*` `1..16`-step sequences & `SOURce:TIMer` auto-stop, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` protection trips (`0x0FFF0000` hard-OFF), heatsink NTC temperature, `4 kHz` cooling fan PWM (`PA9`) and piezo buzzer (`PA10`), `304 KiB` LittleFS persistent settings, 8 profiles, and P1-safe RAM-buffered session logging (`G-07`), USB-C CDC SCPI, Bluetooth (`BLE FFF0` + Classic `SPP`) SCPI + optional `atk-xtool` compatibility, on-device Context & SCPI Help, and hands-free SCPI OTA ([README.md](../README.md#L9-L13)).
 > - **Pending:** Full `150 W` thermal soak test (verified up to `93 W` on `100 W` PSU channel).
 > - **Hardware Revision Note:** `v0.2.0` is live-verified on **HW 2.0 (`LTD2220` ADC)**. **HW 1.x (`SC1641` ADC)** auto-detection is implemented from verified disassembly ([docs/DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md#L10-L15)) and host unit tests, but is **unverified on physical HW 1.x silicon**.
 
@@ -140,7 +140,7 @@ Do all compilation and automated self-tests **before** connecting the EL15.
    make test
    ```
    **What you should see:**
-   - All `16` C test suites pass (`17` with `EL15_PERF=1`) under AddressSanitizer and UndefinedBehaviorSanitizer (`ASan/UBSan`).
+   - All `19` C test suites pass (`20` with `EL15_PERF=1`) under AddressSanitizer and UndefinedBehaviorSanitizer (`ASan/UBSan`).
    - The mock backup prints: `Verified mock backup saved to build/mock_backup:` with `Flash: 1024 KB, SRAM: 224 KB` ([Makefile](../Makefile#L68-L70)).
 4. Cross-compile both the **Stage 0 Flash Dumper** and the **Open Firmware** (or download pre-built checksummed `arm-gnu-toolchain-14.2.rel1` binaries from [GitHub Releases](https://github.com/ksstech/ate-alien-el15-open/releases)):
    ```bash
@@ -149,8 +149,8 @@ Do all compilation and automated self-tests **before** connecting the EL15.
 
    **What you should see** (pinned CI `arm-gnu-toolchain-14.2.rel1`, zero compiler/linker warnings):
    - `build/el15_dumper.atk` — tiny read-only Stage 0 Flash dumper (`3,524 B` raw / `3,537 B` `.atk`, `63` chunks).
-   - `build/el15_open.bin` — raw open firmware binary (`112,668 B` / `110.0 KiB` CI `14.2.rel1`, or `112,228 B` local GCC `16.2`; fits inside the `124 KiB` Zero-Wait Flash slot with `14.0 KiB` free) ([Makefile](../Makefile#L105-L118)).
-   - `build/el15_open.atk` — `.atk`-wrapped open firmware for initial DFU install (`112,681 B`, `2,012` chunks).
+   - `build/el15_open.bin` — raw open firmware binary (`122,520 B` / `119.6 KiB` CI `14.2.rel1`, or `122,236 B` local GCC `16.2`; fits inside the `124 KiB` Zero-Wait Flash slot with `4,456 B` / `4.35 KiB` free) ([Makefile](../Makefile#L105-L118)).
+   - `build/el15_open.atk` — `.atk`-wrapped open firmware for initial DFU install (`122,533 B`, `2,188` chunks).
 5. Verify that both `.atk` images build valid DFU frames (no hardware touched):
    - **macOS / Linux:**
      ```bash
@@ -321,7 +321,7 @@ Check that `Flash:` reports `1024 KB` and `SRAM:` reports `224 KB`.
    - **Windows (PowerShell):** `py tools\el15_flash.py flash build\el15_open.atk`
 
    **What you should see:**
-   - Header accepted (`AF 11`), Flash erased (`AF 12`), progress counter climbing to `100.0%` (`2,012` chunks, takes about 15–20 seconds), commit (`AF 14`), and `Verify status: 0x00 (0x00/0x90 = OK)` + `Done.`.
+   - Header accepted (`AF 11`), Flash erased (`AF 12`), progress counter climbing to `100.0%` (`2,188` chunks, takes about 15–20 seconds), commit (`AF 14`), and `Verify status: 0x00 (0x00/0x90 = OK)` + `Done.`.
    - **Do not unplug USB-C until `Done.` appears.**
 4. **Wait 4–5 seconds** as the EL15 reboots automatically.
    - **Why 4–5 seconds on first boot?** On the very first boot of a newly converted unit, the firmware automatically formats the verified-empty `304 KiB` LittleFS partition (`0x08062000..0x080ADFFF`) before enumerating USB-CDC. Subsequent boots take `< 1 s`.
@@ -341,7 +341,7 @@ The EL15 has **9 physical buttons** (non-touch screen) ([docs/GUI_MENU.md](GUI_M
 | Button | Short Press | Long Press (`>= 1.0 s`) |
 | --- | --- | --- |
 | **`⚙` (Gear)** | Open / close `MENU` (`2 × 4` tile grid) | Open **2-page Context Help** for the highlighted item (on Page 2, press `OK` for the **9-category SCPI Help Matrix**) |
-| **`⌂` (Home)** | Return to active operating screen (`MAIN`/`LOAD`/`BATT`/`DCR`) | Turn display backlight OFF immediately (any key wakes) |
+| **`⌂` (Home)** | Return to active operating screen (`MAIN`/`LOAD`/`BATT`/`DCR`/`TRAN`/`LIST`) | Turn display backlight OFF immediately (any key wakes) |
 | **`↩` (Back)** | Go 1 level up / cancel edit popover / exit `GRAPHS` pause | — |
 | **`⏻` (Power)** | Emergency Load OFF (from any screen) / Load ON (`LOAD`/`BATT`) | Lock / unlock front-panel keypad (`LCK`) |
 | **`▲ ▼ ◀ ▶`** | Move the **2 px cyan Focus Ring** / change digits or pan graphs (hold to auto-repeat) | — |
@@ -488,7 +488,7 @@ Because open firmware never overwrites the stock DFU bootloader (`0x080C8000..0x
 
 ## Where to Go Next
 - **Full SCPI Command List:** [docs/scpi/command-reference.md](scpi/command-reference.md)
-- **Complete 16-Screen UI & Button Map:** [docs/GUI_MENU.md](GUI_MENU.md) and live hardware screenshots in [docs/screenshots/](screenshots/)
+- **Complete 18-Screen UI & Button Map:** [docs/GUI_MENU.md](GUI_MENU.md) and live hardware screenshots in [docs/screenshots/](screenshots/)
 - **Calibration & Live Bench Verification:** [docs/CALIBRATION_AND_VERIFICATION.md](CALIBRATION_AND_VERIFICATION.md)
 - **Hardware Pinout & Flash Memory Map:** [docs/HARDWARE_MAP.md](HARDWARE_MAP.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 - **Host Simulator (Test SCPI Without Hardware):** Run `make sim` to start a local SCPI-RAW TCP server on `127.0.0.1:5025` ([Makefile](../Makefile#L75-L76)).

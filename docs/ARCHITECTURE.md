@@ -17,12 +17,12 @@
 
 Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `EOPB0 = 0xFE`) and `v2_seg1.bin` disassembly ([DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md), [el15_flash_nzw.h](../bsp/at32f403a/el15_flash_nzw.h)):
 - With `224 KiB` SRAM enabled (`EOPB0`), `0x08000000..0x0801FFFF` (`128 KiB`) is **Zero-Wait (ZW)** Flash (full `240 MHz` speed) and `0x08020000..0x080FFFFF` (`896 KiB`) is **Non-Zero-Wait (NZW)** Flash.
-- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete `v0.2.0` open firmware (**pinned CI `14.2.rel1`:** `112,668 B` / `110.0 KiB` with `ATK_PROTO=1`, `110,856 B` / `108.3 KiB` with `ATK_PROTO=0`; **local GCC `16.2`:** `112,228 B` / `110,436 B`) fits inside the **`124 KiB` (`126,976 B`) ZW app slot** with **`14,308 B` (`14.0 KiB`) / `16,120 B` (`15.7 KiB`) free** (CI `14.2.rel1`) using `-flto=auto`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, strip-sliced UI rendering (`P4-RT-01`), and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
+- Auto-detecting HW 1.x (`SC1641`) vs HW 2.x (`LTD2220`) on `SPI4` eliminates duplicate firmware images; the complete open firmware (**pinned CI `14.2.rel1`:** `122,520 B` / `119.6 KiB` with `ATK_PROTO=1`, `120,704 B` / `117.9 KiB` with `ATK_PROTO=0`; **local GCC `16.2`:** `122,236 B` / `120,504 B`) fits inside the **`124 KiB` (`126,976 B`) ZW app slot** with **`4,456 B` (`4.35 KiB`) / `6,272 B` (`6.1 KiB`) free** (CI `14.2.rel1`) using `-flto=auto`, hardware `fpv4-sp-d16` `float` (`0 B` soft-FP64; `40 B` `libgcc.a` total), error-feedback 64-bit integer `Ah`/`Wh` integrators, 120-rule lossless BPE help compression, compact SCPI descriptors, strip-sliced UI rendering (`P4-RT-01`), and `.ramfunc` cleanly separated from `.data` via ELF `PHDRS` (zero RWX linker warnings).
 
 | Region | Address Range | Size | Wait States | Owner / Purpose |
 | --- | --- | --- | --- | --- |
 | **Stage-1 Boot Stub** | `0x08000000..0x08000FFF` | `4 KiB` | ZW | **PROTECTED** — Jumps to `0x080C8000` DFU / `0x08001000` app |
-| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` (`110.0 KiB` `ATK=1` / `108.3 KiB` `ATK=0` CI `14.2.rel1`) | ZW (100% speed) | Real-time safety, control, SCPI, `atk-xtool`, USB-CDC, BT, strip-sliced 16-screen XMC UI, BPE Help, RAM session logger, HW 1.x/2.x auto-detect |
+| **Open Firmware App** | `0x08001000..0x0801FFFF` | `124 KiB` (`119.6 KiB` `ATK=1` / `117.9 KiB` `ATK=0` CI `14.2.rel1`) | ZW (100% speed) | Real-time safety, control (`CC/CV/CR/CP/BATT/DCR/TRAN/LIST/TIM`), SCPI (`TRACe:*`), `atk-xtool`, USB-CDC, BT, strip-sliced 18-screen XMC UI, BPE Help, RAM session logger, HW 1.x/2.x auto-detect |
 | **Stock `seg2` (Untouched)** | `0x08020000..0x08061FFF` | `264 KiB` | NZW | Preserved untouched (reclaimable if expanded `.rodata` / LittleFS needed; see [GROUP_B_FEASIBILITY.md](GROUP_B_FEASIBILITY.md)) |
 | **LittleFS + OTA Staging + Logs** | `0x08062000..0x080ADFFF` | **`304 KiB`** (`152 × 2 KiB` sectors) | NZW | Verified `0xFF`-empty window for zero-heap `littlefs` (`-DLFS_NO_MALLOC`): `/cfg/settings.bin` (`ELS3` with `ELS2` migration), `/cfg/profiles.bin`, `/log/*`, `/ota/stage.bin` |
 | **OEM NV + Guard Window** | `0x080AE000..0x080C7FFF` | `104 KiB` | NZW | **PROTECTED** — OEM NV (`0x080AF000`) & guard below DFU |
@@ -30,7 +30,7 @@ Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `E
 | **OEM Calibration & Unit ID** | `0x080D1000..0x080FFFFF` | `188 KiB` | NZW | **STRICTLY PROTECTED / READ-ONLY** — Factory ADC cal (sector `501` @ `0x080FA800`), DAC cal (sector `502` @ `0x080FB000`), and Unit ID (sector `511` @ `0x080FF800`) |
 
 **Internal SRAM (`224 KiB` = `229,376 B`, `0x20000000..0x20037FFF`, `0 B` heap):**
-- `.ramfunc` (`780 B` at `0x20000000`) + `.data` (`268 B`) + `.bss` (`164,496 B` incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta`, `10,240 B` strip buffer, `6,168 B` RAM session logger `g_sSessLog`, `20 B` strip-frame state `g_sUiFrame`, dedicated `256 B` OTA LittleFS cache, and `8 KiB` guaranteed stack `._user_stack`) = **`165,544 B` (`161.7 KiB`, `72.2%`) used**, **`63,832 B` (`62.3 KiB`, `27.8%`) free** up to `_estack = 0x20038000` (`EL15_PERF=0`; `+120 B` when `EL15_PERF=1`).
+- `.ramfunc` (`780 B` at `0x20000000`) + `.data` (`288 B`) + `.bss` (`156,620 B` incl. `124 KiB` shared live+freeze plot / OTA union `g_uHistOta`, `10,240 B` strip buffer, `6,168 B` RAM session logger `g_sSessLog`, `20 B` strip-frame state `g_sUiFrame`, `TRAN`/`LIST` state, and dedicated `256 B` OTA LittleFS cache) + `._user_stack` (`8,196 B`) = **`165,884 B` (`162.0 KiB`, `72.3%`) used**, **`63,492 B` (`62.0 KiB`, `27.7%`) free** up to `_estack = 0x20038000` (`EL15_PERF=0`; `+120 B` when `EL15_PERF=1`).
 
 > **P1/P2 Flash Write Rule (AT32F403A AN0023):** AT32F403A has no hardware Read-While-Write (RWW) across internal Flash. All NZW erase/program functions and SRAM OTA commit execute strictly from `.ramfunc` in SRAM with per-sector WDT reload and Load forced OFF.
 
@@ -135,17 +135,17 @@ Verified from live Stage 0 `1,024 KiB` Flash backup (`0x1FFFF7E0 = 1024 KiB`, `E
 - **Interrupt-driven / DMA everywhere:** `USART1` (BT) TX/RX DMA + IDLE IRQ, `USBD` endpoint IRQ, `DAC`+`DMA1`+`TMR7` for waveform/LIST/DT generation, `LCD` DMA updates.
 - **Super-loop + prioritized ISR architecture** (or lightweight cooperative tickless scheduler) — avoids RTOS context-switch overhead while keeping hard real-time jitter < 5 µs for safety & control!
 
-### P4 — Efficiency (Verified `v0.2.0` Static Sizing)
+### P4 — Efficiency (Verified Static Sizing)
 - **SRAM usage** (of verified `224 KiB` = `229,376 B` SRAM, matching Section 0):
   - Shared `g_uHistOta` union (`60 KiB` live 2-tier history ring + `60 KiB` `PLOT HOLD` freeze snapshot, aliased safely with `124 KiB` SRAM OTA commit buffer while load is OFF): **`126,976 B` (`124.0 KiB`)**
   - Direct XMC LCD strip buffer (`320 × 16` RGB565, Option A): **`10,240 B` (`10.0 KiB`)**
-  - Guaranteed main stack (`._user_stack`): **`8,192 B` (`8.0 KiB`)**
+  - Guaranteed main stack (`._user_stack`): **`8,196 B` (`8.0 KiB`)**
   - P1-safe RAM session log producer (`g_sSessLog`, `256 × 24 B` records + header): **`6,168 B` (`6.0 KiB`)**
-  - Transport rings (`USB` + `BT`), SCPI contexts (`2` channels, `16`-deep error queues), LittleFS static buffers (`-DLFS_NO_MALLOC`), dedicated `256 B` OTA cache, `.ramfunc` (`780 B`), `.data` (`268 B`), UI state (`g_sUiFrame = 20 B`), and control/profile/cal structs: **`13,968 B` (`13.6 KiB`)**
-  - **Total verified static SRAM (`EL15_PERF=0`):** **`165,544 B` (`161.7 KiB`, `72.2%`)** — zero heap, **`63,832 B` (`62.3 KiB`) free** (`+120 B` when `EL15_PERF=1`).
+  - Transport rings (`USB` + `BT`), SCPI contexts (`2` channels, `16`-deep error queues), LittleFS static buffers (`-DLFS_NO_MALLOC`), dedicated `256 B` OTA cache, `.ramfunc` (`780 B`), `.data` (`288 B`), UI state (`g_sUiFrame = 20 B`), and control/`TRAN`/`LIST`/profile/cal structs: **`14,304 B` (`14.0 KiB`)**
+  - **Total verified static SRAM (`EL15_PERF=0`):** **`165,884 B` (`162.0 KiB`, `72.3%`)** — zero heap, **`63,492 B` (`62.0 KiB`) free** (`+120 B` when `EL15_PERF=1`).
 - **Flash usage** (of `124 KiB` = `126,976 B` ZW app slot, matching Section 0):
-  - **Pinned CI `14.2.rel1` (`EL15_PERF=0`):** **`112,668 B` (`110.0 KiB`, `14.0 KiB` free)** with `ATK_PROTO=1`, **`110,856 B` (`108.3 KiB`, `15.7 KiB` free)** with `ATK_PROTO=0` (`113,504 B` with `EL15_PERF=1`; `el15_dumper.bin = 3,524 B`).
-  - **Local GCC `16.2` (`EL15_PERF=0`):** **`112,228 B` (`109.6 KiB`, `14.4 KiB` free)** with `ATK_PROTO=1`, **`110,436 B` (`107.8 KiB`, `16.2 KiB` free)** with `ATK_PROTO=0`.
+  - **Pinned CI `14.2.rel1` (`EL15_PERF=0`):** **`122,520 B` (`119.6 KiB`, `4,456 B` / `4.35 KiB` free)** with `ATK_PROTO=1`, **`120,704 B` (`117.9 KiB`, `6,272 B` / `6.1 KiB` free)** with `ATK_PROTO=0` (`123,372 B` with `EL15_PERF=1`; `el15_dumper.bin = 3,524 B`).
+  - **Local GCC `16.2` (`EL15_PERF=0`):** **`122,236 B` (`119.4 KiB`, `4,740 B` / `4.63 KiB` free)** with `ATK_PROTO=1`, **`120,504 B` (`117.7 KiB`, `6,472 B` / `6.3 KiB` free)** with `ATK_PROTO=0`.
 
 ---
 
@@ -157,7 +157,7 @@ Because this repository's primary deliverable is the EL15 firmware itself, keepi
 ate-alien-el15-open/
 ├── Makefile                 # Dual-target: ASan/UBSan host tests/sim/bench + AT32F403A ELF/BIN/ATK
 ├── app/                     # Bare-metal firmware entrypoint & super-loop (el15_main.c)
-├── core/                    # Pure C11: el15_{safety,ctrl,cal,rx_ring,profile,disp_pwr,hist,
+├── core/                    # Pure C11: el15_{safety,ctrl,cal,tran,rx_ring,profile,disp_pwr,hist,
 │                            #           adc_drv,storage,sess_log,perf,ota,help}
 ├── proto/                   # el15_scpi (built on third_party/scpi) + el15_atk_proto
 ├── ui/                      # el15_ui + el15_gfx_strip + el15_plot_ctrl + 2-bit AA fonts
@@ -203,4 +203,4 @@ No custom application firmware may be flashed until a verified backup of the dev
 ---
 
 ## 6. Living Backlog & Roadmap
-For completed bring-up milestones, verified hardware gates, and planned post-`v0.2.0` features (`TRACe:DATA?`, `TRANsient:*`, `LIST:*` / `SOURce:TIMer`, optional Ed25519 OTA signing, and `150 W` / HW 1.x checks), see [docs/TODO.md](TODO.md).
+For completed bring-up milestones (including `TRACe:*`, `TRANsient:*`, and `LIST:*` / `SOURce:TIMer`), verified hardware gates, and remaining backlog items (optional Ed25519 OTA signing, Group B NZW expansion trigger, and `150 W` / HW 1.x checks), see [docs/TODO.md](TODO.md).
