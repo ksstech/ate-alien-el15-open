@@ -104,8 +104,8 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 Unified inline stepper on editable rows (`Bluetooth`, `BT Disconnect Failsafe`, `Kelvin Sense`): `◀ / ▶` steps the draft value in RAM (highlighted amber inside `◀ ... ▶` chevrons, zero Flash writes), `OK` commits and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts cleanly.
 - `USB-CDC SCPI`: `ON` (always active on USB-C data, read-only)
 - `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`) — `◀/▶` step, `OK` save
-- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,892 B` CI `14.2.rel1` / `1,784 B` local] / `56 B` RAM)
-- `BT Name`: configured via `SYST:COMM:BLE:NAME` (up to 9 chars, default `EL15`)
+- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.7 KiB` Flash [`1,780 B` CI `14.2.rel1` / `1,768 B` local] / `56 B` RAM)
+- `BT Name`: configured via `SYST:COMM:BLE:NAME` (up to 9 chars, default `EL15`; applies immediately via `AT+RESET` and persists in LittleFS)
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety default) — `◀/▶` step, `OK` save
 - `Kelvin Sense`: `2-Wire (INT)` / `4-Wire (EXT)` (`VOLT:SENS`) — `◀/▶` step, `OK` save
 

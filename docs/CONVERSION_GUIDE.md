@@ -140,8 +140,8 @@ Do all compilation and automated self-tests **before** connecting the EL15.
    make test
    ```
    **What you should see:**
-   - All `19` C test suites pass (`20` with `EL15_PERF=1`) under AddressSanitizer and UndefinedBehaviorSanitizer (`ASan/UBSan`).
-   - The mock backup prints: `Verified mock backup saved to build/mock_backup:` with `Flash: 1024 KB, SRAM: 224 KB` ([Makefile](../Makefile#L68-L70)).
+   - All `20` C test suites pass (`21` with `EL15_PERF=1`) under AddressSanitizer and UndefinedBehaviorSanitizer (`ASan/UBSan`), plus `tools/test_web_e2e.py` passes.
+   - The mock backup prints: `Verified mock backup saved to build/mock_backup:` with `Flash: 1024 KB, SRAM: 224 KB` ([Makefile](../Makefile#L68-L71)).
 4. Cross-compile both the **Stage 0 Flash Dumper** and the **Open Firmware** (or download pre-built checksummed `arm-gnu-toolchain-14.2.rel1` binaries from [GitHub Releases](https://github.com/ksstech/ate-alien-el15-open/releases)):
    ```bash
    make arm-all
@@ -149,8 +149,8 @@ Do all compilation and automated self-tests **before** connecting the EL15.
 
    **What you should see** (pinned CI `arm-gnu-toolchain-14.2.rel1`, zero compiler/linker warnings):
    - `build/el15_dumper.atk` — tiny read-only Stage 0 Flash dumper (`3,524 B` raw / `3,537 B` `.atk`, `63` chunks).
-   - `build/el15_open.bin` — raw open firmware binary (`122,684 B` / `119.8 KiB` CI `14.2.rel1`, or `122,344 B` local GCC `16.2`; fits inside the `124 KiB` Zero-Wait Flash slot with `4,292 B` / `4.19 KiB` free) ([Makefile](../Makefile#L105-L118)).
-   - `build/el15_open.atk` — `.atk`-wrapped open firmware for initial DFU install (`122,697 B`, `2,191` chunks).
+   - `build/el15_open.bin` — raw open firmware binary (`123,248 B` / `120.4 KiB` CI `14.2.rel1`, or `122,948 B` local GCC `16.2`; fits inside the `124 KiB` Zero-Wait Flash slot with `3,728 B` / `3.64 KiB` free) ([Makefile](../Makefile#L110-L121)).
+   - `build/el15_open.atk` — `.atk`-wrapped open firmware for initial DFU install (`123,261 B`, `2,201` chunks).
 5. Verify that both `.atk` images build valid DFU frames (no hardware touched):
    - **macOS / Linux:**
      ```bash
@@ -321,14 +321,14 @@ Check that `Flash:` reports `1024 KB` and `SRAM:` reports `224 KB`.
    - **Windows (PowerShell):** `py tools\el15_flash.py flash build\el15_open.atk`
 
    **What you should see:**
-   - Header accepted (`AF 11`), Flash erased (`AF 12`), progress counter climbing to `100.0%` (`2,191` chunks, takes about 15–20 seconds), commit (`AF 14`), and `Verify status: 0x00 (0x00/0x90 = OK)` + `Done.`.
+   - Header accepted (`AF 11`), Flash erased (`AF 12`), progress counter climbing to `100.0%` (`2,201` chunks, takes about 15–20 seconds), commit (`AF 14`), and `Verify status: 0x00 (0x00/0x90 = OK)` + `Done.`.
    - **Do not unplug USB-C until `Done.` appears.**
 4. **Wait 4–5 seconds** as the EL15 reboots automatically.
    - **Why 4–5 seconds on first boot?** On the very first boot of a newly converted unit, the firmware automatically formats the verified-empty `304 KiB` LittleFS partition (`0x08062000..0x080ADFFF`) before enumerating USB-CDC. Subsequent boots take `< 1 s`.
    - **What you should see on the EL15 LCD:**
      - The color IPS screen lights up cleanly in landscape orientation on the **`MAIN / STANDBY`** screen (`IDLE`, `USB`, `BLE`, `2W`, `OFF`, heatsink temperature, passive voltmeter `0.000 V`, `PROF ◀ P0: DEFAULT CC ▶`, and bottom `OxP 62V 12.5A 153W 85°C` summary).
      - The cooling fan stays **OFF** at idle.
-     - Factory calibration and unit identity are loaded read-only from sectors `501` (`0x080FA800`), `502` (`0x080FB000`), and `511` (`0x080FF800`) ([app/el15_main.c](../app/el15_main.c#L1421-L1448)).
+     - Factory calibration and unit identity are loaded read-only from sectors `501` (`0x080FA800`), `502` (`0x080FB000`), and `511` (`0x080FF800`) ([app/el15_main.c](../app/el15_main.c#L1748-L1774)).
 
 ---
 
@@ -406,11 +406,20 @@ Try these two quick checks on the EL15:
 
 ### Step 5.3 — Verify Bluetooth (Optional)
 
-By default, Bluetooth is enabled at boot ([core/el15_ctrl.c](../core/el15_ctrl.c#L163)):
+By default, Bluetooth is enabled at boot ([core/el15_ctrl.c](../core/el15_ctrl.c#L211)):
 - **BLE device name:** `EL15_BLE` (GATT service `0xFFF0` advertised; `0xFFF1` notify + write-without-response, `0xFFF3` write-without-response; `0xFFF2` is read/notify only)
 - **Classic BT SPP name:** `EL15_SPP`
-- You can toggle Bluetooth ON/OFF on the device under **`MENU → COMM → Bluetooth`** or via SCPI (`SYST:COMM:BLE:ENAB 1|0`).
+- You can toggle Bluetooth ON/OFF on the device under **`MENU → COMM → Bluetooth`** or via SCPI (`SYST:COMM:BLE:ENAB 1|0`), and assign a custom `1..9`-char name (`SYST:COMM:BLE:NAME "EL15_1"`, applied immediately via `AT+RESET` and persisted in LittleFS).
 - Sending plain ASCII SCPI lines (ending in `\n`) over BLE `FFF3` (or `FFF1`) or Classic SPP returns SCPI replies on `FFF1` notify; if compiled with `ATK_PROTO=1` (default), the stock `atk-xtool` app binary frames (`0xAF...`) are auto-detected on the same channel.
+
+### Step 5.4 — Open the Zero-Install WebBLE / Web Serial Console (Optional)
+
+1. Open https://ksstech.github.io/ate-alien-el15-open/ in **Chrome/Edge** (WebBLE + USB-C Web Serial) or **macOS/iOS Safari + `beacio`** (WebBLE).
+2. *(Optional)* Upload the console bundle into your EL15's LittleFS (`/web/app.gz`) over USB-C so any offline browser can load the exact version stored inside the instrument:
+   ```bash
+   python3 tools/el15_web_upload.py web/console.html
+   ```
+3. For full per-OS browser setup, multi-unit naming, and troubleshooting, see [docs/WEB_AND_IOS.md](WEB_AND_IOS.md).
 
 ---
 
@@ -481,7 +490,7 @@ Because open firmware never overwrites the stock DFU bootloader (`0x080C8000..0x
 | `Verify status: 0x00 (0x00/0x90 = OK)` | Normal success code returned by HW 2.0 DFU bootloader | No action needed — both `0x00` and `0x90` indicate success. |
 | `Device ID mismatch` in `el15_flash.py` | Connected USB HID device does not have EL15 ID `07 03` | Confirm you are probing an Alientek EL15. Do **not** use `--force` on an unknown device. |
 | Pressing `⏻` shows `Select MODE first` or `SET > OxP LIMIT!` | Active screen is `MAIN` (standby) or setpoint exceeds `OVP`/`OCP`/`OPP` | Select a mode (`MODE → CC/CV/CR/CP/BATT`) and ensure setpoint is within active protection limits. |
-| `SYST:DFU` or `DIAG → ENTER DFU` reboots back into open firmware | Reset requires **`⚙`** held during startup so the Stage-1 boot stub jumps to `0x080C8000` ([app/el15_main.c](../app/el15_main.c#L1881-L1885)) | Hold **`⚙`** while triggering DFU, or unplug USB-C, hold **`⚙`**, and plug USB-C back in. |
+| `SYST:DFU` or `DIAG → ENTER DFU` reboots back into open firmware | Reset requires **`⚙`** held during startup so the Stage-1 boot stub jumps to `0x080C8000` ([app/el15_main.c](../app/el15_main.c#L2227-L2231)) | Hold **`⚙`** while triggering DFU, or unplug USB-C, hold **`⚙`**, and plug USB-C back in. |
 | Unit seems frozen or OTA failed midway | Interrupted commit or stuck state | Unplug USB-C, hold **`⚙`**, plug USB-C back in → stock DFU (`2E3C:5745`) recovers the unit every time. Re-flash `build/el15_open.atk` via [Phase 4](#phase-4--flash-the-open-firmware-first-time-install). |
 
 ---
@@ -491,4 +500,4 @@ Because open firmware never overwrites the stock DFU bootloader (`0x080C8000..0x
 - **Complete 18-Screen UI & Button Map:** [docs/GUI_MENU.md](GUI_MENU.md) and live hardware screenshots in [docs/screenshots/](screenshots/)
 - **Calibration & Live Bench Verification:** [docs/CALIBRATION_AND_VERIFICATION.md](CALIBRATION_AND_VERIFICATION.md)
 - **Hardware Pinout & Flash Memory Map:** [docs/HARDWARE_MAP.md](HARDWARE_MAP.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md)
-- **Host Simulator (Test SCPI Without Hardware):** Run `make sim` to start a local SCPI-RAW TCP server on `127.0.0.1:5025` ([Makefile](../Makefile#L75-L76)).
+- **Host Simulator (Test SCPI Without Hardware):** Run `make sim` to start a local SCPI-RAW TCP server on `127.0.0.1:5025` ([Makefile](../Makefile#L80-L81)).
