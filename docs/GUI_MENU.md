@@ -8,7 +8,7 @@
 - `⏻` — Short press: Immediate P1 Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
 - `▲` / `▼` — Move Focus Ring / Change selected digit in Popover / Change `PLOT` window (auto-repeats on hold)
 - `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace (auto-repeats on hold)
-- `OK` — Drill down / Open Digit-Edit Popover / Toggle / Save & persist to LittleFS / Acknowledge fault
+- `OK` — Short press: Drill down / Open Digit-Edit Popover / Toggle / Save & persist to LittleFS / Acknowledge fault · Long press (`>= 1.0 s` on `LIST` `STEP #` card, Load OFF): cycle step mode (`CC → CV → CR → CP`) with hardware-bound default level clamping
 
 > **Live Hardware Screenshots (`v0.1.16`):** View all 27 actual hardware photos in [`docs/screenshots/README.md`](screenshots/README.md). Early design SVG mockups are also archived in [`docs/ui/index.html`](ui/index.html) (`python3 tools/gen_ui_mockups.py`).
 
@@ -81,7 +81,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - `BATT (Capacity Test)` — enters battery discharge view with `Ah`, `Wh`, cutoff voltage
 - `DCR (Internal Resistance)` — 2-step pulse measurement returning `mΩ`
 - `TRAN (Dynamic Pulse)` — Hardware `TMR5` (`10 µs` tick) CC transient load (`CONT` `0.1–500 Hz` / `1–99%` duty, `PULS` `1 ms–10 s` one-shot, `TOGG` `A ↔ B` toggle) with 2×3 borderless cards (`MODE`, `LVL A`, `LVL B`, timing/`TRIG ▶`, `PLOT ▶`) and live `OFF`/`LVL A`/`LVL B` status pill
-- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence with repeat (`0 = INF`, `1..9999`), timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps, 2×3 borderless cards (`STEPS`, `REPEAT`, `TIMER`, `STEP #`, `LEVEL`, `DWELL`), and auto-stop wake + session log flush on completion
+- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence with repeat (`0 = INF`, `1..9999`), timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps, 2×3 borderless cards (`STEPS`, `REPEAT`, `TIMER`, `STEP #`, `LEVEL`, `DWELL`), `Hold OK >= 1.0 s` on `STEP #` (Load OFF) to cycle step mode (`CC/CV/CR/CP`) with safe default clamping, and auto-stop wake + session log flush on completion
 
 ### C. `PROTECT` Submenu (P1 — Instant Latched Trips)
 | Item | Range | Default | SCPI Equivalent |
@@ -103,7 +103,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 ### E. `COMM` Submenu
 - `USB-CDC SCPI`: `ON` (always active on USB-C data)
 - `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`)
-- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,812 B` CI `14.2.rel1` / `1,792 B` local] / `56 B` RAM)
+- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,816 B` CI `14.2.rel1` / `1,716 B` local] / `56 B` RAM)
 - `BT Mode`: `DUAL (BLE + SPP)` / `BLE Only` / `SPP Only`
 - `BT Name`: editable up to 9 chars (`SYST:COMM:BLE:NAME`, default `EL15`)
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety option)
@@ -120,7 +120,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - `Factory Reset (*RST)`: Confirmation dialog
 
 ### G. `DIAG / INFO` Submenu
-- `Model / FW / HW`: `EL15-OPEN v0.2.0`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
+- `Model / FW / HW`: `EL15-OPEN v0.3.0`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
 - `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`)
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask

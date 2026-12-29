@@ -182,10 +182,33 @@ To verify that the open firmware generalizes cleanly across individual productio
   - `3.000 A` → `2.99962 A` (`+2.62 mA` / `+0.087 %`, dual-bank)
 - **Active Modes (`12.00 V`):** `CR 20.0 Ω` → `20.016 Ω` (`+0.082 %`); `CP 10.0 W` → `9.9992 W` (`-0.008 %`); `CV 8.00 V` → `7.99896 V` (`-1.04 mV`); 2-step `DCR` pulse → `34.51 mΩ` with immediate P1 auto-OFF (`INP? = 0`); `SYST:ERR?` = `0,"No error"`.
 
+### 5.7 Attended Live Loaded Verification (`v0.3.0`): 2W vs 4W Matrix, `TRANsient:*`, `LIST:*`, `SOURce:TIMer`, `TRACe:*` & `G-07`
+Verified on HW 2.0 (`JD9853` `0x985300`) powered by `EA-PS 2342-06B CH1` with physical `4W` XT30 Kelvin sense connected to the PSU output terminals (`0` SCPI errors throughout):
+
+#### 2W (`VOLT:SENS INT`) vs 4W (`VOLT:SENS EXT`) Accuracy Matrix
+
+| `V_set` | `I_set` | `V_psu` (V) | `I_psu` (A) | `V_2W` (`ΔV` vs PSU) | `V_4W` (`ΔV` vs PSU) | `V_4W - V_2W` | `I_el15` (`ΔI` vs PSU) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `5.0` | `0.00` | `5.001` | `0.000` | `5.0443` (`+43.3 mV`) | `4.9958` (`-5.2 mV`) | `-48.5 mV` | `0.0000` (`+0.0 mA`) |
+| `5.0` | `0.50` | `5.002` | `0.497` | `5.0430` (`+41.0 mV`) | `4.9933` (`-8.7 mV`) | `-49.7 mV` | `0.4988` (`+1.8 mA`) |
+| `5.0` | `1.50` | `5.004` | `1.495` | `5.0392` (`+35.2 mV`) | `4.9895` (`-14.5 mV`) | `-49.7 mV` | `1.4975` (`+2.5 mA`) |
+| `5.0` | `3.00` | `5.002` | `2.993` | `5.0304` (`+28.4 mV`) | `4.9795` (`-22.5 mV`) | `-50.9 mV` | `2.9981` (`+5.1 mA`) |
+| `12.0` | `0.00` | `11.995` | `0.000` | `12.1195` (`+124.5 mV`) | `12.0021` (`+7.1 mV`) | `-117.4 mV` | `0.0000` (`+0.0 mA`) |
+| `12.0` | `0.50` | `11.998` | `0.498` | `12.1233` (`+125.3 mV`) | `12.0021` (`+4.1 mV`) | `-121.2 mV` | `0.4987` (`+0.7 mA`) |
+| `12.0` | `1.50` | `11.998` | `1.496` | `12.1169` (`+118.9 mV`) | `11.9984` (`+0.4 mV`) | `-118.6 mV` | `1.4975` (`+1.5 mA`) |
+| `12.0` | `3.00` | `11.998` | `2.994` | `12.1094` (`+111.4 mV`) | `11.9896` (`-8.4 mV`) | `-119.8 mV` | `2.9983` (`+4.2 mA`) |
+| `24.0` | `0.00` | `23.988` | `0.000` | `24.2375` (`+249.5 mV`) | `24.0000` (`+12.0 mV`) | `-237.5 mV` | `0.0000` (`+0.0 mA`) |
+| `24.0` | `0.50` | `23.991` | `0.499` | `24.2413` (`+250.3 mV`) | `24.0013` (`+10.3 mV`) | `-240.0 mV` | `0.4987` (`-0.3 mA`) |
+| `24.0` | `1.50` | `23.994` | `1.496` | `24.2388` (`+244.8 mV`) | `23.9975` (`+3.5 mV`) | `-241.3 mV` | `1.4974` (`+1.4 mA`) |
+| `24.0` | `3.00` | `23.993` | `2.994` | `24.2299` (`+236.9 mV`) | `23.9900` (`-3.0 mV`) | `-239.9 mV` | `2.9987` (`+4.7 mA`) |
+
+- **XT30 Hardware Divider Behavior:** Physically inserting the `XT30` 4-wire sense plug shifts the front-end divider ratio by `-1.0%` relative to the open-XT30 `2W` path. Selecting `VOLT:SENS EXT` applies OEM Sector `501` Key `3` (`sV4Wire`), tracking `V_psu` to **`+0.4 mV` (`+0.003%`) at `12 V / 1.5 A`** and **`-3.0 mV` (`-0.013%`) at `24 V / 3.0 A`**; leaving `VOLT:SENS INT` selected while the XT30 plug is inserted reads `+1.0%` high.
+- **Live Loaded `TRANsient:*` + `TRACe:*` (`12.00 V / 5.5 A`):** `CONT` `10 Hz` (`0.5 ↔ 2.5 A`, cross-bank `PA1` locked) captured `96` samples @ `200 Hz` via `TRAC:DATA? 1` (`I_min = 0.4991 A`, `I_max = 2.4980 A`); `100 Hz` (`I_psu = 1.487 A`) and `500 Hz` (`I_psu = 1.505 A`) matched the `1.50 A` 50% duty average; `PULS 50 ms` (`A → B → A`) and `TOGG` (`0.4979 A → 1.9990 A → 0.4980 A`) plus instant hard-OFF (`DAC_D12RD = 0x0FFF0000`) passed with zero faults.
+- **Live Loaded 4-Mode `LIST:*` + `SOURce:TIMer` + `G-07` (`12.00 V / 4.0 A`):** Executed `CC 0.5 A` (`0.4990 A`) → `CV 11.5 V` (`11.498 V @ 4.006 A`, `PA2` hard-OFF handover) → `CR 20 Ω` (`20.03 Ω @ 0.5992 A`) → `CP 12 W` (`11.997 W @ 0.9996 A`) with clean finite auto-stop (`0x0FFF0000`), `G-07` LittleFS summary flush (`0x0A` flags), and `48`-bucket `TRAC:DATA? 2` capture; `TIM 3 s @ 1.0 A` (`0.9996 A`) counted down `2.88 → 0.00 s` with clean auto-stop and `G-07` flush.
+
 ---
 
 ## 6. Pending Hardware Verification Scope
 The following items are not yet verified on physical hardware (**unverified**):
 1. **Full `150 W` Thermal Soak:** Verified to `93.6 W` (`EA-PS 2342-06B CH1` `100 W` channel limit); `150 W` continuous soak requires a `> 150 W` bench supply.
 2. **HW 1.x (`SC1641` / AD7793-compatible ADC) Silicon:** Auto-detection and `SC1641` register programming ([core/el15_adc_drv.c](../core/el15_adc_drv.c#L92-L118)) are verified against `v1_seg1.bin` disassembly and host unit tests (`tests/host/test_el15.c`), but have not yet been run on physical HW 1.x hardware.
-3. **4-Wire Kelvin Remote Sense (`XT30`):** Calibration curve loading (Sector `501` Key `3` and Sector `502` `cal[10..12]`) and `VOLT:SENS EXT` switching are verified in code and host tests; high-current lead-drop compensation on physical `XT30` sense leads is pending dedicated bench logging.
