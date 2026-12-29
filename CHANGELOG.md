@@ -9,6 +9,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.3.1] - 2026-12-29
+
+### Changed
+- **Unified Inline Stepper (`◀/▶` Step, `OK` Save, `↩` Cancel) Across All 10 Discrete List Options (`E5` Part A, `ui/el15_ui.{h,c}`, `app/el15_main.c`, `docs/GUI_MENU.md`, `tests/host/{test_el15,bench_el15}.c`):**
+  - Unified all 10 stepper/toggle rows across `SYSTEM` (`Brightness`, `Dim Level`, `Screen Saver`, `Buzzer`, `Boot Screen`), `COMM` (`Bluetooth`, `Link Failsafe`, `Kelvin Sense`), and `PROF_EDIT` (`Mode`, `Kelvin Sense`) onto a single zero-leak RAM staging model (`el15_inline_edit_t`): `◀/▶` steps drafts in RAM (`0` Flash writes, `0` mutations to live controller/display/profile state), `OK` commits and persists once to LittleFS (`"Use ◀▶ to step, OK to save"` toast if pressed on a clean row), and `↩` or leaving the row cancels and reverts cleanly.
+  - Added live `TMR3_CH4` backlight PWM preview while stepping `Brightness` (auto-reverted within `<= 5 ms` on cancel/nav/sleep) and live `35 ms` `PA10` piezo tone preview while stepping `Buzzer` (silent preview at `OFF`).
+  - Added 70+ visual affordances: `◀ value ▶` chevrons on focused stepper rows, high-contrast amber (`COL_WARN`) highlighting on staged drafts, dynamic footers (`◀▶ Step / OK Save / ↩ Cancel`), and `"OK TO SAVE"` header on `PROF_EDIT`.
+  - Removed redundant `EDIT_DISP_BRIG` / `EDIT_DISP_DIM` numeric popovers and deduplicated list/grid focus navigation (`bStepFocus`) and toast/persist helpers.
+- **Zero-Duplication SCPI/Focus Help & 100% Green Pill Contrast (`E5` Part B, `tools/gen_help_bpe.py`, `core/el15_help.c`, `core/el15_help_data.h`, `ui/el15_ui.c`, `app/el15_main.c`):**
+  - Removed the redundant opening `"H"` title lines across all 9 SCPI help topics and removed the `18 px` sub-header bar in `vRenderScpiTopic()`, displaying the active short topic tag (`IEEE`..`SYN`) in the Top Bar pill, expanding the viewer to **7 full visible command lines** (`y = 26 + r * 17`), and placing `start-end/total` in the footer (`7`-row paging).
+  - Deduplicated Focus Help cards (`58 -> 55`, merging `PROFILES (LOAD/EDIT)` and `PLOT (LIVE/HOLD)`, removing redundant `INSTRUMENT KEYS`, updating `MENU > MODE` to `CC..DCR, TRAN, LIST` and syncing `SYSTEM`/`COMM`/`EDIT PROFILE` cards; BPE compressed `189` items to `9,261 B`, `-468 B`, Golden FNV-1a `SCPI = 0xF1A2EF55`, `FOCUS = 0x0238F32A`).
+  - Unified `COL_DARK` text on all 4 bright-green `COL_GOOD_BG` pills (`vDrawTopBar` `"ON"`, `vRenderMode` `"CC"`, `vRenderProfiles` `"LOAD"`, `pcScreenTopTag` `"MODE"`).
+  - **Net ZW Flash Reduction & Live HW 2.0 + `VMS800S` Optical Verification:** Pinned CI `14.2.rel1` shrunk by **`-460 B` vs `v0.3.0`** to **`122,176 B`** (`ATK_PROTO=1`, **`4,800 B` / `4.69 KiB` free ZW**), **`120,360 B`** (`ATK_PROTO=0`, `6,616 B` free ZW), **`123,020 B`** (`EL15_PERF=1`), `el15_dumper.bin = 3,524 B` (local GCC `16.2.0`: `121,916 B` / `5,060 B` free ZW; SRAM `165,892 / 229,376 B`, `63,484 B` free, `libgcc.a = 40 B`, `0` RWX `LOAD`); live HW 2.0 tests confirmed zero mutation on draft/cancel/clean-`OK`, single persist on `OK`, and `VMS800S` microscope optical audit PASS across `SYSTEM` (`◀ 30 min ▶`), `COMM` (`◀ HOLD ▶`), 7-row `SCPI [SYN]`, and `MODE` dark-on-green pills (`INP? = 0`, `DAC = 0x0FFF0000`, `0,"No error"`).
+
+---
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

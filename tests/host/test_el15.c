@@ -2156,7 +2156,7 @@ static void test_trace_data_export(void)
     vEl15DispPwrInit(&sDp, 0U);
     vEl15HistInit(&sLive);
     vEl15HistInit(&sFreeze);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.0-HW2.0") == 0);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.1-HW2.0") == 0);
     vEl15ScpiBindEnv(&sP, &sDp, &sLive);
     vEl15ScpiBindTraceFreeze(&sFreeze, &bPlotPaused);
 
@@ -2330,7 +2330,7 @@ static void test_transient_mode_and_safety(void)
     vEl15CalInitDefaults(&sCal);
     el15_ctrl_init(&g_ctrl, mock_gate_off);
     vEl15TranDisarm(&sRt, &g_ctrl);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.0-HW2.0") == 0);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.1-HW2.0") == 0);
     vEl15ScpiBindTranTrigCb(bMockTranTrig, &sHw);
 
     // 1. *RST defaults & SCPI get/set/SI/MIN/MAX/DEF
@@ -2542,7 +2542,7 @@ static void test_list_and_timer_mode(void)
     el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
     assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
     vEl15OtaInit(&sOta, &sSt);
-    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.0-HW2.0") == 0);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.1-HW2.0") == 0);
     vEl15ScpiBindStorage(&sSt, &sOta);
     vEl15SessLogInit(&sLog);
 
