@@ -35,6 +35,7 @@ CORE_SRCS := \
 	core/el15_hist.c \
 	core/el15_adc_drv.c \
 	core/el15_cal.c \
+	core/el15_tran.c \
 	core/el15_storage.c \
 	core/el15_sess_log.c \
 	core/el15_perf.c \

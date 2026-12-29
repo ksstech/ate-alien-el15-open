@@ -140,6 +140,13 @@ void el15_ctrl_reset(el15_ctrl_t *c)
     c->batt_cutoff_v       = 3.0f;
     c->dcr_i1_a            = 0.5f;
     c->dcr_i2_a            = 2.0f;
+    c->tran.mode           = EL15_TRAN_CONT;
+    c->tran.level_a_a      = 0.1f;
+    c->tran.level_b_a      = 1.0f;
+    c->tran.freq_hz        = 10.0f;
+    c->tran.duty_pct       = 50.0f;
+    c->tran.pwidth_s       = 0.05f;
+    c->tran.active_lvl     = (uint8_t)EL15_TRAN_LVL_OFF;
     c->buzzer_level        = 1U;
     c->boot_mode           = 0U;
     c->panel_locked        = false;
@@ -199,6 +206,19 @@ bool bEl15CtrlHasLimitConflict(const el15_ctrl_t *c, const char **ppcMsg)
     } else if (c->opmode == EL15_OPMODE_DCR) {
         if (c->dcr_i1_a > c->safety.cfg.ocp_a + 1e-5f || c->dcr_i2_a > c->safety.cfg.ocp_a + 1e-5f) {
             if (ppcMsg) *ppcMsg = "PULSE > OCP!";
+            return true;
+        }
+    } else if (c->opmode == EL15_OPMODE_TRAN) {
+        if (c->tran.level_a_a > c->safety.cfg.ocp_a + 1e-5f || c->tran.level_b_a > c->safety.cfg.ocp_a + 1e-5f) {
+            if (ppcMsg) *ppcMsg = "TRAN > OCP!";
+            return true;
+        }
+        if (c->tran.level_a_a > EL15_CURR_MAX + 1e-5f || c->tran.level_b_a > EL15_CURR_MAX + 1e-5f) {
+            if (ppcMsg) *ppcMsg = "TRAN > MAX!";
+            return true;
+        }
+        if (c->tran.level_a_a <= 0.0f && c->tran.level_b_a <= 0.0f) {
+            if (ppcMsg) *ppcMsg = "TRAN I=0!";
             return true;
         }
     }
@@ -286,7 +306,7 @@ int el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot)
         return -1;
     }
     // A-05: Validate recalled enums and numeric bounds before applying
-    if (s->func > EL15_FUNC_POW || s->opmode > EL15_OPMODE_DCR ||
+    if (s->func > EL15_FUNC_POW || s->opmode > EL15_OPMODE_TRAN ||
         !bInRngF(s->curr_a, EL15_CURR_MIN, EL15_CURR_MAX) ||
         !bInRngF(s->volt_v, EL15_VOLT_MIN, EL15_VOLT_MAX) ||
         !bInRngF(s->res_ohm, EL15_RES_MIN, EL15_RES_MAX) ||

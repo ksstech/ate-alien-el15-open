@@ -21,6 +21,7 @@
 #include "el15_scpi.h"
 #include "el15_sess_log.h"
 #include "el15_storage.h"
+#include "el15_tran.h"
 #include "el15_ui.h"
 #include "el15_usbd_cdc.h"
 
@@ -58,6 +59,7 @@ static el15_adc_drv_t    g_sAdc;
 static el15_cal_t        g_sCal;
 static el15_storage_t    g_sStorage;
 static el15_sess_log_t   g_sSessLog;
+static el15_tran_rt_t    g_sTranRt;
 static el15_ota_t        g_sOta;
 static el15_atk_proto_t  g_sAtk;
 static el15_ui_state_t     g_sUi = { el15SCR_MAIN, 0U, &g_sPlot, 0U, {0}, {0}, 0U, NULL, false };
@@ -125,14 +127,105 @@ static float             g_fRegTarget    = 0.0f;
 static uint32_t          g_u32RegTrim_ms = 0U;
 static uint8_t           g_u8RegFineCnt  = 0U;
 
+static uint32_t u32IrqSaveDisable(void)
+{
+    uint32_t u32Primask;
+    __asm__ volatile("mrs %0, primask\ncpsid i" : "=r"(u32Primask) :: "memory");
+    return u32Primask;
+}
+
+static void vIrqRestore(uint32_t u32Primask)
+{
+    __asm__ volatile("msr primask, %0" :: "r"(u32Primask) : "memory");
+}
+
 static void vHwGateOff(void)
 {
+    // P1: Atomic IRQ-masked stop of TMR5 + transient disarm + analog gate HARD-OFF
+    uint32_t u32Pm = u32IrqSaveDisable();
+    vEl15BspTranTimerStop();
+    vEl15TranDisarm(&g_sTranRt, &g_sCtrl);
     vEl15BspGateForceOff();
     g_sCtrl.load_on      = false;
     g_bRegActive         = false;
     g_u8RegFineCnt       = 0U;
     g_u8DcrPhase         = 0U;
     g_sHwDiag.u32DacDual = el15DAC_HARD_OFF;
+    vIrqRestore(u32Pm);
+}
+
+static void vTranTimerIsr(void)
+{
+    uint32_t u32Dac = el15DAC_HARD_OFF;
+    uint16_t u16Pr  = 0U;
+    bool bWr        = false;
+    bool bKeep      = bEl15TranIsrTick(&g_sTranRt, &g_sCtrl, &u32Dac, &u16Pr, &bWr);
+    if (bWr) {
+        vEl15BspDacSetDual(u32Dac);
+        g_sHwDiag.u32DacDual = u32Dac;
+    }
+    if (bKeep && u16Pr > 0U) {
+        vEl15BspTranTimerReload(u16Pr);
+    } else {
+        vEl15BspTranTimerStop();
+    }
+}
+
+static bool bTranArmHw(void)
+{
+    uint32_t u32Pm = u32IrqSaveDisable();
+    vEl15BspTranTimerStop();
+    uint32_t u32InitDac = el15DAC_HARD_OFF;
+    uint16_t u16FirstPr = 0U;
+    if (!bEl15TranArm(&g_sTranRt, &g_sCtrl, &g_sCal, &u32InitDac, &u16FirstPr)) {
+        vEl15BspGateForceOff();
+        g_sHwDiag.u32DacDual = el15DAC_HARD_OFF;
+        g_bRegActive         = false;
+        vIrqRestore(u32Pm);
+        return false;
+    }
+    // P1: Force HARD-OFF before changing CC/CV loop mux or Bank-2 switch
+    if (g_bRegActive && (g_bRegCv || (g_bRegBank2 != g_sTranRt.bBank2))) {
+        vEl15BspDacSetDual(el15DAC_HARD_OFF);
+    }
+    vEl15BspSetCvLoop(false);
+    vEl15BspSetBank2(g_sTranRt.bBank2);
+    vEl15BspDacSetDual(u32InitDac);
+    g_sHwDiag.u32DacDual = u32InitDac;
+    g_bRegActive         = true;
+    g_bRegCv             = false;
+    g_bReg4W             = g_sCtrl.remote_sense;
+    g_bRegBank2          = g_sTranRt.bBank2;
+    g_u8RegFineCnt       = 0U;
+    if (u16FirstPr > 0U) {
+        vEl15BspTranTimerStart(u16FirstPr);
+    }
+    vIrqRestore(u32Pm);
+    return true;
+}
+
+static bool bTranTrigCb(void *pvUd)
+{
+    (void)pvUd;
+    if (!g_sCtrl.load_on || g_sCtrl.opmode != EL15_OPMODE_TRAN ||
+        el15_safety_is_tripped(&g_sCtrl.safety)) {
+        return false;
+    }
+    if (!g_sTranRt.bArmed || bEl15TranConfigChanged(&g_sTranRt, &g_sCtrl)) {
+        if (!bTranArmHw()) return false;
+    }
+    uint32_t u32Pm = u32IrqSaveDisable();
+    uint32_t u32Dac = el15DAC_HARD_OFF;
+    uint16_t u16Pr  = 0U;
+    bool bOk = bEl15TranTrigger(&g_sTranRt, &g_sCtrl, &u32Dac, &u16Pr);
+    if (bOk) {
+        vEl15BspDacSetDual(u32Dac);
+        g_sHwDiag.u32DacDual = u32Dac;
+        if (u16Pr > 0U) vEl15BspTranTimerStart(u16Pr);
+        else            vEl15BspTranTimerStop();
+    }
+    vIrqRestore(u32Pm);
+    return bOk;
 }
 
 static void vShowToast(const char *pcMsg, bool bOk, uint32_t u32Now_ms);
@@ -141,13 +234,22 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
 {
     if (!g_sCtrl.load_on || el15_safety_is_tripped(&g_sCtrl.safety) ||
         bEl15CtrlHasLimitConflict(&g_sCtrl, NULL)) {
-        if (g_bRegActive || g_u8DcrPhase != 0U || g_sHwDiag.u32DacDual != el15DAC_HARD_OFF) {
+        if (g_bRegActive || g_sTranRt.bArmed || g_u8DcrPhase != 0U || g_sHwDiag.u32DacDual != el15DAC_HARD_OFF) {
             vHwGateOff();
         }
         return;
     }
 
-    bool bCv = (g_sCtrl.opmode == EL15_OPMODE_FIXED && g_sCtrl.func == EL15_FUNC_VOLT);
+    if (g_sCtrl.opmode == EL15_OPMODE_TRAN) {
+        if (!g_sTranRt.bArmed || bEl15TranConfigChanged(&g_sTranRt, &g_sCtrl)) {
+            (void)bTranArmHw();
+        }
+    } else {
+        if (g_sTranRt.bArmed) {
+            vHwGateOff();
+            return;
+        }
+        bool bCv = (g_sCtrl.opmode == EL15_OPMODE_FIXED && g_sCtrl.func == EL15_FUNC_VOLT);
     float fTarget = 0.0f;
     if (bCv) {
         fTarget = g_sCtrl.volt_v;
@@ -294,6 +396,7 @@ static __attribute__((noinline)) void vActiveLoadRegulateTick(uint32_t u32Now_ms
                 }
             }
         }
+    }
     }
 
     // PB3 TMR2_CH2 100 Hz load-power proportional PWM (v2_seg1:0x08004186)
@@ -586,6 +689,7 @@ enum {
     EDIT_SET_CC, EDIT_SET_CV, EDIT_SET_CR, EDIT_SET_CP,
     EDIT_BATT_I, EDIT_BATT_CUT,
     EDIT_DCR_I1, EDIT_DCR_I2,
+    EDIT_TRAN_A, EDIT_TRAN_B, EDIT_TRAN_FREQ, EDIT_TRAN_DUTY, EDIT_TRAN_PW,
     EDIT_DISP_BRIG, EDIT_DISP_DIM,
     EDIT_PROF_CC, EDIT_PROF_CV, EDIT_PROF_CR, EDIT_PROF_CP,
     EDIT_PROF_CUT, EDIT_PROF_OVP, EDIT_PROF_OCP, EDIT_PROF_OPP, EDIT_PROF_OTP,
@@ -615,6 +719,11 @@ static const el15_edit_meta_t k_asEditMeta[EDIT_COUNT] = {
     [EDIT_BATT_CUT]  = { "Edit Cutoff V", "V",   0.1f,  60.0f,  4U, 2U },
     [EDIT_DCR_I1]    = { "Edit I1 Pulse", "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
     [EDIT_DCR_I2]    = { "Edit I2 Pulse", "A",   0.05f, (float)EL15_CURR_MAX, 4U, 2U },
+    [EDIT_TRAN_A]    = { "TRAN Level A",  "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
+    [EDIT_TRAN_B]    = { "TRAN Level B",  "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
+    [EDIT_TRAN_FREQ] = { "TRAN Freq",     "Hz",  EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX, 4U, 1U },
+    [EDIT_TRAN_DUTY] = { "TRAN Duty",     "%",   EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX, 2U, 0U },
+    [EDIT_TRAN_PW]   = { "TRAN Width",    "s",   EL15_TRAN_PW_MIN,   EL15_TRAN_PW_MAX,   5U, 3U },
     [EDIT_DISP_BRIG] = { "Brightness",    "/10", 1.0f,  10.0f,  2U, 0U },
     [EDIT_DISP_DIM]  = { "Dim Level",     "/10", 0.0f,  10.0f,  2U, 0U },
     [EDIT_PROF_CC]   = { "Prof Curr",     "A",   0.0f,  (float)EL15_CURR_MAX, 5U, 3U },
@@ -708,6 +817,11 @@ static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
     case EDIT_BATT_CUT:  g_sCtrl.batt_cutoff_v = fVal; break;
     case EDIT_DCR_I1:    g_sCtrl.dcr_i1_a = fVal; break;
     case EDIT_DCR_I2:    g_sCtrl.dcr_i2_a = fVal; break;
+    case EDIT_TRAN_A:    g_sCtrl.tran.level_a_a = fVal; break;
+    case EDIT_TRAN_B:    g_sCtrl.tran.level_b_a = fVal; break;
+    case EDIT_TRAN_FREQ: g_sCtrl.tran.freq_hz   = fVal; break;
+    case EDIT_TRAN_DUTY: g_sCtrl.tran.duty_pct  = fVal; break;
+    case EDIT_TRAN_PW:   g_sCtrl.tran.pwidth_s  = fVal; break;
     case EDIT_DISP_BRIG: g_sDisp.u8ActiveLvl = (uint8_t)e->i32Val; break;
     case EDIT_DISP_DIM:  g_sDisp.u8DimLvl    = (uint8_t)e->i32Val; break;
     }
@@ -1020,9 +1134,9 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
     }
 
     case el15SCR_MODE: {
-        uint8_t u8C = g_sUi.u8Focus % 6U;
-        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8Focus = (uint8_t)((u8C + 5U) % 6U);
-        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 6U);
+        uint8_t u8C = g_sUi.u8Focus % 7U;
+        if (u8Key == (uint8_t)el15KEY_UP)        g_sUi.u8Focus = (uint8_t)((u8C + 6U) % 7U);
+        else if (u8Key == (uint8_t)el15KEY_DOWN) g_sUi.u8Focus = (uint8_t)((u8C + 1U) % 7U);
         else if (u8Key == (uint8_t)el15KEY_OK) {
             vHwGateOff(); // P1 safety: force load OFF on mode switch
             g_u8NavDepth = 0U;
@@ -1032,14 +1146,49 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
             } else if (u8C == 4U) {
                 el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_BATT);
                 g_eActiveOpScreen = el15SCR_BATT;
-            } else {
+            } else if (u8C == 5U) {
                 el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_DCR);
                 g_eActiveOpScreen = el15SCR_DCR;
+            } else {
+                el15_ctrl_set_opmode(&g_sCtrl, EL15_OPMODE_TRAN);
+                g_eActiveOpScreen = el15SCR_TRAN;
             }
             g_sUi.eScreen = g_eActiveOpScreen;
             g_sUi.u8Focus = (g_eActiveOpScreen == el15SCR_DCR) ? 2U : 0U;
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPop(el15SCR_MAIN);
+        }
+        break;
+    }
+
+    case el15SCR_TRAN: {
+        uint8_t u8F = g_sUi.u8Focus % 6U;
+        if (u8Key == (uint8_t)el15KEY_LEFT)       g_sUi.u8Focus = (uint8_t)((u8F + 5U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_RIGHT) g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 6U);
+        else if (u8Key == (uint8_t)el15KEY_UP || u8Key == (uint8_t)el15KEY_DOWN) {
+            g_sUi.u8Focus = (uint8_t)((u8F + 3U) % 6U);
+        } else if (u8Key == (uint8_t)el15KEY_OK) {
+            el15_tran_mode_e eTm = g_sCtrl.tran.mode;
+            if (u8F == 0U) {
+                vHwGateOff();
+                g_sCtrl.tran.mode = (el15_tran_mode_e)(((uint8_t)eTm + 1U) % 3U);
+            } else if (u8F == 1U || u8F == 2U) {
+                vOpenNumEdit((u8F == 1U) ? EDIT_TRAN_A : EDIT_TRAN_B,
+                             (u8F == 1U) ? g_sCtrl.tran.level_a_a : g_sCtrl.tran.level_b_a,
+                             g_sCtrl.safety.cfg.ocp_a);
+            } else if (u8F == 3U && eTm != EL15_TRAN_TOGG) {
+                vOpenNumEdit((eTm == EL15_TRAN_CONT) ? EDIT_TRAN_FREQ : EDIT_TRAN_PW,
+                             (eTm == EL15_TRAN_CONT) ? g_sCtrl.tran.freq_hz : g_sCtrl.tran.pwidth_s, 0.0f);
+            } else if (u8F == 4U && eTm == EL15_TRAN_CONT) {
+                vOpenNumEdit(EDIT_TRAN_DUTY, g_sCtrl.tran.duty_pct, 0.0f);
+            } else if ((u8F == 3U && eTm == EL15_TRAN_TOGG) || (u8F == 4U && eTm == EL15_TRAN_PULS)) {
+                bool bOk = bTranTrigCb(NULL);
+                vShowToast(bOk ? "Triggered" : "Load ON first", bOk, u32Now_ms);
+            } else {
+                vNavPush((u8F == 4U) ? el15SCR_PROT : el15SCR_PLOT, 0U);
+            }
+        } else if (u8Key == (uint8_t)el15KEY_BACK) {
+            vNavPush(el15SCR_MODE, 6U);
         }
         break;
     }
@@ -1367,7 +1516,7 @@ static void vDiagInjectKey(uint8_t u8Code, void *pvUd)
 static void vDiagSetScreen(uint8_t u8Scr, void *pvUd)
 {
     (void)pvUd;
-    if (u8Scr > (uint8_t)el15SCR_SCPI_TOPIC) return;
+    if (u8Scr > (uint8_t)el15SCR_TRAN) return;
     (void)bEl15DispPwrWake(&g_sDisp, el15WAKE_KEY, g_u32Ms);
     g_sUi.sEdit.bActive     = false;
     g_sUi.sTextEdit.bActive = false;
@@ -1486,6 +1635,8 @@ int main(void)
     vEl15ScpiBindKeyCb(vDiagInjectKey, NULL);
     vEl15ScpiBindScrCb(vDiagSetScreen, NULL);
     vEl15ScpiBindPersistCb(bPersistSettingsCb, NULL);
+    vEl15ScpiBindTranTrigCb(bTranTrigCb, NULL);
+    vEl15BspTranBindIsr(vTranTimerIsr);
 
     vEl15UiRenderFrame(&g_sUi, &g_sCtrl, &g_sProf, &g_sHist, &g_sDisp, g_au16Strip, vFlushLcdStrip, NULL);
 

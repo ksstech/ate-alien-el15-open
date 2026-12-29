@@ -42,7 +42,7 @@ SCPI_TOPICS = [
         ("C", "INP[:STAT] ON/OFF/1/0  /  INP?"),
         ("B", "  OUTP[:STAT] alias; blocked on fault"),
         ("C", "FUNC CURR/VOLT/RES/POW  /  FUNC?"),
-        ("C", "FUNC:MODE FIX/BATT/DCR  /  ?"),
+        ("C", "FUNC:MODE FIX/BATT/DCR/TRAN / ?"),
         ("C", "CURR <0..12A/MIN/MAX/DEF>  /  ?"),
         ("C", "VOLT <0.1..60V/MIN/MAX/DEF> / ?"),
         ("C", "RES <0.1..7500/MIN/MAX/DEF> / ?"),
@@ -53,6 +53,11 @@ SCPI_TOPICS = [
         ("B", "  Auto-stop cutoff voltage"),
         ("C", "DCR:I1 / DCR:I2 <0.05..12A> / ?"),
         ("B", "  DCR 2-step pulse currents"),
+        ("C", "TRAN:MODE CONT/PULS/TOGG / ?"),
+        ("C", "TRAN:ALEV / BLEV <0..12A> / ?"),
+        ("C", "TRAN:FREQ <0.1..500Hz> / ?"),
+        ("C", "TRAN:DCYC <1..99%> PWID <1m..10s>"),
+        ("C", "TRAN:STAT?  /  *TRG  /  TRIG"),
     ]),
     ("prot", "PROTECT", "OVP OCP OPP", [
         ("H", "PROTECTION LIMITS (P1)"),
@@ -294,6 +299,12 @@ FOCUS_CARDS = [
      "▲▼ : Window 5/15/30/60/300s\nOK : Toggle LIVE <-> HOLD snapshot\n◀▶ : Pan cursor (T1 -> T2)\n↩  : HOLD -> LIVE -> Back\nSCPI: DISP:PLOT:WIND <sec>"),
     ("INSTRUMENT KEYS",
      "▲▼◀▶ : Move cyan Focus Ring\nOK   : Open / Edit / Save Flash\n↩    : Abort or step 1 level up\nHold ⚙: Context Help anytime\nSCPI : SYST:HELP:TOP? / SYNT?"),
+    # 53..54: TRANSIENT mode cards
+    ("MODE > TRAN",
+     "Dynamic / Transient CC Load.\nCONT (0.1-500Hz), PULS (1ms-10s),\nor TOGG (A<->B on *TRG/OK).\nOK: Enter TRAN (Load OFF first).\nSCPI: FUNC:MODE TRAN ; TRAN:MODE"),
+    ("TRANSIENT PULSE",
+     "MODE: CONT/PULS/TOGG (Load OFF).\nLVL A/B: 0-12A same-bank locked.\nCONT: Freq/Duty. PULS: Width/TRIG.\nTOGG: TRIG flips A <-> B.\nSCPI: TRAN:ALEV/BLEV/FREQ ; *TRG"),
+    # 55: Global Page 2 (always last card)
     ("GLOBAL KEYS & SCPI",
      "⚙: MENU      Hold 1s: HELP\n⌂: Active    Hold 1s: LCD Sleep\n⏻: Load OFF  Hold 1s: Key Lock\n↩: 1 lvl up  Popover: Abort\nSCPI: SYST:HELP:TOP? / SYNT?"),
 ]

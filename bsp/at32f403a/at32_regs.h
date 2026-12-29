@@ -130,10 +130,11 @@
 #define ADC2_OSQ3           REG32(ADC2_BASE + 0x34UL)
 #define ADC2_ODT            REG32(ADC2_BASE + 0x4CUL)
 
-// Timers — TMR1 (0x40012C00), TMR2 (0x40000000), TMR3 (0x40000400)
+// Timers — TMR1 (0x40012C00), TMR2 (0x40000000), TMR3 (0x40000400), TMR5 (0x40000C00)
 #define TMR1_BASE           0x40012C00UL
 #define TMR2_BASE           0x40000000UL
 #define TMR3_BASE           0x40000400UL
+#define TMR5_BASE           0x40000C00UL
 
 // Flash Controller (Bank 1 + Bank 2 NZW) — 0x40022000
 #define FLASH_REG_BASE      0x40022000UL

@@ -85,6 +85,7 @@ bool     bEl15CalLoadOemUnitId(el15_unit_id_t *psId, const uint8_t *pu8Sec511, s
 float    fEl15CalEval(const el15_cal_curve_t *psCurve, float fRaw);
 
 // Computes packed dual-DAC code (DAC1 | DAC2<<16) for CC or CV (v2_seg1:0x08003754..0x0800392A).
+uint32_t u32El15CalCcDacForBank(const el15_cal_t *psCal, float fCurr_A, bool bBank2);
 uint32_t u32El15CalCcDac(const el15_cal_t *psCal, float fCurr_A, bool *pbBank2);
 uint32_t u32El15CalCvDac(const el15_cal_t *psCal, float fVolt_V, bool bSense4W);
 

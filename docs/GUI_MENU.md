@@ -24,7 +24,7 @@ Shown on every screen:
 │ [CC]  USB  BLE  4W   LOAD:OFF      LOCK  DG  REC    32.4°C     │
 └────────────────────────────────────────────────────────────────┘
 ```
-- **Mode badge:** `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` (color-coded)
+- **Mode badge:** `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` / `TRAN` (color-coded)
 - **Link pills:** `USB` (active USB-CDC), `BLE` / `SPP` (BT active), `4W` (XT30 remote sense enabled)
 - **State pills:** `LOAD:ON` (bright green) / `LOAD:OFF` (muted gray) / `FAULT` (flashing red)
 - **Safety pills:** `LOCK` (`SYST:RWL`), `DG` (amber when `SYST:DIAG ON` unlocked)
@@ -35,13 +35,13 @@ Shown on every screen:
 ## 2. Screen Hierarchy
 
 ```text
-ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
+ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN)
  ├─ [Short Press ⏻] ──────── Emergency Load OFF (any screen) / Toggle Load ON
  ├─ [Long Press ⏻ ≥ 1 s] ─── Toggle Keypad Lock (LCK)
  ├─ [Long Press ⌂ ≥ 1 s] ─── Immediate Display Sleep (backlight 0%, any key wakes)
  ├─ [▲▼◀▶ + OK] ──────────── Move cyan Focus Ring & open Digit-Edit Popover (persists to LittleFS)
  └─ [Press ⚙] ────────────── MENU (2×4 Zero-Duplication Tile Grid)
-                               ├─ 1. MODE      ── CC / CV / CR / CP / BATT / DCR
+                               ├─ 1. MODE      ── CC / CV / CR / CP / BATT / DCR / TRAN
                                ├─ 2. PROTECT   ── OVP / OCP / OPP / OTP / UVP / Clear
                                ├─ 3. GRAPHS    ── Live/Paused V/I/P trend (5 / 15 / 30 / 60 / 300 s)
                                ├─ 4. PROFILES  ── P0..P7 NVS Load / Direct Field Editor (`EDIT PROFILE P#`)
@@ -80,6 +80,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR)
 - `CP (Constant Power)` — `0.00 – 150.00 W`
 - `BATT (Capacity Test)` — enters battery discharge view with `Ah`, `Wh`, cutoff voltage
 - `DCR (Internal Resistance)` — 2-step pulse measurement returning `mΩ`
+- `TRAN (Dynamic Pulse)` — Hardware `TMR5` (`10 µs` tick) CC transient load (`CONT` `0.1–500 Hz` / `1–99%` duty, `PULS` `1 ms–10 s` one-shot, `TOGG` `A ↔ B` toggle) with 2×3 borderless cards (`MODE`, `LVL A`, `LVL B`, timing/`TRIG ▶`, `PLOT ▶`) and live `OFF`/`LVL A`/`LVL B` status pill
 
 ### C. `PROTECT` Submenu (P1 — Instant Latched Trips)
 | Item | Range | Default | SCPI Equivalent |

@@ -13,7 +13,7 @@ _Static_assert(el15HELP_BODY_LINE_BUF_SZ > el15HELP_MAX_BODY_LINE_LEN, "el15HELP
 
 static const el15_help_topic_t kTopics[el15HELP_TOPIC_COUNT] = {
     { "ieee", "IEEE / *",  "*IDN *RST",   0U, 14U },
-    { "load", "LOAD/MODE", "INP CC/CV",   1U, 15U },
+    { "load", "LOAD/MODE", "INP CC/CV",   1U, 20U },
     { "prot", "PROTECT",   "OVP OCP OPP", 2U, 14U },
     { "meas", "MEASURE",   "MEAS FETCh",  3U, 14U },
     { "prof", "PROFILES",  "P0..P7 NVS",  4U, 13U },

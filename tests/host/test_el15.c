@@ -16,6 +16,7 @@
 #include "el15_scpi.h"
 #include "el15_sess_log.h"
 #include "el15_storage.h"
+#include "el15_tran.h"
 #include "el15_ui.h"
 
 #include <assert.h>
@@ -511,7 +512,8 @@ static void test_ui_all_screens_strip_render(void)
     const el15_screen_e aeScreens[] = {
         el15SCR_MAIN, el15SCR_MODE, el15SCR_LOAD, el15SCR_PLOT, el15SCR_BATT, el15SCR_FAULT,
         el15SCR_MENU, el15SCR_DCR,  el15SCR_PROT, el15SCR_COMM, el15SCR_DIAG,
-        el15SCR_PROFILES, el15SCR_SYSTEM, el15SCR_PROF_EDIT, el15SCR_SCPI_HELP, el15SCR_SCPI_TOPIC
+        el15SCR_PROFILES, el15SCR_SYSTEM, el15SCR_PROF_EDIT, el15SCR_SCPI_HELP, el15SCR_SCPI_TOPIC,
+        el15SCR_TRAN
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
         el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
@@ -1579,11 +1581,11 @@ static void test_group_a_accuracy_and_migration(void)
             }
         }
     }
-    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x35C7B9D1UL);
+    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x95A73B87UL);
     assert(u32ScpiLinesOn > u32ScpiLinesOff); // DIAG commands hidden when DIAG OFF
 
     uint32_t u32FocusHash = 2166136261UL;
-    assert(u8El15HelpFocusCardCount() == 54U);
+    assert(u8El15HelpFocusCardCount() == 56U);
     for (uint8_t c = 0U; c < u8El15HelpFocusCardCount(); c++) {
         char acCard[256];
         const char *pcBody = NULL;
@@ -1598,7 +1600,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x0686663CUL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0xFA98AA87UL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -2018,8 +2020,8 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
         vEl15HistPush(&sH, (i == 300U) ? 240000 : 123450, 25000);
     }
 
-    // 1. Bit-exact pixel & CRC32 parity across all 16 screens (exact 11 strips each)
-    for (uint8_t s = 0U; s <= (uint8_t)el15SCR_SCPI_TOPIC; s++) {
+    // 1. Bit-exact pixel & CRC32 parity across all 17 screens (exact 11 strips each)
+    for (uint8_t s = 0U; s <= (uint8_t)el15SCR_TRAN; s++) {
         el15_ui_state_t sUi = { (el15_screen_e)s, 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
         memset(au16FbRef,   0, sizeof(au16FbRef));
         memset(au16FbSlice, 0, sizeof(au16FbSlice));
@@ -2094,7 +2096,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
     vEl15UiRenderFrame(&sLoad, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
     assert(el15_crc32(au16FbSlice, sizeof(au16FbSlice)) == el15_crc32(au16FbRef, sizeof(au16FbRef)));
     assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
-    printf("[PASS] test_ui_strip_sliced_parity_and_preemption (16 screens + HELP + TopBar + P1 fault preempt)\n");
+    printf("[PASS] test_ui_strip_sliced_parity_and_preemption (17 screens + HELP + TopBar + P1 fault preempt)\n");
 }
 
 static void test_trace_data_export(void)
@@ -2239,6 +2241,245 @@ static void test_trace_data_export(void)
            xT1Len, xT2Len);
 }
 
+typedef struct {
+    el15_tran_rt_t *psRt;
+    el15_cal_t     *psCal;
+    uint32_t        u32LastDac;
+    uint16_t        u16LastPr;
+    bool            bTimerRunning;
+    uint32_t        u32TrigCount;
+} mock_tran_hw_t;
+
+static bool bMockTranTrig(void *pvUd)
+{
+    mock_tran_hw_t *psHw = (mock_tran_hw_t *)pvUd;
+    if (!psHw->psRt->bArmed || bEl15TranConfigChanged(psHw->psRt, &g_ctrl)) {
+        uint32_t u32InitDac = el15DAC_HARD_OFF;
+        uint16_t u16FirstPr = 0U;
+        if (!bEl15TranArm(psHw->psRt, &g_ctrl, psHw->psCal, &u32InitDac, &u16FirstPr)) {
+            return false;
+        }
+        psHw->u32LastDac    = u32InitDac;
+        psHw->u16LastPr     = u16FirstPr;
+        psHw->bTimerRunning = (u16FirstPr > 0U);
+    }
+    uint32_t u32Dac = el15DAC_HARD_OFF;
+    uint16_t u16Pr  = 0U;
+    if (!bEl15TranTrigger(psHw->psRt, &g_ctrl, &u32Dac, &u16Pr)) {
+        return false;
+    }
+    psHw->u32LastDac    = u32Dac;
+    psHw->u16LastPr     = u16Pr;
+    psHw->bTimerRunning = (u16Pr > 0U);
+    psHw->u32TrigCount++;
+    return true;
+}
+
+static void test_transient_mode_and_safety(void)
+{
+    el15_cal_t sCal;
+    el15_tran_rt_t sRt;
+    mock_tran_hw_t sHw = { &sRt, &sCal, el15DAC_HARD_OFF, 0U, false, 0U };
+    int iCode = 0;
+    char acMsg[64];
+
+    vEl15CalInitDefaults(&sCal);
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    vEl15TranDisarm(&sRt, &g_ctrl);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.2.0-HW2.0") == 0);
+    vEl15ScpiBindTranTrigCb(bMockTranTrig, &sHw);
+
+    // 1. *RST defaults & SCPI get/set/SI/MIN/MAX/DEF
+    assert(strcmp(exec_scpi("FUNC:MODE?"), "FIX") == 0);
+    assert(strcmp(exec_scpi("TRAN:MODE?"), "CONT") == 0);
+    assert(fabs(strtod(exec_scpi("TRAN:ALEV?"), NULL) - 0.1) < 1e-4);
+    assert(fabs(strtod(exec_scpi("TRAN:BLEV?"), NULL) - 1.0) < 1e-4);
+    assert(fabs(strtod(exec_scpi("TRAN:FREQ?"), NULL) - 10.0) < 1e-2);
+    assert(fabs(strtod(exec_scpi("TRAN:DCYC?"), NULL) - 50.0) < 1e-2);
+    assert(fabs(strtod(exec_scpi("TRAN:PWID?"), NULL) - 0.05) < 1e-4);
+    assert(strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+
+    exec_scpi("FUNC:MODE TRAN");
+    assert(strcmp(exec_scpi("FUNC:MODE?"), "TRAN") == 0);
+    exec_scpi("TRAN:ALEV 250mA");
+    exec_scpi("TRAN:BLEV 1500mA");
+    exec_scpi("TRAN:FREQ 250Hz");
+    exec_scpi("TRAN:DCYC 35");
+    exec_scpi("TRAN:PWID 25ms");
+    assert(fabs(strtod(exec_scpi("TRAN:ALEV?"), NULL) - 0.25) < 1e-4);
+    assert(fabs(strtod(exec_scpi("TRAN:BLEV?"), NULL) - 1.50) < 1e-4);
+    assert(fabs(strtod(exec_scpi("TRAN:FREQ?"), NULL) - 250.0) < 1e-2);
+    assert(fabs(strtod(exec_scpi("TRAN:DCYC?"), NULL) - 35.0) < 1e-2);
+    assert(fabs(strtod(exec_scpi("TRAN:PWID?"), NULL) - 0.025) < 1e-4);
+
+    // MIN / MAX / DEF bounds
+    exec_scpi("TRAN:FREQ MIN"); assert(fabs(strtod(exec_scpi("TRAN:FREQ?"), NULL) - 0.1) < 1e-3);
+    exec_scpi("TRAN:FREQ MAX"); assert(fabs(strtod(exec_scpi("TRAN:FREQ?"), NULL) - 500.0) < 1e-2);
+    exec_scpi("TRAN:FREQ DEF"); assert(fabs(strtod(exec_scpi("TRAN:FREQ?"), NULL) - 10.0) < 1e-2);
+    exec_scpi("TRAN:DCYC MIN"); assert(fabs(strtod(exec_scpi("TRAN:DCYC?"), NULL) - 1.0) < 1e-2);
+    exec_scpi("TRAN:DCYC MAX"); assert(fabs(strtod(exec_scpi("TRAN:DCYC?"), NULL) - 99.0) < 1e-2);
+    exec_scpi("TRAN:DCYC DEF"); assert(fabs(strtod(exec_scpi("TRAN:DCYC?"), NULL) - 50.0) < 1e-2);
+    exec_scpi("TRAN:PWID MIN"); assert(fabs(strtod(exec_scpi("TRAN:PWID?"), NULL) - 0.001) < 1e-4);
+    exec_scpi("TRAN:PWID MAX"); assert(fabs(strtod(exec_scpi("TRAN:PWID?"), NULL) - 10.0) < 1e-3);
+    exec_scpi("TRAN:PWID DEF"); assert(fabs(strtod(exec_scpi("TRAN:PWID?"), NULL) - 0.05) < 1e-4);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+
+    // Out-of-range (-222) and illegal keyword (-224)
+    const char *apcOor[] = {
+        "TRAN:ALEV -0.1", "TRAN:ALEV 12.1", "TRAN:BLEV 13.0",
+        "TRAN:FREQ 0.05", "TRAN:FREQ 500.5",
+        "TRAN:DCYC 0.5",  "TRAN:DCYC 99.5",
+        "TRAN:PWID 0.0005", "TRAN:PWID 10.1"
+    };
+    for (size_t k = 0U; k < sizeof(apcOor) / sizeof(apcOor[0]); k++) {
+        exec_scpi("*CLS");
+        exec_scpi(apcOor[k]);
+        assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+    }
+    exec_scpi("*CLS");
+    exec_scpi("TRAN:MODE BOGUS");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -224);
+
+    // 2. P1 Conflict Checks: TRAN I=0! and TRAN > OCP! block INP ON (-221)
+    exec_scpi("*CLS");
+    exec_scpi("TRAN:ALEV 0; TRAN:BLEV 0");
+    const char *pcMsg = NULL;
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "TRAN I=0!") == 0);
+    exec_scpi("INP ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert(!g_ctrl.load_on);
+
+    exec_scpi("CURR:PROT 2.0; TRAN:ALEV 0.5; TRAN:BLEV 2.5");
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "TRAN > OCP!") == 0);
+    exec_scpi("INP ON");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    assert(!g_ctrl.load_on);
+
+    exec_scpi("TRAN:ALEV 2.5; TRAN:BLEV 0.5");
+    assert(bEl15CtrlHasLimitConflict(&g_ctrl, &pcMsg) && strcmp(pcMsg, "TRAN > OCP!") == 0);
+    exec_scpi("CURR:PROT 12.5");
+
+    // 3. Dual-Bank Precomputation Rule (ISR never toggles PA1 mid-pulse!)
+    // Case A: Both <= 1.2 A -> Bank 1 locked for both A and B
+    exec_scpi("TRAN:MODE CONT; TRAN:ALEV 0.2; TRAN:BLEV 1.0; TRAN:FREQ 500; TRAN:DCYC 1");
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on);
+    uint32_t u32InitDac = 0U, u32OutDac = 0U;
+    uint16_t u16Pr = 0U;
+    bool bWr = false;
+    assert(bEl15TranArm(&sRt, &g_ctrl, &sCal, &u32InitDac, &u16Pr));
+    assert(!sRt.bBank2);
+    assert(sRt.u32DacA == u32El15CalCcDacForBank(&sCal, 0.2f, false));
+    assert(sRt.u32DacB == u32El15CalCcDacForBank(&sCal, 1.0f, false));
+    assert(u32InitDac == sRt.u32DacA && !bEl15TranConfigChanged(&sRt, &g_ctrl));
+    assert(strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
+    // 500 Hz @ 1% duty -> 200 ticks total: B = 2 ticks (PR=1), A = 198 ticks (PR=197)
+    assert(sRt.u32TicksA == 198UL && sRt.u32TicksB == 2UL && u16Pr == 197U);
+    assert(bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
+    assert(bWr && u32OutDac == sRt.u32DacB && u16Pr == 1U && strcmp(exec_scpi("TRAN:STAT?"), "B") == 0);
+    assert(bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
+    assert(bWr && u32OutDac == sRt.u32DacA && u16Pr == 197U && strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
+
+    // Case B: Straddling 0.5 A / 2.0 A -> Bank 2 locked for BOTH levels
+    exec_scpi("TRAN:ALEV 0.5; TRAN:BLEV 2.0; TRAN:FREQ 0.1; TRAN:DCYC 50");
+    assert(bEl15TranConfigChanged(&sRt, &g_ctrl));
+    assert(bEl15TranArm(&sRt, &g_ctrl, &sCal, &u32InitDac, &u16Pr));
+    assert(sRt.bBank2);
+    assert(sRt.u32DacA == u32El15CalCcDacForBank(&sCal, 0.5f, true));
+    assert(sRt.u32DacB == u32El15CalCcDacForBank(&sCal, 2.0f, true));
+    assert(sRt.u32DacA != u32El15CalCcDacForBank(&sCal, 0.5f, false)); // Distinct Bank-2 code for 0.5 A
+
+    // 4. Multi-chunk 0.1 Hz / 50% CONT timing (500,000 ticks per half-cycle, exact sum, PR >= 1)
+    uint32_t u32SumTicksA = (uint32_t)u16Pr + 1UL;
+    uint32_t u32ChunksA = 1U;
+    assert(u16Pr >= 1U);
+    for (;;) {
+        assert(bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
+        assert(u16Pr >= 1U);
+        if (bWr) break;
+        u32SumTicksA += (uint32_t)u16Pr + 1UL;
+        u32ChunksA++;
+    }
+    assert(u32SumTicksA == 500000UL && u32ChunksA == 9U); // 8*60,000 + 20,000
+    assert(u32OutDac == sRt.u32DacB && strcmp(exec_scpi("TRAN:STAT?"), "B") == 0);
+    // *TRG must be rejected (-221) in CONT mode
+    exec_scpi("*CLS");
+    exec_scpi("*TRG");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+
+    // 5. Mid-pulse P1 OVP fault preemption -> disarms engine, writes HARD-OFF, stops timer, cannot re-enable
+    assert((el15_ctrl_update_meas(&g_ctrl, 65.0f, 2.0f, 35.0f, 0.005f, 0U) & EL15_FLT_OVP) != 0U);
+    assert(!g_ctrl.load_on);
+    assert(!bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
+    assert(bWr && u32OutDac == el15DAC_HARD_OFF && u16Pr == 0U && !sRt.bArmed);
+    assert(strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
+    // Repeated ISR tick after fault cannot re-enable DAC
+    assert(!bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
+    assert(bWr && u32OutDac == el15DAC_HARD_OFF && !sRt.bArmed);
+    el15_ctrl_update_meas(&g_ctrl, 12.0f, 0.0f, 35.0f, 0.005f, 0U);
+    exec_scpi("INP:PROT:CLE");
+
+    // 6. PULS mode: Level A=0.0 A (HARD-OFF), B=1.0 A, 0.60001 s (60,001-tick chunk edge) + 10.0 s max pulse
+    exec_scpi("TRAN:MODE PULS; TRAN:ALEV 0; TRAN:BLEV 1.0; TRAN:PWID 0.60001");
+    exec_scpi("*CLS");
+    exec_scpi("*TRG"); // Load OFF -> rejected -221
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on);
+    // Compound immediate *TRG auto-arms inside callback and launches pulse to Level B
+    exec_scpi("*TRG");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    assert(sRt.bArmed && !sRt.bBank2 && sRt.u32DacA == el15DAC_HARD_OFF);
+    assert(sHw.bTimerRunning && sHw.u32LastDac == sRt.u32DacB && sHw.u16LastPr >= 1U);
+    assert(strcmp(exec_scpi("TRAN:STAT?"), "B") == 0);
+    // Step 60,001 ticks -> chunk 1 (59,998 -> PR=59997) + chunk 2 (3 -> PR=2), then return to A & stop timer
+    uint32_t u32PwSum = (uint32_t)sHw.u16LastPr + 1UL;
+    assert(bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr) && !bWr && u16Pr >= 1U);
+    u32PwSum += (uint32_t)u16Pr + 1UL;
+    assert(u32PwSum == 60001UL);
+    assert(!bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr));
+    assert(bWr && u32OutDac == el15DAC_HARD_OFF && u16Pr == 0U && strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
+
+    // 10.0 s max pulse via TRIGger[:IMMediate]
+    exec_scpi("TRAN:PWID 10.0");
+    exec_scpi("TRIG");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    uint32_t u32MaxSum = (uint32_t)sHw.u16LastPr + 1UL;
+    while (bEl15TranIsrTick(&sRt, &g_ctrl, &u32OutDac, &u16Pr, &bWr)) {
+        assert(!bWr && u16Pr >= 1U);
+        u32MaxSum += (uint32_t)u16Pr + 1UL;
+    }
+    assert(u32MaxSum == 1000000UL && bWr && u32OutDac == sRt.u32DacA && strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
+
+    // 7. TOGG mode: switching TRAN:MODE while Load ON forces Load OFF (P1), then A <-> B on *TRG/TRIG
+    assert(g_ctrl.load_on);
+    exec_scpi("TRAN:MODE TOGG");
+    assert(!g_ctrl.load_on);
+    vEl15TranDisarm(&sRt, &g_ctrl);
+    exec_scpi("TRAN:ALEV 0.2; TRAN:BLEV 0.8; INP ON");
+    assert(bEl15TranArm(&sRt, &g_ctrl, &sCal, &u32InitDac, &u16Pr) && u16Pr == 0U);
+    assert(strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
+    exec_scpi("*TRG");
+    assert(!sHw.bTimerRunning && sHw.u32LastDac == sRt.u32DacB && strcmp(exec_scpi("TRAN:STAT?"), "B") == 0);
+    exec_scpi("TRIG:IMM");
+    assert(!sHw.bTimerRunning && sHw.u32LastDac == sRt.u32DacA && strcmp(exec_scpi("TRAN:STAT?"), "A") == 0);
+
+    // 8. INP OFF, non-TRAN mode *TRG rejection (-221), and *RST reset
+    exec_scpi("INP OFF");
+    vEl15TranDisarm(&sRt, &g_ctrl);
+    assert(!g_ctrl.load_on && strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
+    exec_scpi("FUNC:MODE FIX; INP ON");
+    exec_scpi("*CLS");
+    exec_scpi("*TRG");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi("*RST");
+    assert(!g_ctrl.load_on && g_ctrl.opmode == EL15_OPMODE_FIXED && g_ctrl.tran.mode == EL15_TRAN_CONT);
+    assert(strcmp(exec_scpi("TRAN:STAT?"), "OFF") == 0);
+
+    printf("[PASS] test_transient_mode_and_safety (CONT/PULS/TOGG, dual-bank lock, 60001/1M chunks, P1 fault preempt)\n");
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -2319,6 +2560,7 @@ int main(void)
     test_session_log_producer();
     test_ui_strip_sliced_parity_and_preemption();
     test_trace_data_export();
+    test_transient_mode_and_safety();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif

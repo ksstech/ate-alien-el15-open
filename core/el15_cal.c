@@ -223,19 +223,23 @@ static uint32_t u32PackCompositeDac(float fTarget, float fLow, float fSlope, flo
     return ((uint32_t)i32C & 0x0FFFUL) | (((uint32_t)i32F & 0x0FFFUL) << 16);
 }
 
-uint32_t u32El15CalCcDac(const el15_cal_t *psCal, float fCurr_A, bool *pbBank2)
+uint32_t u32El15CalCcDacForBank(const el15_cal_t *psCal, float fCurr_A, bool bBank2)
 {
-    if (pbBank2) *pbBank2 = false;
     if (!psCal || !psCal->sDac.bValid || !isfinite(fCurr_A) || fCurr_A <= 0.0f) {
         return el15DAC_HARD_OFF;
     }
     if (fCurr_A > 12.0f) fCurr_A = 12.0f;
-    // Verified handover threshold 1.20 A (0x3F99999A at v2_seg1:0x08009890)
-    if (fCurr_A > el15DAC_BANK2_THRESH_A) {
-        if (pbBank2) *pbBank2 = true;
+    if (bBank2) {
         return u32PackCompositeDac(fCurr_A, psCal->sDac.fCc2Low_A, psCal->sDac.fCc2Slope, psCal->sDac.fFineGain);
     }
     return u32PackCompositeDac(fCurr_A, psCal->sDac.fCc1Low_A, psCal->sDac.fCc1Slope, psCal->sDac.fFineGain);
+}
+
+uint32_t u32El15CalCcDac(const el15_cal_t *psCal, float fCurr_A, bool *pbBank2)
+{
+    bool bBank2 = (isfinite(fCurr_A) && fCurr_A > el15DAC_BANK2_THRESH_A);
+    if (pbBank2) *pbBank2 = bBank2;
+    return u32El15CalCcDacForBank(psCal, fCurr_A, bBank2);
 }
 
 uint32_t u32El15CalCvDac(const el15_cal_t *psCal, float fVolt_V, bool bSense4W)

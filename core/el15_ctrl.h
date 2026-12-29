@@ -22,8 +22,14 @@ extern "C" {
 #define EL15_VOLT_MAX  60.0f
 #define EL15_RES_MIN   0.1f
 #define EL15_RES_MAX   7500.0f
-#define EL15_POW_MIN   0.0f
-#define EL15_POW_MAX   150.0f
+#define EL15_POW_MIN       0.0f
+#define EL15_POW_MAX       150.0f
+#define EL15_TRAN_FREQ_MIN 0.1f
+#define EL15_TRAN_FREQ_MAX 500.0f
+#define EL15_TRAN_DUTY_MIN 1.0f
+#define EL15_TRAN_DUTY_MAX 99.0f
+#define EL15_TRAN_PW_MIN   0.001f
+#define EL15_TRAN_PW_MAX   10.0f
 
 typedef enum {
     EL15_FUNC_CURR = 0, // CC
@@ -36,7 +42,30 @@ typedef enum {
     EL15_OPMODE_FIXED = 0,
     EL15_OPMODE_BATT  = 1,
     EL15_OPMODE_DCR   = 2,
+    EL15_OPMODE_TRAN  = 3,
 } el15_opmode_e;
+
+typedef enum {
+    EL15_TRAN_CONT = 0,
+    EL15_TRAN_PULS = 1,
+    EL15_TRAN_TOGG = 2,
+} el15_tran_mode_e;
+
+typedef enum {
+    EL15_TRAN_LVL_OFF = 0,
+    EL15_TRAN_LVL_A   = 1,
+    EL15_TRAN_LVL_B   = 2,
+} el15_tran_lvl_e;
+
+typedef struct {
+    el15_tran_mode_e mode;
+    float            level_a_a;
+    float            level_b_a;
+    float            freq_hz;
+    float            duty_pct;
+    float            pwidth_s;
+    volatile uint8_t active_lvl; // el15_tran_lvl_e
+} el15_tran_cfg_t;
 
 typedef struct {
     bool          valid;
@@ -98,6 +127,7 @@ typedef struct {
     float             batt_cutoff_v;
     float             dcr_i1_a;
     float             dcr_i2_a;
+    el15_tran_cfg_t   tran;
     uint8_t           buzzer_level; // 0..4
     uint8_t           boot_mode;    // 0=MAIN, 1=CC, 2=CV, 3=CR, 4=CP, 5=BATT, 6=DCR
     uint8_t           hw_rev10;     // Hardware revision x10 (20 = HW 2.0, 10 = HW 1.0)

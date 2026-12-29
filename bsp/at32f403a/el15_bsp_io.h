@@ -57,6 +57,12 @@ void vEl15BspFanDuty_pct(uint8_t u8Duty_pct);
 // Sets PA10 TMR1_CH3 4 kHz piezo buzzer volume level (0 = OFF, 1..4 -> duty 3/6/9/12%).
 void vEl15BspBuzzerSet(uint8_t u8Level);
 
+// TMR5 (0x40000C00, IRQ 50, 100 kHz tick) transient pulse timer helpers (C-07)
+void vEl15BspTranBindIsr(void (*pfIsr)(void));
+void vEl15BspTranTimerStart(uint16_t u16Pr);
+void vEl15BspTranTimerReload(uint16_t u16Pr);
+void vEl15BspTranTimerStop(void);
+
 // Reads single conversion from ADC2_IN6 (PA6, 12-bit 0..4095).
 uint16_t u16El15BspAdc2Read(void);
 

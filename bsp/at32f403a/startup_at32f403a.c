@@ -63,6 +63,7 @@ void DebugMon_Handler(void)   __attribute__((weak, alias("Default_Handler")));
 void PendSV_Handler(void)     __attribute__((weak, alias("Default_Handler")));
 void SysTick_Handler(void)    __attribute__((weak, alias("Default_Handler")));
 void USART1_IRQHandler(void)  __attribute__((weak, alias("Default_Handler")));
+void TMR5_IRQHandler(void)    __attribute__((weak, alias("Default_Handler")));
 
 static void system_init(void)
 {
@@ -117,8 +118,10 @@ const uint32_t g_isr_vector[97] = {
     0,
     (uint32_t)(uintptr_t)PendSV_Handler,
     (uint32_t)(uintptr_t)SysTick_Handler,
-    // IRQs 0..36 default to Default_Handler; IRQ 37 (index 53) = USART1 (A-08)
+    // IRQs 0..36 default to Default_Handler; IRQ 37 (index 53) = USART1 (A-08); IRQ 50 (index 66) = TMR5 (C-07)
     [16 ... 52] = (uint32_t)(uintptr_t)Default_Handler,
     [53]        = (uint32_t)(uintptr_t)USART1_IRQHandler,
-    [54 ... 96] = (uint32_t)(uintptr_t)Default_Handler,
+    [54 ... 65] = (uint32_t)(uintptr_t)Default_Handler,
+    [66]        = (uint32_t)(uintptr_t)TMR5_IRQHandler,
+    [67 ... 96] = (uint32_t)(uintptr_t)Default_Handler,
 };

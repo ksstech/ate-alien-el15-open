@@ -33,6 +33,7 @@ typedef struct {
 typedef void (*el15_diag_key_fn)(uint8_t u8Code, void *pvUd);
 typedef void (*el15_diag_scr_fn)(uint8_t u8Screen, void *pvUd);
 typedef bool (*el15_persist_fn)(void *pvUd);
+typedef bool (*el15_tran_trig_fn)(void *pvUd);
 
 #define el15TRAC_T1_PAGE_MAX 32U
 #define el15TRAC_T2_PAGE_MAX 16U
@@ -53,6 +54,8 @@ typedef struct {
     void                 *pvDiagScrUd;
     el15_persist_fn       pfPersist;
     void                 *pvPersistUd;
+    el15_tran_trig_fn     pfTranTrig;
+    void                 *pvTranTrigUd;
     uint16_t              u16AdcRate_sps;
     int8_t                i8FanPwmOverride; // -1=AUTO thermal, 0..100=manual test PWM %
     bool                  bOtaCommitReq;
@@ -68,6 +71,7 @@ void vEl15ScpiBindDiag(const el15_hw_diag_t *psDiag);
 void vEl15ScpiBindKeyCb(el15_diag_key_fn pfCb, void *pvUd);
 void vEl15ScpiBindScrCb(el15_diag_scr_fn pfCb, void *pvUd);
 void vEl15ScpiBindPersistCb(el15_persist_fn pfCb, void *pvUd);
+void vEl15ScpiBindTranTrigCb(el15_tran_trig_fn pfCb, void *pvUd);
 void vEl15ScpiClearOtaCommitReq(void);
 void vEl15ScpiTick(uint32_t u32Now_ms);
 void vEl15ScpiReleaseLockForChan(uint8_t u8Chan);

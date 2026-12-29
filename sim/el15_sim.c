@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_sim.c — Host-native EL15 SCPI simulator (TCP raw socket, default port 5025)
 // Simulates physical load response + CC/CV/CR/CP + battery discharge + faults.
+#include "el15_cal.h"
 #include "el15_ctrl.h"
 #include "el15_scpi.h"
+#include "el15_tran.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -20,6 +22,8 @@ static el15_hist_t       g_hist;
 static el15_hist_t       g_hist_freeze;
 static el15_storage_t    g_storage;
 static el15_ota_t        g_ota;
+static el15_cal_t        g_cal;
+static el15_tran_rt_t    g_tran_rt;
 static uint8_t           g_nor_mem[64U * 2048U];
 static int g_client_fd = -1;
 
@@ -35,7 +39,19 @@ static int sim_nor_er(uint32_t b, void *c) { (void)c; memset(&g_nor_mem[b * 2048
 
 static void sim_gate_off(void)
 {
+    vEl15TranDisarm(&g_tran_rt, &g_ctrl);
     g_ctrl.load_on = false;
+}
+
+static bool sim_tran_trig(void *ud)
+{
+    (void)ud;
+    if (!g_tran_rt.bArmed || bEl15TranConfigChanged(&g_tran_rt, &g_ctrl)) {
+        if (!bEl15TranArm(&g_tran_rt, &g_ctrl, &g_cal, NULL, NULL)) {
+            return false;
+        }
+    }
+    return bEl15TranTrigger(&g_tran_rt, &g_ctrl, NULL, NULL);
 }
 
 static int sim_write(const void *p, int n, void *ud)
@@ -52,11 +68,19 @@ static void sim_step_physics(float src_v, float dt_s)
     float v = src_v;
     float i = 0.0f;
     if (g_ctrl.load_on) {
-        switch (g_ctrl.func) {
-        case EL15_FUNC_CURR: i = g_ctrl.curr_a; break;
-        case EL15_FUNC_VOLT: i = (v > g_ctrl.volt_v) ? (v - g_ctrl.volt_v) * 2.0f : 0.0f; break;
-        case EL15_FUNC_RES:  i = (g_ctrl.res_ohm > 0.01f) ? v / g_ctrl.res_ohm : 0.0f; break;
-        case EL15_FUNC_POW:  i = (v > 0.05f) ? g_ctrl.pow_w / v : 0.0f; break;
+        if (g_ctrl.opmode == EL15_OPMODE_TRAN) {
+            if (!g_tran_rt.bArmed || bEl15TranConfigChanged(&g_tran_rt, &g_ctrl)) {
+                (void)bEl15TranArm(&g_tran_rt, &g_ctrl, &g_cal, NULL, NULL);
+            }
+            i = (g_ctrl.tran.active_lvl == (uint8_t)EL15_TRAN_LVL_B)
+                    ? g_ctrl.tran.level_b_a : g_ctrl.tran.level_a_a;
+        } else {
+            switch (g_ctrl.func) {
+            case EL15_FUNC_CURR: i = g_ctrl.curr_a; break;
+            case EL15_FUNC_VOLT: i = (v > g_ctrl.volt_v) ? (v - g_ctrl.volt_v) * 2.0f : 0.0f; break;
+            case EL15_FUNC_RES:  i = (g_ctrl.res_ohm > 0.01f) ? v / g_ctrl.res_ohm : 0.0f; break;
+            case EL15_FUNC_POW:  i = (v > 0.05f) ? g_ctrl.pow_w / v : 0.0f; break;
+            }
         }
         if (i > 12.5f) i = 12.5f;
     }
@@ -73,6 +97,7 @@ int main(int argc, char **argv)
     }
 
     el15_ctrl_init(&g_ctrl, sim_gate_off);
+    vEl15CalInitDefaults(&g_cal);
     vEl15ProfInit(&g_prof);
     vEl15DispPwrInit(&g_disp, 0U);
     vEl15HistInit(&g_hist);
@@ -84,6 +109,7 @@ int main(int argc, char **argv)
     vEl15ScpiBindEnv(&g_prof, &g_disp, &g_hist);
     vEl15ScpiBindTraceFreeze(&g_hist_freeze, NULL);
     vEl15ScpiBindStorage(&g_storage, &g_ota);
+    vEl15ScpiBindTranTrigCb(sim_tran_trig, NULL);
     sim_step_physics(12.0, 0.0);
 
     int srv = socket(AF_INET, SOCK_STREAM, 0);

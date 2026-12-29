@@ -34,6 +34,15 @@
 #define TMR3_C4DT       REG32(TMR3_BASE + 0x40UL)
 #define TMR3_SWEVT      REG32(TMR3_BASE + 0x14UL)
 
+// TMR5 (0x40000C00, APB1 bit 3, IRQ 50 -> NVIC_ISER1 bit 18) transient pulse timer (C-07)
+#define TMR5_CTRL1      REG32(TMR5_BASE + 0x00UL)
+#define TMR5_IDEN       REG32(TMR5_BASE + 0x0CUL)
+#define TMR5_ISTS       REG32(TMR5_BASE + 0x10UL)
+#define TMR5_SWEVT      REG32(TMR5_BASE + 0x14UL)
+#define TMR5_CVAL       REG32(TMR5_BASE + 0x24UL)
+#define TMR5_DIV        REG32(TMR5_BASE + 0x28UL)
+#define TMR5_PR         REG32(TMR5_BASE + 0x2CUL)
+
 typedef struct {
     uint32_t u32PortBase;
     uint8_t  u8Pin;
@@ -89,11 +98,14 @@ uint16_t u16El15BspDacGetFine(void)
     return (uint16_t)(DAC_D2DTH12R & 0x0FFFUL);
 }
 
-#define NVIC_ISER1      REG32(0xE000E104UL) // IRQ 32..63 enable (USART1 = IRQ 37 -> bit 5)
+#define NVIC_ISER1      REG32(0xE000E104UL) // IRQ 32..63 enable (USART1 = IRQ 37 -> bit 5, TMR5 = IRQ 50 -> bit 18)
 #define NVIC_ICER1      REG32(0xE000E184UL) // IRQ 32..63 disable
+#define NVIC_ICPR1      REG32(0xE000E284UL) // IRQ 32..63 clear-pending
 #define USART1_IRQ_BIT  (1UL << 5)
+#define TMR5_IRQ_BIT    (1UL << 18)
 
 static el15_rx_ring_t *s_psBtRing = NULL;
+static void (*s_pfTranIsr)(void)  = NULL;
 
 void vEl15BspEarlySafeOff(void)
 {
@@ -173,6 +185,62 @@ void vEl15BspBuzzerSet(uint8_t u8Level)
     if (u8Level > 4U) u8Level = 4U;
     // Verified v2_seg1:0x0800340A: TMR1_CH3 (PA10, 4 kHz piezo) duty = level * 3 (0..12%)
     TMR1_C3DT = (uint32_t)u8Level * 3UL;
+}
+
+void vEl15BspTranBindIsr(void (*pfIsr)(void))
+{
+    vEl15BspTranTimerStop();
+    s_pfTranIsr = pfIsr;
+}
+
+void vEl15BspTranTimerStop(void)
+{
+    NVIC_ICER1 = TMR5_IRQ_BIT;
+    if ((CRM_APB1EN & (1UL << 3)) != 0UL) {
+        TMR5_CTRL1 = 0UL;
+        TMR5_IDEN  = 0UL;
+        TMR5_ISTS  = 0UL;
+    }
+    NVIC_ICPR1 = TMR5_IRQ_BIT;
+    __asm__ volatile("dsb\nisb" ::: "memory");
+}
+
+void vEl15BspTranTimerStart(uint16_t u16Pr)
+{
+    CRM_APB1EN |= (1UL << 3); // TMR5EN (APB1=30 MHz -> timer clk = 60 MHz)
+    TMR5_CTRL1  = 0UL;
+    TMR5_IDEN   = 0UL;
+    TMR5_DIV    = 599UL;      // 60 MHz / 600 = 100 kHz (10 us/tick)
+    TMR5_PR     = (uint32_t)u16Pr;
+    TMR5_CVAL   = 0UL;
+    TMR5_SWEVT  = (1UL << 0); // Latch DIV/PR immediately
+    TMR5_ISTS   = 0UL;        // Clear update flag set by SWEVT
+    NVIC_ICPR1  = TMR5_IRQ_BIT;
+    TMR5_IDEN   = (1UL << 0); // OVFIEN
+    NVIC_ISER1  = TMR5_IRQ_BIT;
+    TMR5_CTRL1  = (1UL << 0); // TMREN (non-preloaded PR so reload takes effect next cycle cleanly)
+    __asm__ volatile("dsb\nisb" ::: "memory");
+}
+
+void vEl15BspTranTimerReload(uint16_t u16Pr)
+{
+    TMR5_PR = (uint32_t)u16Pr;
+    if (TMR5_CVAL >= (uint32_t)u16Pr) {
+        TMR5_CVAL = 0UL;
+    }
+}
+
+void TMR5_IRQHandler(void)
+{
+    if ((TMR5_ISTS & (1UL << 0)) != 0UL) {
+        TMR5_ISTS = 0UL;
+        if (s_pfTranIsr) {
+            s_pfTranIsr();
+        } else {
+            TMR5_CTRL1 = 0UL;
+            TMR5_IDEN  = 0UL;
+        }
+    }
 }
 
 uint16_t u16El15BspAdc2Read(void)

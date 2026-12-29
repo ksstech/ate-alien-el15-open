@@ -124,6 +124,12 @@ void vEl15ScpiBindPersistCb(el15_persist_fn pfCb, void *pvUd)
     s_sEnv.pvPersistUd = pvUd;
 }
 
+void vEl15ScpiBindTranTrigCb(el15_tran_trig_fn pfCb, void *pvUd)
+{
+    s_sEnv.pfTranTrig   = pfCb;
+    s_sEnv.pvTranTrigUd = pvUd;
+}
+
 void vEl15ScpiClearOtaCommitReq(void)
 {
     s_sEnv.bOtaCommitReq = false;
@@ -201,9 +207,11 @@ static uint32_t cb_ques(void)
 
 static const char *const KW_FUNC[]   = { "CURRent", "VOLTage", "RESistance", "POWer", NULL };
 static const char *const KW_FUNC_S[] = { "CURR", "VOLT", "RES", "POW" };
-static const char *const KW_MODE[]   = { "FIXed", "BATTery", "DCR", NULL };
-static const char *const KW_MODE_S[] = { "FIX", "BATT", "DCR" };
-static const char *const KW_SENSE[]  = { "INTernal", "EXTernal", NULL };
+static const char *const KW_MODE[]    = { "FIXed", "BATTery", "DCR", "TRANsient", NULL };
+static const char *const KW_MODE_S[]  = { "FIX", "BATT", "DCR", "TRAN" };
+static const char *const KW_TMODE[]   = { "CONTinuous", "PULSe", "TOGGle", NULL };
+static const char *const KW_TMODE_S[] = { "CONT", "PULS", "TOGG" };
+static const char *const KW_SENSE[]   = { "INTernal", "EXTernal", NULL };
 static const char *const KW_BOOT[]   = { "MAIN", "CC", "CV", "CR", "CP", "BATTery", "DCR", NULL };
 static const char *const KW_BOOT_S[] = { "MAIN", "CC", "CV", "CR", "CP", "BATT", "DCR" };
 
@@ -249,12 +257,18 @@ static const scpi_par_t P_OTA_BEG[] = {
 static const scpi_par_t P_HEXSTR[]  = { { "hex", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1, NULL } };
 static const scpi_par_t P_DKEY[]    = { { "code", scpiT_INT, 0, NULL, 0, 18, 0, NULL } };
-static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 15, 0, NULL } };
+static const scpi_par_t P_DSCR[]    = { { "screen", scpiT_INT, 0, NULL, 0, 16, 0, NULL } };
 static const scpi_par_t P_DFLT[]    = { { "mask", scpiT_INT, 0, NULL, 0, 65535, 0, NULL } };
 #if EL15_ENABLE_PERF
 static const scpi_par_t P_PERF_IDX[] = { { "idx", scpiT_INT, scpiPF_OPT, NULL, 0, (float)(el15PERF_COUNT - 1U), 0, NULL } };
 #endif
 static const scpi_par_t P_DCR_I[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", 0.05f, EL15_CURR_MAX, 0.5f, NULL } };
+static const scpi_par_t P_TMODE[]   = { { "mode", scpiT_KW, 0, NULL, 0, 0, 0, KW_TMODE } };
+static const scpi_par_t P_TALEV[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 0.1f, NULL } };
+static const scpi_par_t P_TBLEV[]   = { { "amps", scpiT_REAL, scpiPF_MMD, "A", EL15_CURR_MIN, EL15_CURR_MAX, 1.0f, NULL } };
+static const scpi_par_t P_TFREQ[]   = { { "hz",   scpiT_REAL, scpiPF_MMD, "HZ", EL15_TRAN_FREQ_MIN, EL15_TRAN_FREQ_MAX, 10.0f, NULL } };
+static const scpi_par_t P_TDUTY[]   = { { "pct",  scpiT_REAL, scpiPF_MMD, NULL, EL15_TRAN_DUTY_MIN, EL15_TRAN_DUTY_MAX, 50.0f, NULL } };
+static const scpi_par_t P_TPWID[]   = { { "sec",  scpiT_REAL, scpiPF_MMD, "S",  EL15_TRAN_PW_MIN, EL15_TRAN_PW_MAX, 0.05f, NULL } };
 static const scpi_par_t P_LOG_IDX[] = { { "index", scpiT_INT, scpiPF_OPT, NULL, 0, (int32_t)(el15LOG_MAX_SESSION_REC - 1U), 0, NULL } };
 static const scpi_par_t P_TRAC_TIER[] = { { "tier", scpiT_INT, scpiPF_OPT, NULL, 1, 2, 1, NULL } };
 static const scpi_par_t P_TRAC_DATA[] = {
@@ -354,6 +368,48 @@ static int cmd_dcr_i1_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (voi
 static int cmd_dcr_i1_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->dcr_i1_a, 4U); return 0; }
 static int cmd_dcr_i2_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->dcr_i2_a = v[0].d; return 0; }
 static int cmd_dcr_i2_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->dcr_i2_a, 4U); return 0; }
+
+static int xCmdTranModeSet(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)n;
+    el15_tran_mode_e eNext = (el15_tran_mode_e)v[0].i;
+    if (s_ctrl->tran.mode != eNext) {
+        (void)el15_ctrl_set_load(s_ctrl, false); // P1: force Load OFF when switching transient mode
+        s_ctrl->tran.mode = eNext;
+    }
+    return 0;
+}
+static int xCmdTranModeQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", KW_TMODE_S[s_ctrl->tran.mode]); return 0; }
+static int xCmdTranASet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->tran.level_a_a = v[0].d; return 0; }
+static int xCmdTranAQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.level_a_a, 4U); return 0; }
+static int xCmdTranBSet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_ctrl->tran.level_b_a = v[0].d; return 0; }
+static int xCmdTranBQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.level_b_a, 4U); return 0; }
+static int xCmdTranFreqSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->tran.freq_hz = v[0].d; return 0; }
+static int xCmdTranFreqQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.freq_hz, 2U); return 0; }
+static int xCmdTranDutySet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->tran.duty_pct = v[0].d; return 0; }
+static int xCmdTranDutyQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.duty_pct, 2U); return 0; }
+static int xCmdTranPwSet(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_ctrl->tran.pwidth_s = v[0].d; return 0; }
+static int xCmdTranPwQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->tran.pwidth_s, 4U); return 0; }
+static int xCmdTranStatQry(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)v; (void)n;
+    static const char *const kLvl[3] = { "OFF", "A", "B" };
+    uint8_t u8L = s_ctrl->load_on ? s_ctrl->tran.active_lvl : (uint8_t)EL15_TRAN_LVL_OFF;
+    if (u8L > 2U) u8L = 0U;
+    vScpiReply(c, "%s", kLvl[u8L]);
+    return 0;
+}
+static int xCmdTrigImm(scpi_t *c, const scpi_val_t *v, int n)
+{
+    (void)c; (void)v; (void)n;
+    if (!s_ctrl || !s_ctrl->load_on || s_ctrl->opmode != EL15_OPMODE_TRAN ||
+        el15_safety_is_tripped(&s_ctrl->safety) ||
+        (s_ctrl->tran.mode != EL15_TRAN_PULS && s_ctrl->tran.mode != EL15_TRAN_TOGG) ||
+        !s_sEnv.pfTranTrig) {
+        return -221;
+    }
+    return s_sEnv.pfTranTrig(s_sEnv.pvTranTrigUd) ? 0 : -221;
+}
 
 // Native firmware advantage: FULL protection levels over SCPI!
 static int cmd_ovp_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->safety.cfg.ovp_v = v[0].d; return 0; }
@@ -1218,6 +1274,8 @@ static int xCmdDiagPerfReset(scpi_t *psC, const scpi_val_t *psV, int n)
 static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("*SAV",                                   0, P_SLOT,    1, cmd_sav,        NULL, 0, NULL,           "Save state slot 0..9"),
     EL15_CMD("*RCL",                                   0, P_SLOT,    1, cmd_rcl,        NULL, 0, NULL,           "Recall state slot 0..9"),
+    EL15_CMD("*TRG",                                   0, NULL,      0, xCmdTrigImm,    NULL, 0, NULL,           "Trigger TRAN"),
+    EL15_CMD("TRIGger[:IMMediate]",                    0, NULL,      0, xCmdTrigImm,    NULL, 0, NULL,           "Trigger TRAN"),
     EL15_CMD("MEMory:NSTates",                         0, NULL,      0, NULL,           NULL, 0, cmd_mem_nst,    "Number of *SAV/*RCL slots"),
 
     EL15_CMD("INPut[:STATe]",                          0, P_BOOL,    1, cmd_inp_set,    NULL, 0, cmd_inp_qry,    "Load input ON/OFF"),
@@ -1226,7 +1284,7 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, cmd_prot_tripped,"Query if any fault is latched"),
 
     EL15_CMD("[SOURce:]FUNCtion",                      0, P_FUNC,    1, cmd_func_set,   NULL, 0, cmd_func_qry,   "CC/CV/CR/CP mode"),
-    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIXed/BATTery/DCR mode"),
+    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, P_MODE,    1, cmd_mode_set,   NULL, 0, cmd_mode_qry,   "FIX/BATT/DCR/TRAN mode"),
 
     EL15_CMD("[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, P_CURR, 1, cmd_curr_set, NULL, 0, cmd_curr_qry, "CC setpoint (A)"),
     EL15_CMD("[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, P_VOLT, 1, cmd_volt_set, NULL, 0, cmd_volt_qry, "CV setpoint (V)"),
@@ -1249,6 +1307,13 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("[SOURce:]BATTery:CUToff",                0, P_BCUT,    1, cmd_bcut_set,   NULL, 0, cmd_bcut_qry,   "Battery cutoff voltage (V)"),
     EL15_CMD("[SOURce:]DCR:I1",                        0, P_DCR_I,   1, cmd_dcr_i1_set, NULL, 0, cmd_dcr_i1_qry, "DCR low pulse I1 (A)"),
     EL15_CMD("[SOURce:]DCR:I2",                        0, P_DCR_I,   1, cmd_dcr_i2_set, NULL, 0, cmd_dcr_i2_qry, "DCR high pulse I2 (A)"),
+    EL15_CMD("[SOURce:]TRANsient:MODE",                0, P_TMODE,   1, xCmdTranModeSet,NULL, 0, xCmdTranModeQry,"TRAN mode"),
+    EL15_CMD("[SOURce:]TRANsient:ALEVel",              0, P_TALEV,   1, xCmdTranASet,   NULL, 0, xCmdTranAQry,   "TRAN lvl A (A)"),
+    EL15_CMD("[SOURce:]TRANsient:BLEVel",              0, P_TBLEV,   1, xCmdTranBSet,   NULL, 0, xCmdTranBQry,   "TRAN lvl B (A)"),
+    EL15_CMD("[SOURce:]TRANsient:FREQuency",           0, P_TFREQ,   1, xCmdTranFreqSet,NULL, 0, xCmdTranFreqQry,"TRAN freq (Hz)"),
+    EL15_CMD("[SOURce:]TRANsient:DCYCle",              0, P_TDUTY,   1, xCmdTranDutySet,NULL, 0, xCmdTranDutyQry,"TRAN duty (%)"),
+    EL15_CMD("[SOURce:]TRANsient:PWIDth",              0, P_TPWID,   1, xCmdTranPwSet,  NULL, 0, xCmdTranPwQry,  "TRAN width (s)"),
+    EL15_CMD("[SOURce:]TRANsient:STATe",               0, NULL,      0, NULL,           NULL, 0, xCmdTranStatQry,"TRAN state"),
 
     EL15_CMD("MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, cmd_meas_v,     "Measured voltage (V)"),
     EL15_CMD("MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, cmd_meas_i,     "Measured current (A)"),

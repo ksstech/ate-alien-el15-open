@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// el15_ui.h — Zero-heap 16-screen Focus Ring strip UI renderer (320x170 RGB565)
+// el15_ui.h — Zero-heap 17-screen Focus Ring strip UI renderer (320x170 RGB565)
 // Matches ISO 9241-110 / bench-instrument 3-state model (Default / Focused / Editing).
 #ifndef EL15_UI_H
 #define EL15_UI_H
@@ -34,6 +34,7 @@ typedef enum {
     el15SCR_PROF_EDIT  = 13, // Direct profile editor (Name, Mode, Setpoint, Cutoff, OxP, Sense)
     el15SCR_SCPI_HELP  = 14, // 3x3 categorized SCPI Help matrix (matches ate-atorch-t3-open)
     el15SCR_SCPI_TOPIC = 15, // Scrollable color-styled SCPI topic viewer
+    el15SCR_TRAN       = 16, // Dynamic / transient pulse mode (CONT / PULS / TOGG)
 } el15_screen_e;
 
 typedef void (*el15_strip_flush_fn)(int16_t i16Y, int16_t i16H, const uint16_t *pu16Px, void *pvUd);
