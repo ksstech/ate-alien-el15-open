@@ -183,10 +183,10 @@ int main(int argc, char **argv)
     report_bench("cal+CcDac+TrimFine (200k)", r, RUNS);
 
     // 3. UI Rendering (1,000 frames each)
-    el15_ui_state_t ui_load  = { el15SCR_LOAD, 0U, &plot, 0U, {0}, {0}, 0U, NULL, false };
-    el15_ui_state_t ui_plot  = { el15SCR_PLOT, 0U, &plot, 0U, {0}, {0}, 0U, NULL, false };
-    el15_ui_state_t ui_help  = { el15SCR_MENU, 2U, &plot, 0U, {0}, {0}, 1U, NULL, false };
-    el15_ui_state_t ui_topic = { el15SCR_SCPI_TOPIC, 0U, &plot, 2U, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t ui_load  = { el15SCR_LOAD, 0U, &plot, 0U, {0}, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t ui_plot  = { el15SCR_PLOT, 0U, &plot, 0U, {0}, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t ui_help  = { el15SCR_MENU, 2U, &plot, 0U, {0}, {0}, {0}, 1U, NULL, false };
+    el15_ui_state_t ui_topic = { el15SCR_SCPI_TOPIC, 0U, &plot, 2U, {0}, {0}, {0}, 0U, NULL, false };
 
     const char *ui_names[5] = {
         "UI LOAD (1k frames)", "UI PLOT LIVE (1k frames)", "UI PLOT HOLD (1k frames)",

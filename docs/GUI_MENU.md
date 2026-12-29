@@ -6,9 +6,9 @@
 - `⌂` — Short press: Active operating screen (`LOAD`/`BATT`/`DCR` or `MAIN`) · Long press (`>= 1.0 s`): Display Sleep now
 - `↩` — Consistent 1-level-up Back (pops navigation stack, aborts popover, exits `PLOT` Pause → Live)
 - `⏻` — Short press: Immediate P1 Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
-- `▲` / `▼` — Move Focus Ring / Change selected digit in Popover / Change `PLOT` window (auto-repeats on hold)
-- `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace (auto-repeats on hold)
-- `OK` — Short press: Drill down / Open Digit-Edit Popover / Toggle / Save & persist to LittleFS / Acknowledge fault · Long press (`>= 1.0 s` on `LIST` `STEP #` card, Load OFF): cycle step mode (`CC → CV → CR → CP`) with hardware-bound default level clamping
+- `▲` / `▼` — Move Focus Ring / Change selected digit in Popover / Change `PLOT` window (auto-repeats on hold); leaving a row with an unconfirmed inline stepper draft cancels it cleanly
+- `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace / Step inline discrete options in `SYSTEM`, `COMM`, and `EDIT PROFILE` (RAM draft, zero Flash writes until `OK`)
+- `OK` — Short press: Drill down / Open Digit-Edit Popover / Confirm & persist inline stepper draft to LittleFS / Acknowledge fault · Long press (`>= 1.0 s` on `LIST` `STEP #` card, Load OFF): cycle step mode (`CC → CV → CR → CP`) with hardware-bound default level clamping
 
 > **Live Hardware Screenshots (`v0.1.16`):** View all 27 actual hardware photos in [`docs/screenshots/README.md`](screenshots/README.md). Early design SVG mockups are also archived in [`docs/ui/index.html`](ui/index.html) (`python3 tools/gen_ui_mockups.py`).
 
@@ -101,27 +101,28 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - **`⏻` (Power):** Always active (P1 safety) even while display is paused.
 
 ### E. `COMM` Submenu
-- `USB-CDC SCPI`: `ON` (always active on USB-C data)
-- `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`)
+Unified inline stepper on editable rows (`Bluetooth`, `BT Disconnect Failsafe`, `Kelvin Sense`): `◀ / ▶` steps the draft value in RAM (highlighted amber inside `◀ ... ▶` chevrons, zero Flash writes), `OK` commits and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts cleanly.
+- `USB-CDC SCPI`: `ON` (always active on USB-C data, read-only)
+- `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`) — `◀/▶` step, `OK` save
 - `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,816 B` CI `14.2.rel1` / `1,716 B` local] / `56 B` RAM)
-- `BT Mode`: `DUAL (BLE + SPP)` / `BLE Only` / `SPP Only`
-- `BT Name`: editable up to 9 chars (`SYST:COMM:BLE:NAME`, default `EL15`)
-- `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety option)
-- `Remote Lock`: `UNLOCK` (or long-press `⏻`)
+- `BT Name`: configured via `SYST:COMM:BLE:NAME` (up to 9 chars, default `EL15`)
+- `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety default) — `◀/▶` step, `OK` save
+- `Kelvin Sense`: `2-Wire (INT)` / `4-Wire (EXT)` (`VOLT:SENS`) — `◀/▶` step, `OK` save
 
 ### F. `SYSTEM` Submenu
-- `Brightness (Active)`: `1 – 10` (`TMR3_CH4` `PC9` PWM: `19% – 100%`, default `7` = `73%`)
-- `Dim Level`: `0 – 10` (default `1` = `19%`; `0` = backlight OFF)
-- `Dim / Screen Saver Period`: Configurable (`Never / 1 / 5 / 10 / 30 min`)
+Unified inline stepper on rows `0–4` (`Brightness`, `Dim Level`, `Screen Saver`, `Buzzer`, `Boot Screen`): `◀ / ▶` steps in RAM with live backlight PWM preview on `Brightness` and live piezo tone preview on `Buzzer` (zero Flash writes), `OK` confirms and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts immediately.
+- `Brightness (Active)`: `1 – 10` (`TMR3_CH4` `PC9` PWM: `19% – 100%`, default `7` = `73%`) — `◀/▶` live preview, `OK` save
+- `Dim Level`: `0 – 10` (default `1` = `19%`; `0` = backlight OFF) — `◀/▶` step, `OK` save
+- `Dim / Screen Saver Period`: `OFF / 1 / 5 / 10 / 30 min` — `◀/▶` step, `OK` save
 - `Auto-Wakeup Triggers`: Immediate full-brightness wake on **alarm/trip**, **system error**, **end of timed test cycle** (timer / battery cutoff / LIST), or **any key press** (first key press wakes only and does not toggle Load ON)
-- `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR`
-- `Buzzer`: `0 – 4` (OFF to loud)
-- `Test Profiles / State Slots`: Load or directly edit 8 persisted NVS profiles (`P0..P7`, CRC32 verified) via `MENU → PROFILES → EDIT` (`Name`, `Mode`, `Setpoint`, `Cutoff V`, `OVP/OCP/OPP/OTP`, `2W/4W`)
-- `Factory Reset (*RST)`: Confirmation dialog
+- `Buzzer`: `OFF / 1 – 4` — `◀/▶` live tone preview, `OK` save
+- `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` — `◀/▶` step, `OK` save
+- `Test Profiles / State Slots`: Load or directly edit 8 persisted NVS profiles (`P0..P7`, CRC32 verified) via `MENU → PROFILES → EDIT` (`Mode` and `Sense 2W/4W` use the same `◀/▶` step + `OK` save + `↩` cancel inline stepper; numeric setpoints/limits and `Name` open popovers)
+- `Factory Reset (*RST)`: Restores defaults & persists on `OK`
 
 ### G. `DIAG / INFO` Submenu
 - `Model / FW / HW`: `EL15-OPEN v0.3.0`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
-- `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`)
+- `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`); each topic opens a full-height `7`-line view with its short tag (`IEEE`..`SYN`) in the Top Bar pill and `start-end/total` counter in the footer
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask
 - `SCPI Error Queue`: Last 4 entries (`SYST:ERR?`)

@@ -246,9 +246,9 @@ static void test_scpi_full_surface(void)
     assert(strstr(exec_scpi("SYST:HELP?"), "9,\"ieee:IEEE / *\"") != NULL);
     assert(strstr(exec_scpi("SYST:HELP? \"prot\",0"), "prot,0,") != NULL);
     exec_scpi("SYST:DIAG OFF");
-    assert(strstr(exec_scpi("SYST:HELP? \"syn\",8"), "DIAG LOCKED") != NULL);
+    assert(strstr(exec_scpi("SYST:HELP? \"syn\",7"), "DIAG LOCKED") != NULL);
     exec_scpi("SYST:DIAG ON");
-    assert(strstr(exec_scpi("SYST:HELP? \"syn\",8"), "DIAG UNLOCKED") != NULL);
+    assert(strstr(exec_scpi("SYST:HELP? \"syn\",7"), "DIAG UNLOCKED") != NULL);
     exec_scpi("SYST:DIAG OFF");
     exec_scpi("SYST:HELP? \"badtopic\"");
     assert(xScpiErrPop(0, &c0, msg, sizeof(msg)) == 1 && c0 == -224);
@@ -516,7 +516,7 @@ static void test_ui_all_screens_strip_render(void)
         el15SCR_TRAN, el15SCR_LIST
     };
     for (size_t s = 0; s < sizeof(aeScreens) / sizeof(aeScreens[0]); s++) {
-        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+        el15_ui_state_t sUi = { aeScreens[s], 1U, NULL, 0U, {0}, {0}, {0}, 0U, NULL, false };
         memset(au16Fb, 0, sizeof(au16Fb));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
         uint32_t u32NonBg = 0U;
@@ -530,7 +530,7 @@ static void test_ui_all_screens_strip_render(void)
     el15_ui_state_t sPop = {
         el15SCR_PROT, 0U, NULL, 0U,
         { true, "Edit OVP", "V", 6200, 50, 6200, 4U, 2U, 2U, 0U },
-        {0}, 0U, "Saved to Flash", true
+        {0}, {0}, 0U, "Saved to Flash", true
     };
     memset(au16Fb, 0, sizeof(au16Fb));
     vEl15UiRenderFrame(&sPop, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
@@ -543,17 +543,17 @@ static void test_ui_all_screens_strip_render(void)
     el15_ui_state_t sTxt = {
         el15SCR_PROFILES, 2U, NULL, 1U, {0},
         { true, "Name Profile P2", "18650 3S      ", 14U, 3U, 2U },
-        0U, NULL, false
+        {0}, 0U, NULL, false
     };
     vEl15UiRenderFrame(&sTxt, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
-    el15_ui_state_t sHlp = { el15SCR_LOAD, 0U, NULL, 0U, {0}, {0}, 1U, NULL, false };
+    el15_ui_state_t sHlp = { el15SCR_LOAD, 0U, NULL, 0U, {0}, {0}, {0}, 1U, NULL, false };
     vEl15UiRenderFrame(&sHlp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     sHlp.u8HelpPage = 2U;
     vEl15UiRenderFrame(&sHlp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
     // Export PLOT screen to build/ui_plot.ppm for optional visual inspection
-    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t sPlot = { el15SCR_PLOT, 0U, NULL, 0U, {0}, {0}, {0}, 0U, NULL, false };
     vEl15UiRenderFrame(&sPlot, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16Fb);
     FILE *pf = fopen("build/ui_plot.ppm", "wb");
     if (pf) {
@@ -902,7 +902,7 @@ static void test_plot_pause_zoom_pan_and_popup(void)
     assert(sPlot.u32Win_ms == 5000U && sPlot.u32CursorAge_ms == u32Anchored_ms);
 
     // 4. Render paused cursor + exact-value popup frame under ASan
-    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t sUi = { el15SCR_PLOT, 0U, &sPlot, 0U, {0}, {0}, {0}, 0U, NULL, false };
     vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sLive, &sDp, au16Strip, vHostFlushFb, au16Fb);
 
     // 5. Scroll RIGHT all the way to 0.0 s -> hard clamp END, stays PAUSED
@@ -1250,14 +1250,14 @@ static void test_audit_regressions(void)
     exec_scpi("INP 1e30");
     assert(g_ctrl.load_on);
     exec_scpi("INP OFF");
-    assert(strcmp(exec_scpi("SYST:HELP? \"ieee\",300"), "ieee,300,0,14") == 0);
+    assert(strcmp(exec_scpi("SYST:HELP? \"ieee\",300"), "ieee,300,0,13") == 0);
     exec_scpi("PROF:SAV 4,\"BAD\x01NAME\"");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
 
     // B-07: vEl15UiRenderTopBarOnly flushes only top 22 rows
     static uint16_t au16Fb[el15LCD_W * el15LCD_H];
     static uint16_t au16Strip[el15LCD_W * el15STRIP_H];
-    el15_ui_state_t sUi = { el15SCR_MENU, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t sUi = { el15SCR_MENU, 0U, NULL, 0U, {0}, {0}, {0}, 0U, NULL, false };
     memset(au16Fb, 0, sizeof(au16Fb));
     vEl15UiRenderTopBarOnly(&sUi, &g_ctrl, au16Strip, vHostFlushFb, au16Fb);
     assert(au16Fb[25U * el15LCD_W] == 0U); // Row 25 untouched!
@@ -1581,11 +1581,11 @@ static void test_group_a_accuracy_and_migration(void)
             }
         }
     }
-    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0x02F11B8DUL);
+    assert(u32ScpiHash == el15HELP_SCPI_FNV1A && u32ScpiHash == 0xF1A2EF55UL);
     assert(u32ScpiLinesOn > u32ScpiLinesOff); // DIAG commands hidden when DIAG OFF
 
     uint32_t u32FocusHash = 2166136261UL;
-    assert(u8El15HelpFocusCardCount() == 58U);
+    assert(u8El15HelpFocusCardCount() == 55U);
     for (uint8_t c = 0U; c < u8El15HelpFocusCardCount(); c++) {
         char acCard[256];
         const char *pcBody = NULL;
@@ -1600,7 +1600,7 @@ static void test_group_a_accuracy_and_migration(void)
         uint8_t u8Nl = (uint8_t)'\n';
         u32FocusHash = u32TestFnv1a(u32FocusHash, &u8Nl, 1U);
     }
-    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x92725A92UL);
+    assert(u32FocusHash == el15HELP_FOCUS_FNV1A && u32FocusHash == 0x0238F32AUL);
     // Tiny-buffer truncation guard under ASan/UBSan
     char acTiny[5];
     const char *pcTinyBody = NULL;
@@ -2022,7 +2022,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
 
     // 1. Bit-exact pixel & CRC32 parity across all 18 screens (exact 11 strips each)
     for (uint8_t s = 0U; s <= (uint8_t)el15SCR_LIST; s++) {
-        el15_ui_state_t sUi = { (el15_screen_e)s, 1U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+        el15_ui_state_t sUi = { (el15_screen_e)s, 1U, NULL, 0U, {0}, {0}, {0}, 0U, NULL, false };
         memset(au16FbRef,   0, sizeof(au16FbRef));
         memset(au16FbSlice, 0, sizeof(au16FbSlice));
         vEl15UiRenderFrame(&sUi, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
@@ -2039,9 +2039,53 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
         assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
     }
 
+    // 1b. Active inline-stepper draft parity across SYSTEM, COMM, and PROF_EDIT (E5)
+    {
+        const struct { el15_screen_e eScr; uint8_t u8Row; int32_t i32Draft; } k_asInlineCases[3] = {
+            { el15SCR_SYSTEM,    2U, 2 },
+            { el15SCR_COMM,      4U, 0 },
+            { el15SCR_PROF_EDIT, 1U, 4 },
+        };
+        for (uint8_t c = 0U; c < 3U; c++) {
+            el15_ui_state_t sInl = {
+                k_asInlineCases[c].eScr, k_asInlineCases[c].u8Row, NULL, 0U, {0}, {0},
+                { true, k_asInlineCases[c].u8Row, k_asInlineCases[c].i32Draft },
+                0U, NULL, false
+            };
+            memset(au16FbRef,   0, sizeof(au16FbRef));
+            memset(au16FbSlice, 0, sizeof(au16FbSlice));
+            vEl15UiRenderFrame(&sInl, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+
+            el15_ui_frame_ctx_t sCtx;
+            vEl15UiFrameBegin(&sCtx, &sInl, &g_ctrl, &sH, false);
+            uint32_t u32Strips = 0U;
+            while (sCtx.bActive) {
+                (void)bEl15UiFrameStep(&sCtx, &sInl, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+                u32Strips++;
+            }
+            assert(u32Strips == 11U);
+            assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+        }
+
+        // 1c. Full-height 7-row SCPI topic view parity (SYN topic, u8SubAction=8)
+        el15_ui_state_t sSyn = { el15SCR_SCPI_TOPIC, 0U, NULL, 8U, {0}, {0}, {0}, 0U, NULL, false };
+        memset(au16FbRef,   0, sizeof(au16FbRef));
+        memset(au16FbSlice, 0, sizeof(au16FbSlice));
+        vEl15UiRenderFrame(&sSyn, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
+        el15_ui_frame_ctx_t sSynCtx;
+        vEl15UiFrameBegin(&sSynCtx, &sSyn, &g_ctrl, &sH, false);
+        uint32_t u32SynStrips = 0U;
+        while (sSynCtx.bActive) {
+            (void)bEl15UiFrameStep(&sSynCtx, &sSyn, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbSlice);
+            u32SynStrips++;
+        }
+        assert(u32SynStrips == 11U);
+        assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
+    }
+
     // 2. Bit-exact parity on MENU + HELP overlay (Page 1 & Page 2) and TopBarOnly (exact 2 strips)
     for (uint8_t pg = 1U; pg <= 2U; pg++) {
-        el15_ui_state_t sHelp = { el15SCR_MENU, 2U, NULL, 0U, {0}, {0}, pg, NULL, false };
+        el15_ui_state_t sHelp = { el15SCR_MENU, 2U, NULL, 0U, {0}, {0}, {0}, pg, NULL, false };
         memset(au16FbRef,   0, sizeof(au16FbRef));
         memset(au16FbSlice, 0, sizeof(au16FbSlice));
         vEl15UiRenderFrame(&sHelp, &g_ctrl, &sP, &sH, &sDp, au16Strip, vHostFlushFb, au16FbRef);
@@ -2057,7 +2101,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
         assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
     }
 
-    el15_ui_state_t sTop = { el15SCR_SCPI_TOPIC, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t sTop = { el15SCR_SCPI_TOPIC, 0U, NULL, 0U, {0}, {0}, {0}, 0U, NULL, false };
     memset(au16FbRef,   0x5AU, sizeof(au16FbRef));
     memset(au16FbSlice, 0x5AU, sizeof(au16FbSlice));
     vEl15UiRenderTopBarOnly(&sTop, &g_ctrl, au16Strip, vHostFlushFb, au16FbRef);
@@ -2072,7 +2116,7 @@ static void test_ui_strip_sliced_parity_and_preemption(void)
     assert(memcmp(au16FbSlice, au16FbRef, sizeof(au16FbRef)) == 0);
 
     // 3. Mid-frame P1 fault preemption: step 4 strips on LOAD, trip OVP, restart from y=0 -> matches FAULT bit-exact
-    el15_ui_state_t sLoad = { el15SCR_LOAD, 0U, NULL, 0U, {0}, {0}, 0U, NULL, false };
+    el15_ui_state_t sLoad = { el15SCR_LOAD, 0U, NULL, 0U, {0}, {0}, {0}, 0U, NULL, false };
     memset(au16FbSlice, 0, sizeof(au16FbSlice));
     el15_ui_frame_ctx_t sPreCtx;
     vEl15UiFrameBegin(&sPreCtx, &sLoad, &g_ctrl, &sH, false);

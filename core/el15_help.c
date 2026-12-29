@@ -12,15 +12,15 @@ _Static_assert(el15HELP_CARD_BUF_SZ > el15HELP_MAX_CARD_LEN, "el15HELP_CARD_BUF_
 _Static_assert(el15HELP_BODY_LINE_BUF_SZ > el15HELP_MAX_BODY_LINE_LEN, "el15HELP_BODY_LINE_BUF_SZ too small");
 
 static const el15_help_topic_t kTopics[el15HELP_TOPIC_COUNT] = {
-    { "ieee", "IEEE / *",  "*IDN *RST",   0U, 14U },
-    { "load", "LOAD/MODE", "INP CC/CV",   1U, 24U },
-    { "prot", "PROTECT",   "OVP OCP OPP", 2U, 14U },
-    { "meas", "MEASURE",   "MEAS FETCh",  3U, 14U },
-    { "prof", "PROFILES",  "P0..P7 NVS",  4U, 13U },
-    { "disp", "DISPLAY",   "BL Saver",    5U, 12U },
-    { "syst", "SYSTEM",    "BLE Fan",     6U, 16U },
-    { "log",  "LOG/SENS",  "4W SPS Logs", 7U, 19U },
-    { "syn",  "SYNTAX",    "Err & DIAG",  8U, 17U },
+    { "ieee", "IEEE / *",  "*IDN *RST",   0U, 13U },
+    { "load", "LOAD/MODE", "INP CC/CV",   1U, 23U },
+    { "prot", "PROTECT",   "OVP OCP OPP", 2U, 13U },
+    { "meas", "MEASURE",   "MEAS FETCh",  3U, 13U },
+    { "prof", "PROFILES",  "P0..P7 NVS",  4U, 12U },
+    { "disp", "DISPLAY",   "BL Saver",    5U, 11U },
+    { "syst", "SYSTEM",    "BLE Fan",     6U, 15U },
+    { "log",  "LOG/SENS",  "4W SPS Logs", 7U, 18U },
+    { "syn",  "SYNTAX",    "Err & DIAG",  8U, 16U },
 };
 
 static size_t xBpeDecodeNul(const uint8_t *pu8Src, char *pcDst, size_t xDstCap)

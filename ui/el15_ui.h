@@ -65,15 +65,22 @@ typedef struct {
 } el15_text_edit_t;
 
 typedef struct {
-    el15_screen_e     eScreen;
-    uint8_t           u8Focus;        // Highlighted card/row/tile index on current screen
-    el15_plot_ctrl_t *psPlot;         // Optional GRAPHS pause/cursor/pan controller
-    uint8_t           u8SubAction;    // PROFILES: 0=LOAD,1=EDIT; MAIN: valid prof idx; PROF_EDIT: slot 0..7
-    el15_num_edit_t   sEdit;          // Optional active digit-by-digit numeric edit popover
-    el15_text_edit_t  sTextEdit;      // Optional active profile name text-edit popover
-    uint8_t           u8HelpPage;     // 0=off, 1=context screen help, 2=global keys & SCPI help
-    const char       *pcToast;        // Optional short feedback toast in footer
-    bool              bToastGood;     // true=green confirmation toast, false=amber notice toast
+    bool    bActive;
+    uint8_t u8Row;
+    int32_t i32Draft;
+} el15_inline_edit_t;
+
+typedef struct {
+    el15_screen_e      eScreen;
+    uint8_t            u8Focus;        // Highlighted card/row/tile index on current screen
+    el15_plot_ctrl_t  *psPlot;         // Optional GRAPHS pause/cursor/pan controller
+    uint8_t            u8SubAction;    // PROFILES: 0=LOAD,1=EDIT; MAIN: valid prof idx; PROF_EDIT: slot 0..7
+    el15_num_edit_t    sEdit;          // Optional active digit-by-digit numeric edit popover
+    el15_text_edit_t   sTextEdit;      // Optional active profile name text-edit popover
+    el15_inline_edit_t sInline;        // Optional staged inline stepper draft (SYSTEM/COMM/PROF_EDIT)
+    uint8_t            u8HelpPage;     // 0=off, 1=context screen help, 2=global keys & SCPI help
+    const char        *pcToast;        // Optional short feedback toast in footer
+    bool               bToastGood;     // true=green confirmation toast, false=amber notice toast
 } el15_ui_state_t;
 
 // Updates live hardware self-test health displayed on DIAG screen.

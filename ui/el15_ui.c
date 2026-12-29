@@ -128,7 +128,7 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
         vDrawPill(psSt, i16Bx, 2, 34, 18, COL_CRIT, COL_TEXT, "FLT");
         i16Bx = (int16_t)(i16Bx + 38);
     } else if (psCtrl->load_on) {
-        vDrawPill(psSt, i16Bx, 2, 28, 18, COL_GOOD_BG, COL_TEXT, "ON");
+        vDrawPill(psSt, i16Bx, 2, 28, 18, COL_GOOD_BG, COL_DARK, "ON");
         i16Bx = (int16_t)(i16Bx + 32);
     } else {
         vEl15StripTextAa(psSt, i16Bx, 3, "OFF", COL_DIM, el15FONT_MD);
@@ -706,7 +706,7 @@ static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15
         COL_GOOD_BG, COL_VOLT, COL_CYAN, COL_POW, COL_WARN, COL_BLUE_DEEP, COL_POW, COL_CYAN
     };
     static const uint16_t au16Fg[8] = {
-        COL_TEXT, COL_DARK, COL_DARK, COL_DARK, COL_DARK, COL_TEXT, COL_DARK, COL_DARK
+        COL_DARK, COL_DARK, COL_DARK, COL_DARK, COL_DARK, COL_TEXT, COL_DARK, COL_DARK
     };
 
     uint8_t u8Sel = psUi->u8Focus % 8U;
@@ -975,7 +975,7 @@ static __attribute__((noinline)) void vRenderProfiles(el15_strip_t *psSt, const 
     vEl15StripRoundRect(psSt, 4, 23, 312, 18, COL_BLUE_BG);
     snprintf(acBuf, sizeof(acBuf), "SLOTS %u / %u", (unsigned)(u8Sel + 1U), (unsigned)el15PROF_MAX);
     vEl15StripTextAa(psSt, 11, 24, acBuf, COL_TEXT, el15FONT_MD);
-    vDrawPill(psSt, 212, 24, 48, 16, !bEdit ? COL_GOOD_BG : COL_PILL_BG, !bEdit ? COL_TEXT : COL_MUTED, "LOAD");
+    vDrawPill(psSt, 212, 24, 48, 16, !bEdit ? COL_GOOD_BG : COL_PILL_BG, !bEdit ? COL_DARK : COL_MUTED, "LOAD");
     vDrawPill(psSt, 264, 24, 48, 16, bEdit ? COL_WARN : COL_PILL_BG, bEdit ? COL_DARK : COL_MUTED, "EDIT");
 
     uint8_t u8First = (u8Sel >= 5U) ? (uint8_t)(u8Sel - 4U) : 0U;
@@ -1006,6 +1006,30 @@ static __attribute__((noinline)) void vRenderProfiles(el15_strip_t *psSt, const 
 
 // ###################################### 9b. DIRECT PROFILE EDITOR (Borderless + Dual Md10x16) ##
 
+static __attribute__((noinline)) void vDrawInlineVal(el15_strip_t *psSt, int16_t y,
+                                                     const char *pcVal, uint16_t u16Col, uint8_t u8Style)
+{
+    char acOut[32];
+    const char *pcDraw = pcVal;
+    if (u8Style != 0U) {
+        snprintf(acOut, sizeof(acOut), "◀ %s ▶", pcVal);
+        pcDraw = acOut;
+        if (u8Style == 2U) u16Col = COL_WARN;
+    }
+    vEl15StripTextRightAa(psSt, 309, y, pcDraw, u16Col, el15FONT_MD);
+}
+
+static __attribute__((noinline)) void vDrawInlineFooter(el15_strip_t *psSt, const el15_ui_state_t *psUi,
+                                                        bool bStepRow, const char *pcDefault)
+{
+    const char *pcF = pcDefault;
+    if (bStepRow) {
+        pcF = psUi->sInline.bActive ? "◀▶\tStep\tOK\tSave\t↩\tCancel"
+                                    : "▲▼\tRow\t◀▶\tStep\tOK\tSave\t↩\tBack";
+    }
+    vDrawFooter(psSt, pcF);
+}
+
 static __attribute__((noinline)) void vRenderProfEdit(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_prof_store_t *psProf)
 {
     static const char *const apcLbl[9] = {
@@ -1020,7 +1044,7 @@ static __attribute__((noinline)) void vRenderProfEdit(el15_strip_t *psSt, const 
     vEl15StripRoundRect(psSt, 4, 23, 312, 18, COL_BLUE_BG);
     snprintf(acBuf, sizeof(acBuf), "PROFILE P%u  %u / 9", (unsigned)u8Slot, (unsigned)(u8Sel + 1U));
     vEl15StripTextAa(psSt, 11, 24, acBuf, COL_TEXT, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, 309, 24, "AUTO-SAVE", COL_GOOD, el15FONT_MD);
+    vEl15StripTextRightAa(psSt, 309, 24, "OK TO SAVE", COL_GOOD, el15FONT_MD);
 
     uint8_t u8First = (u8Sel >= 5U) ? (uint8_t)(u8Sel - 4U) : 0U;
     for (uint8_t r = 0U; r < 5U; r++) {
@@ -1029,29 +1053,40 @@ static __attribute__((noinline)) void vRenderProfEdit(el15_strip_t *psSt, const 
         vDrawListRow(psSt, y, 20, r, (i == u8Sel));
         vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
 
+        bool bStep  = (i == 1U || i == 8U);
+        bool bDraft = (bStep && psUi->sInline.bActive && psUi->sInline.u8Row == i);
+        const char *pcVal = acBuf;
         uint16_t u16Vc = COL_TEXT;
         acBuf[0] = '\0';
         if (psP) {
             switch (i) {
             case 0U: snprintf(acBuf, sizeof(acBuf), "%.14s", psP->acName); u16Vc = COL_CYAN; break;
-            case 1U:
-                snprintf(acBuf, sizeof(acBuf), "%s",
-                         (psP->eOpMode == EL15_OPMODE_BATT) ? "BATT" :
-                         (psP->eOpMode == EL15_OPMODE_DCR)  ? "DCR"  : pcFuncTag(psP->eFunc));
+            case 1U: {
+                uint8_t u8M = bDraft ? ((uint8_t)psUi->sInline.i32Draft % 6U) :
+                              ((psP->eOpMode == EL15_OPMODE_BATT) ? 4U :
+                               (psP->eOpMode == EL15_OPMODE_DCR)  ? 5U : ((uint8_t)psP->eFunc & 3U));
+                pcVal = pcBootModeTag((uint8_t)(u8M + 1U));
                 u16Vc = COL_GOOD;
                 break;
+            }
             case 2U: vFmtProfSetpoint(psP, acBuf, sizeof(acBuf)); u16Vc = COL_CYAN; break;
             case 3U: vFmtMilli(acBuf, sizeof(acBuf), psP->u32BattCut_mV, 2U, " V"); u16Vc = COL_VOLT; break;
             case 4U: vFmtMilli(acBuf, sizeof(acBuf), psP->u32Ovp_mV, 1U, " V"); u16Vc = COL_VOLT; break;
             case 5U: vFmtMilli(acBuf, sizeof(acBuf), psP->u32Ocp_mA, 1U, " A"); u16Vc = COL_CYAN; break;
             case 6U: vFmtMilli(acBuf, sizeof(acBuf), psP->u32Opp_mW, 1U, " W"); u16Vc = COL_POW; break;
             case 7U: snprintf(acBuf, sizeof(acBuf), "%u °C", (unsigned)psP->u16Otp_degC); u16Vc = COL_WARN; break;
-            case 8U: snprintf(acBuf, sizeof(acBuf), "%s", psP->u8Sense4W ? "4-WIRE" : "2-WIRE"); u16Vc = COL_VOLT; break;
+            case 8U: {
+                bool b4W = bDraft ? (psUi->sInline.i32Draft != 0) : (psP->u8Sense4W != 0U);
+                pcVal = b4W ? "4-WIRE" : "2-WIRE";
+                u16Vc = COL_VOLT;
+                break;
+            }
             }
         }
-        vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acBuf, u16Vc, el15FONT_MD);
+        vDrawInlineVal(psSt, (int16_t)(y + 2), pcVal, u16Vc,
+                       (bStep && i == u8Sel) ? (bDraft ? 2U : 1U) : 0U);
     }
-    vDrawFooter(psSt, "▲▼\tField\tOK\tEdit\t↩\tSlots");
+    vDrawInlineFooter(psSt, psUi, (u8Sel == 1U || u8Sel == 8U), "▲▼\tField\tOK\tEdit\t↩\tSlots");
 }
 
 // ###################################### 10. COMM CONFIG (Borderless + Dual Md10x16) ############
@@ -1068,20 +1103,30 @@ static __attribute__((noinline)) void vRenderComm(el15_strip_t *psSt, const el15
         vDrawListRow(psSt, y, 20, i, (i == u8Sel));
         vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
 
+        bool bStep  = (i == 1U || i == 4U || i == 5U);
+        bool bDraft = (bStep && psUi->sInline.bActive && psUi->sInline.u8Row == i);
         const char *pcVal = "";
         uint16_t u16Vc = COL_TEXT;
-        if (i == 0U)      { pcVal = "ALWAYS ON"; u16Vc = COL_GOOD; }
-        else if (i == 1U) { pcVal = psCtrl->bt_enabled ? "ENABLED" : "OFF"; u16Vc = psCtrl->bt_enabled ? COL_GOOD : COL_MUTED; }
-        else if (i == 2U) { pcVal = "BLE + SPP"; u16Vc = COL_CYAN; }
-        else if (i == 3U) { pcVal = psCtrl->ble_name; u16Vc = COL_TEXT; }
-        else if (i == 4U) {
-            pcVal = psCtrl->bt_failsafe_off ? "LOAD OFF" : "HOLD";
-            u16Vc = psCtrl->bt_failsafe_off ? COL_WARN : COL_MUTED;
+        if (i == 0U) {
+            pcVal = "ALWAYS ON"; u16Vc = COL_GOOD;
+        } else if (i == 1U) {
+            bool bEn = bDraft ? (psUi->sInline.i32Draft != 0) : psCtrl->bt_enabled;
+            pcVal = bEn ? "ENABLED" : "OFF"; u16Vc = bEn ? COL_GOOD : COL_MUTED;
+        } else if (i == 2U) {
+            pcVal = "BLE + SPP"; u16Vc = COL_CYAN;
+        } else if (i == 3U) {
+            pcVal = psCtrl->ble_name; u16Vc = COL_TEXT;
+        } else if (i == 4U) {
+            bool bFs = bDraft ? (psUi->sInline.i32Draft != 0) : psCtrl->bt_failsafe_off;
+            pcVal = bFs ? "LOAD OFF" : "HOLD"; u16Vc = bFs ? COL_WARN : COL_MUTED;
+        } else {
+            bool b4W = bDraft ? (psUi->sInline.i32Draft != 0) : psCtrl->remote_sense;
+            pcVal = b4W ? "4-WIRE" : "2-WIRE"; u16Vc = COL_VOLT;
         }
-        else              { pcVal = psCtrl->remote_sense ? "4-WIRE" : "2-WIRE"; u16Vc = COL_VOLT; }
-        vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), pcVal, u16Vc, el15FONT_MD);
+        vDrawInlineVal(psSt, (int16_t)(y + 2), pcVal, u16Vc,
+                       (bStep && i == u8Sel) ? (bDraft ? 2U : 1U) : 0U);
     }
-    vDrawFooter(psSt, "▲▼\tSelect\tOK\tToggle\t↩\tReturn");
+    vDrawInlineFooter(psSt, psUi, (u8Sel == 1U || u8Sel == 4U || u8Sel == 5U), "▲▼\tSelect\tOK\tEdit\t↩\tReturn");
 }
 
 // ###################################### 11. SYSTEM CONFIG (Borderless + Dual Md10x16) ##########
@@ -1093,6 +1138,7 @@ static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el
         "Brightness", "Dim Level", "Screen Saver",
         "Buzzer",     "Boot Screen", "Factory *RST"
     };
+    static const uint8_t k_au8SaverMin[5] = { 0U, 1U, 5U, 10U, 30U };
     char acVal[24];
     uint8_t u8Sel = psUi->u8Focus % 6U;
     for (uint8_t i = 0U; i < 6U; i++) {
@@ -1100,32 +1146,39 @@ static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el
         vDrawListRow(psSt, y, 20, i, (i == u8Sel));
         vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
 
+        bool bStep  = (i < 5U);
+        bool bDraft = (bStep && psUi->sInline.bActive && psUi->sInline.u8Row == i);
+        const char *pcVal = acVal;
         uint16_t u16Vc = COL_TEXT;
-        if (i == 0U) {
-            snprintf(acVal, sizeof(acVal), "%u / 10", (unsigned)(psDisp ? psDisp->u8ActiveLvl : 7U));
-            u16Vc = COL_VOLT;
-        } else if (i == 1U) {
-            snprintf(acVal, sizeof(acVal), "%u / 10", (unsigned)(psDisp ? psDisp->u8DimLvl : 1U));
-            u16Vc = COL_CYAN;
+        if (i <= 1U) {
+            uint8_t u8V = bDraft ? (uint8_t)psUi->sInline.i32Draft
+                                 : (psDisp ? ((i == 0U) ? psDisp->u8ActiveLvl : psDisp->u8DimLvl)
+                                           : ((i == 0U) ? 7U : 1U));
+            snprintf(acVal, sizeof(acVal), "%u / 10", (unsigned)u8V);
+            u16Vc = (i == 0U) ? COL_VOLT : COL_CYAN;
         } else if (i == 2U) {
-            uint32_t u32Min = psDisp ? (psDisp->u32SleepDelay_ms / 60000U) : 30U;
-            if (u32Min == 0U) snprintf(acVal, sizeof(acVal), "OFF");
+            uint32_t u32Min = bDraft ? (uint32_t)k_au8SaverMin[(uint8_t)psUi->sInline.i32Draft % 5U]
+                                     : (psDisp ? (psDisp->u32SleepDelay_ms / 60000U) : 30U);
+            if (u32Min == 0U) pcVal = "OFF";
             else              snprintf(acVal, sizeof(acVal), "%u min", (unsigned)u32Min);
             u16Vc = (u32Min == 0U) ? COL_MUTED : COL_GOOD;
         } else if (i == 3U) {
-            if (psCtrl->buzzer_level == 0U) snprintf(acVal, sizeof(acVal), "OFF");
-            else                            snprintf(acVal, sizeof(acVal), "LVL %u", (unsigned)psCtrl->buzzer_level);
-            u16Vc = (psCtrl->buzzer_level == 0U) ? COL_MUTED : COL_WARN;
+            uint8_t u8B = bDraft ? (uint8_t)psUi->sInline.i32Draft : psCtrl->buzzer_level;
+            if (u8B == 0U) pcVal = "OFF";
+            else           snprintf(acVal, sizeof(acVal), "LVL %u", (unsigned)u8B);
+            u16Vc = (u8B == 0U) ? COL_MUTED : COL_WARN;
         } else if (i == 4U) {
-            snprintf(acVal, sizeof(acVal), "%s", pcBootModeTag(psCtrl->boot_mode));
+            uint8_t u8Bm = bDraft ? (uint8_t)psUi->sInline.i32Draft : psCtrl->boot_mode;
+            pcVal = pcBootModeTag(u8Bm);
             u16Vc = COL_CYAN;
         } else {
-            snprintf(acVal, sizeof(acVal), "EXEC");
+            pcVal = "EXEC";
             u16Vc = COL_CRIT;
         }
-        vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acVal, u16Vc, el15FONT_MD);
+        vDrawInlineVal(psSt, (int16_t)(y + 2), pcVal, u16Vc,
+                       (bStep && i == u8Sel) ? (bDraft ? 2U : 1U) : 0U);
     }
-    vDrawFooter(psSt, "▲▼\tSelect\tOK\tEdit\t↩\tReturn");
+    vDrawInlineFooter(psSt, psUi, (u8Sel < 5U), "▲▼\tSelect\tOK\tEdit\t↩\tReturn");
 }
 
 // ###################################### 12. DIAG INFO (Borderless Flat Cards) ##################
@@ -1203,24 +1256,15 @@ static __attribute__((noinline)) void vRenderScpiHelpMatrix(el15_strip_t *psSt, 
 static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const el15_ui_state_t *psUi, const el15_ctrl_t *psCtrl)
 {
     uint8_t u8Topic = psUi->u8SubAction % el15HELP_TOPIC_COUNT;
-    const el15_help_topic_t *t = psEl15HelpTopic(u8Topic);
     bool bDiag = psCtrl ? psCtrl->diag_unlocked : false;
     uint8_t u8Total = u8El15HelpVisibleCount(u8Topic, bDiag);
-    const uint8_t u8VisRows = 6U;
+    const uint8_t u8VisRows = 7U;
     uint8_t u8MaxTop = (u8Total > u8VisRows) ? (uint8_t)(u8Total - u8VisRows) : 0U;
     uint8_t u8Top = (psUi->u8Focus > u8MaxTop) ? u8MaxTop : psUi->u8Focus;
     uint8_t u8End = (uint8_t)(u8Top + u8VisRows);
     if (u8End > u8Total) u8End = u8Total;
 
-    char acHdr[40];
-    vEl15StripRoundRect(psSt, 4, 23, 312, 18, COL_BLUE_BG);
-    snprintf(acHdr, sizeof(acHdr), "%s  %u-%u / %u",
-             t ? t->pcTitle : "HELP", (unsigned)(u8Top + 1U), (unsigned)u8End, (unsigned)u8Total);
-    vEl15StripTextAa(psSt, 11, 24, acHdr, COL_TEXT, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, 309, 24, bDiag ? "DIAG:ON" : "DIAG:OFF",
-                          bDiag ? COL_WARN : COL_MUTED, el15FONT_MD);
-
-    vEl15StripRoundRect(psSt, 4, 43, 312, 105, COL_CARD);
+    vEl15StripRoundRect(psSt, 4, 23, 312, 125, COL_CARD);
     for (uint8_t r = 0U; r < u8VisRows; r++) {
         uint8_t u8Idx = (uint8_t)(u8Top + r);
         if (u8Idx >= u8Total) break;
@@ -1229,18 +1273,21 @@ static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const
         if (xEl15HelpVisibleLine(u8Topic, bDiag, u8Idx, &u8Sty, acLn, sizeof(acLn)) == 0U) break;
         uint16_t u16Col = (u8Sty == el15HSTY_HEAD) ? COL_WARN
                         : ((u8Sty == el15HSTY_CODE) ? COL_CYAN : COL_MUTED);
-        vEl15StripTextAa(psSt, 10, (int16_t)(46 + r * 16), acLn, u16Col, el15FONT_MD);
+        vEl15StripTextAa(psSt, 10, (int16_t)(26 + r * 17), acLn, u16Col, el15FONT_MD);
     }
 
     if (u8Total > u8VisRows) {
-        int16_t sbY = 47, sbH = 97;
+        int16_t sbY = 27, sbH = 117;
         vEl15StripRect(psSt, 310, sbY, 3, sbH, COL_GRID);
         int16_t thH = (int16_t)((sbH * (int16_t)u8VisRows) / (int16_t)u8Total);
         if (thH < 12) thH = 12;
         int16_t thY = (int16_t)(sbY + ((sbH - thH) * (int16_t)u8Top) / (int16_t)u8MaxTop);
         vEl15StripRect(psSt, 310, thY, 3, thH, COL_SEL);
     }
-    vDrawFooter(psSt, "▲▼\tLine\t◀▶\tPage\t↩\tTopics");
+    char acFoot[44];
+    snprintf(acFoot, sizeof(acFoot), "▲▼\tLine\t◀▶\t%u-%u/%u\t↩\tTopics",
+             (unsigned)(u8Top + 1U), (unsigned)u8End, (unsigned)u8Total);
+    vDrawFooter(psSt, acFoot);
 }
 
 // ###################################### 14. FAULT OVERLAY (WCAG AA Crimson) ####################
@@ -1384,21 +1431,21 @@ static uint8_t u8FocusHelpCardIdx(el15_screen_e eScr, const el15_ui_state_t *psU
     uint8_t f = psUi->u8Focus;
     switch (eScr) {
     case el15SCR_MENU:      return (uint8_t)(0U  + (f % 8U));
-    case el15SCR_MODE:      { uint8_t m = f % 8U; return (m < 6U) ? (uint8_t)(8U + m) : ((m == 6U) ? 53U : 55U); }
+    case el15SCR_MODE:      { uint8_t m = f % 8U; return (m < 6U) ? (uint8_t)(8U + m) : ((m == 6U) ? 50U : 52U); }
     case el15SCR_PROT:      return (uint8_t)(14U + (f % 6U));
     case el15SCR_LOAD:      return (uint8_t)(20U + (f % 3U));
     case el15SCR_BATT:      return (uint8_t)(23U + (f % 4U));
     case el15SCR_DCR:       return (uint8_t)(27U + (f % 3U));
-    case el15SCR_TRAN:      return 54U;
-    case el15SCR_LIST:      return 56U;
+    case el15SCR_TRAN:      return 51U;
+    case el15SCR_LIST:      return 53U;
     case el15SCR_MAIN:      return (uint8_t)(30U + (f % 2U));
     case el15SCR_SYSTEM:    return (uint8_t)(32U + (f % 6U));
     case el15SCR_COMM:      return (uint8_t)(38U + (f % 6U));
     case el15SCR_DIAG:      return (uint8_t)(44U + (f % 3U));
-    case el15SCR_PROFILES:  return (psUi->u8SubAction == 0U) ? 47U : 48U;
-    case el15SCR_PROF_EDIT: return 49U;
-    case el15SCR_PLOT:      return (psUi->psPlot && psUi->psPlot->bPaused) ? 51U : 50U;
-    default:                return 52U;
+    case el15SCR_PROFILES:  return 47U;
+    case el15SCR_PROF_EDIT: return 48U;
+    case el15SCR_PLOT:      return 49U;
+    default:                return (uint8_t)(el15HELP_FOCUS_COUNT - 1U);
     }
 }
 
@@ -1447,12 +1494,16 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
 
 // ###################################### PUBLIC DISPATCH ########################################
 
-static const char *pcScreenTopTag(el15_screen_e eScr, const el15_ctrl_t *psCtrl,
+static const char *pcScreenTopTag(el15_screen_e eScr, const el15_ui_state_t *psUi,
+                                  const el15_ctrl_t *psCtrl,
                                   uint16_t *pu16Bg, uint16_t *pu16Fg)
 {
+    static const char *const k_apcScpiTag[el15HELP_TOPIC_COUNT] = {
+        "IEEE", "LOAD", "PROT", "MEAS", "PROF", "DISP", "SYST", "LOG", "SYN"
+    };
     switch (eScr) {
     case el15SCR_MAIN:       *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "IDLE";
-    case el15SCR_MODE:       *pu16Bg = COL_GOOD_BG; *pu16Fg = COL_TEXT; return "MODE";
+    case el15SCR_MODE:       *pu16Bg = COL_GOOD_BG; *pu16Fg = COL_DARK; return "MODE";
     case el15SCR_LOAD:       *pu16Bg = u16FuncPillBg(psCtrl->func, pu16Fg); return pcFuncTag(psCtrl->func);
     case el15SCR_PLOT:       *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "PLOT";
     case el15SCR_BATT:       *pu16Bg = COL_WARN;    *pu16Fg = COL_DARK; return "BATT";
@@ -1466,7 +1517,7 @@ static const char *pcScreenTopTag(el15_screen_e eScr, const el15_ctrl_t *psCtrl,
     case el15SCR_SYSTEM:     *pu16Bg = COL_POW;     *pu16Fg = COL_DARK; return "SYS";
     case el15SCR_PROF_EDIT:  *pu16Bg = COL_WARN;    *pu16Fg = COL_DARK; return "EDIT";
     case el15SCR_SCPI_HELP:  *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "HELP";
-    case el15SCR_SCPI_TOPIC: *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "SCPI";
+    case el15SCR_SCPI_TOPIC: *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return k_apcScpiTag[psUi->u8SubAction % el15HELP_TOPIC_COUNT];
     case el15SCR_TRAN:       *pu16Bg = COL_POW;     *pu16Fg = COL_DARK; return "TRAN";
     case el15SCR_LIST:       *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "LIST";
     default:                 *pu16Bg = COL_CYAN;    *pu16Fg = COL_DARK; return "IDLE";
@@ -1486,7 +1537,7 @@ void vEl15UiFrameBegin(el15_ui_frame_ctx_t *psCtx,
     psCtx->eScr        = el15_safety_is_tripped(&psCtrl->safety) ? el15SCR_FAULT : psUi->eScreen;
     psCtx->u16Bg       = COL_CYAN;
     psCtx->u16Fg       = COL_DARK;
-    psCtx->pcTag       = pcScreenTopTag(psCtx->eScr, psCtrl, &psCtx->u16Bg, &psCtx->u16Fg);
+    psCtx->pcTag       = pcScreenTopTag(psCtx->eScr, psUi, psCtrl, &psCtx->u16Bg, &psCtx->u16Fg);
     psCtx->i16Y        = 0;
     psCtx->i16YEnd     = bTopBarOnly ? 22 : (int16_t)el15LCD_H;
     psCtx->bTopBarOnly = bTopBarOnly;

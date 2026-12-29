@@ -22,7 +22,6 @@ BPE_MAX_RULES = 120  # 0x80..0xF7 (0xF8..0xFF reserved for UTF8_SYMS)
 # Canonical 9 SCPI help topics: (id, title, sub, [(tag, text), ...])
 SCPI_TOPICS = [
     ("ieee", "IEEE / *", "*IDN *RST", [
-        ("H", "IEEE 488.2 & STATUS"),
         ("C", "*IDN?"),
         ("B", "  ALIENTEK,EL15-OPEN,<ser>,<ver>"),
         ("C", "*RST  /  *CLS"),
@@ -38,7 +37,6 @@ SCPI_TOPICS = [
         ("B", "  Zero OPER and QUES enable regs"),
     ]),
     ("load", "LOAD/MODE", "INP CC/CV", [
-        ("H", "LOAD CONTROL & MODES"),
         ("C", "INP[:STAT] ON/OFF/1/0  /  INP?"),
         ("B", "  OUTP[:STAT] alias; blocked on fault"),
         ("C", "FUNC CURR/VOLT/RES/POW  /  FUNC?"),
@@ -64,7 +62,6 @@ SCPI_TOPICS = [
         ("C", "LIST:STAT?  (run,step,cyc,rem_s)"),
     ]),
     ("prot", "PROTECT", "OVP OCP OPP", [
-        ("H", "PROTECTION LIMITS (P1)"),
         ("C", "VOLT:PROT <0.5..62V>  /  ?"),
         ("B", "  Over-Voltage trip (5-20% > CV/DUT)"),
         ("C", "CURR:PROT <0.1..12.5A>  /  ?"),
@@ -80,7 +77,6 @@ SCPI_TOPICS = [
         ("C", "SYST:TEMP:PROT:TRIP?"),
     ]),
     ("meas", "MEASURE", "MEAS FETCh", [
-        ("H", "MEASURE & FETCH"),
         ("C", "MEAS:VOLT?  /  MEAS:CURR?"),
         ("B", "  Live calibrated V (V) and I (A)"),
         ("C", "MEAS:POW?   /  MEAS:RES?"),
@@ -96,7 +92,6 @@ SCPI_TOPICS = [
         ("B", "  Heatsink temp (C) & fan step 0..5"),
     ]),
     ("prof", "PROFILES", "P0..P7 NVS", [
-        ("H", "NVS TEST PROFILES (P0..P7)"),
         ("C", "PROF:LIST?"),
         ("B", "  List all valid saved slots & names"),
         ("C", "PROF:ACT?"),
@@ -108,10 +103,9 @@ SCPI_TOPICS = [
         ("C", "PROF:DEL <1..7>"),
         ("B", "  Delete user profile (P0 protected)"),
         ("B", "UI: MENU > PROFILES > EDIT edits all"),
-        ("B", "fields directly with auto-save."),
+        ("B", "fields directly (OK saves to Flash)."),
     ]),
     ("disp", "DISPLAY", "BL Saver", [
-        ("H", "DISPLAY & GRAPHS"),
         ("C", "DISP:BRIG <1..10>  /  ?"),
         ("B", "  Active LCD backlight (19-100% PWM)"),
         ("C", "DISP:DIM:LEV <0..10>  /  ?"),
@@ -125,7 +119,6 @@ SCPI_TOPICS = [
         ("B", "Hold Home 1s for immediate LCD sleep."),
     ]),
     ("syst", "SYSTEM", "BLE Fan", [
-        ("H", "SYSTEM, BT & OTA"),
         ("C", "SYST:ERR?  /  SYST:ERR:COUN?"),
         ("C", "SYST:VERS?"),
         ("B", "  Returns 1999.0 (SCPI-99)"),
@@ -143,7 +136,6 @@ SCPI_TOPICS = [
         ("C", "SYST:DIAG ON/OFF / ?"),
     ]),
     ("log", "LOG/SENS", "4W SPS Logs", [
-        ("H", "SENSE & LITTLEFS LOGS"),
         ("C", "VOLT:SENS INT/EXT  /  ?"),
         ("B", "  INT = 2-Wire banana, EXT = 4W XT30"),
         ("C", "SENS:SAMP:RATE <40..2000>  /  ?"),
@@ -164,7 +156,6 @@ SCPI_TOPICS = [
         ("B", "0x08062000..0x080ADFFF (BL safe)."),
     ]),
     ("syn", "SYNTAX", "Err & DIAG", [
-        ("H", "SCPI SYNTAX & ERRORS"),
         ("B", "End lines LF/CR; max 512 B; ; sep."),
         ("B", "MIN/MAX/DEF accepted on setpoints."),
         ("C", "-102 Syntax    -104 Data type"),
@@ -184,11 +175,11 @@ SCPI_TOPICS = [
     ]),
 ]
 
-# Canonical 54 focus-linked context help cards + global Page 2 (exact order matching core/el15_help.c)
+# Canonical 54 focus-linked context help cards + global Page 2 (55 total, matching core/el15_help.c)
 FOCUS_CARDS = [
     # 0..7: MENU
     ("MENU > MODE",
-     "Select CC, CV, CR, CP, BATT, or DCR.\nSwitching mode forces Load OFF (P1).\nOK: Open mode list   ↩: Return\n\nSCPI: FUNC <mode> ; FUNC:MODE <op>"),
+     "CC, CV, CR, CP, BATT, DCR, TRAN, LIST.\nSwitching mode forces Load OFF (P1).\nOK: Open mode list   ↩: Return\n\nSCPI: FUNC <mode> ; FUNC:MODE <op>"),
     ("MENU > PROTECT",
      "Latched safety trip limits:\nOVP, OCP, OPP, OTP, UVP & Clear.\nKeep limits 5-20% above setpoint.\nOK: Open limits      ↩: Return\nSCPI: VOLT/CURR/POW:PROT"),
     ("MENU > GRAPHS",
@@ -259,30 +250,30 @@ FOCUS_CARDS = [
      "Active OVP / OCP / OPP / OTP.\nPassive voltmeter runs Load OFF.\nOK jumps directly to PROTECT.\n↩ from PROTECT returns to IDLE.\nSCPI: VOLT:PROT? ; CURR:PROT?"),
     # 32..37: SYSTEM
     ("SYS > BRIGHTNESS",
-     "Active LCD backlight level (1-10).\nMaps linearly to 1 kHz PWM.\nLower levels save USB-C current.\nOK: Open Digit Popover & save.\nSCPI: DISP:BRIG <1..10>"),
+     "Active LCD backlight level (1-10).\nLive PWM preview while stepping.\n◀▶: Step  OK: Save  ↩: Cancel\nPersists to LittleFS on OK.\nSCPI: DISP:BRIG <1..10>"),
     ("SYS > DIM LEVEL",
-     "Backlight level while dimmed (0-10).\n0 = backlight OFF during dim.\nAny key or fault wakes immediately.\nOK: Open Digit Popover & save.\nSCPI: DISP:DIM:LEV <0..10>"),
+     "Backlight level while dimmed (0-10).\n0 = backlight OFF during dim.\n◀▶: Step  OK: Save  ↩: Cancel\nAny key or fault wakes immediately.\nSCPI: DISP:DIM:LEV <0..10>"),
     ("SYS > SCREEN SAVER",
-     "Idle time before LCD sleep (0% BL).\nCycles: OFF / 1 / 5 / 10 / 30 min.\nTip: Hold ⌂ 1s to sleep now.\nOK: Cycle delay & save to Flash.\nSCPI: DISP:SAV:TIM <sec>"),
+     "Idle time before LCD sleep (0% BL).\nOptions: OFF / 1 / 5 / 10 / 30 min.\n◀▶: Step  OK: Save  ↩: Cancel\nTip: Hold ⌂ 1s to sleep now.\nSCPI: DISP:SAV:TIM <sec>"),
     ("SYS > BUZZER",
-     "Audible feedback volume (OFF, 1..4).\nDrives 4 kHz piezo buzzer on PA10.\nPersists across reboots in LittleFS.\nOK: Cycle level & save to Flash.\nSCPI: SYST:ERR?"),
+     "Audible feedback volume (OFF, 1..4).\nLive tone preview on PA10 buzzer.\n◀▶: Step  OK: Save  ↩: Cancel\nPersists across reboots in LittleFS.\nSCPI: SYST:ERR?"),
     ("SYS > BOOT SCREEN",
-     "Screen displayed after power-up:\nMAIN or CC/CV/CR/CP/BATT/DCR.\nLoad ALWAYS powers up OFF (P1 safe).\nOK: Cycle boot screen & save.\nSCPI: SYST:BOOT:MODE <screen>"),
+     "Screen displayed after power-up:\nMAIN or CC/CV/CR/CP/BATT/DCR.\n◀▶: Step  OK: Save  ↩: Cancel\nLoad ALWAYS powers up OFF (P1 safe).\nSCPI: SYST:BOOT:MODE <screen>"),
     ("SYS > FACTORY *RST",
      "Restores default setpoints, OxP,\nbrightness, and locks SYST:DIAG.\nDoes NOT erase saved NVS profiles.\nOK: Reset defaults now & save.\nSCPI: *RST"),
     # 38..43: COMM
     ("COMM > USB-CDC",
      "Single-cable USB-C power + SCPI.\nAlways active at 1209:E115 CDC-ACM.\nSupports hands-free SRAM SCPI OTA.\nRead-only status row.\nSCPI: *IDN? ; SYST:HELP:HEAD?"),
     ("COMM > BLUETOOTH",
-     "Enables/disables onboard BT module.\nAdvertises BLE FFF0 + Classic SPP.\nTurning OFF saves ~15-20 mA.\nOK: Toggle radio & save to Flash.\nSCPI: SYST:COMM:BLE:ENAB ON|OFF"),
+     "Enables/disables onboard BT module.\nAdvertises BLE FFF0 + Classic SPP.\n◀▶: Step  OK: Save  ↩: Cancel\nTurning OFF saves ~15-20 mA.\nSCPI: SYST:COMM:BLE:ENAB ON|OFF"),
     ("COMM > BT PROFILE",
      "Dual-mode BLE + SPP serial bridge.\nAuto-demuxes ASCII SCPI and binary\natk-xtool frames simultaneously.\nRead-only status row.\nSCPI: SYST:COMM:BLE:ENAB?"),
     ("COMM > BT NAME",
      "Bluetooth broadcast name (1..9 ch).\nAllowed: A-Z a-z 0-9 _ -.\nPrograms BT radio & saves to Flash.\nDefault: EL15.\nSCPI: SYST:COMM:BLE:NAME \"NAME\""),
     ("COMM > FAILSAFE",
-     "Action if USB/BT link drops while\nremote load is running:\nLOAD OFF (P1 default) or HOLD.\nOK: Toggle policy & save to Flash.\nSCPI: SYST:COMM:BT:FAIL ON|OFF"),
+     "Action if USB/BT link drops while\nremote load is running:\nLOAD OFF (P1 default) or HOLD.\n◀▶: Step  OK: Save  ↩: Cancel\nSCPI: SYST:COMM:BT:FAIL ON|OFF"),
     ("COMM > KELVIN SENSE",
-     "Switches 2-Wire banana vs 4-Wire\nXT30 Kelvin voltage sensing.\nEliminates high-current lead drop.\nOK: Toggle 2W/4W & save to Flash.\nSCPI: VOLT:SENS INT | EXT"),
+     "Switches 2-Wire banana vs 4-Wire\nXT30 Kelvin voltage sensing.\nEliminates high-current lead drop.\n◀▶: Step  OK: Save  ↩: Cancel\nSCPI: VOLT:SENS INT | EXT"),
     # 44..46: DIAG
     ("DIAG > SYST:DIAG",
      "Volatile USB-only gate required for\nDFU, OTA, fan PWM & fault inject.\nAuto-relocks on *RST or 5m idle.\nOK: Toggle LOCK / OPEN.\nSCPI: SYST:DIAG ON|OFF (USB)"),
@@ -290,30 +281,24 @@ FOCUS_CARDS = [
      "Opens 3x3 categorized SCPI Command\n& Syntax Reference (9 topics),\nmatching ate-atorch-t3-open.\nOK: Open 9-topic SCPI matrix.\nSCPI: SYST:HELP:TOP? ; HELP?"),
     ("DIAG > ENTER DFU",
      "Reboots into stock USB-HID DFU.\nHold Gear key while pressing OK.\nRequires SYST:DIAG OPEN first.\nHands-free SCPI OTA needs no hold.\nSCPI: SYST:DFU (USB + DIAG ON)"),
-    # 47..53: Single-screen / dynamic / global cards
-    ("PROFILES (LOAD)",
-     "▲▼ : Select slot P0..P7.\n◀▶ : Switch LOAD vs EDIT mode.\nOK : Load slot & open its mode.\nEmpty slots created in EDIT.\nSCPI: PROF:LOAD / SAV / LIST?"),
-    ("PROFILES (EDIT)",
-     "▲▼ : Select slot P0..P7.\n◀▶ : Switch LOAD vs EDIT mode.\nOK : Open direct field editor.\nEmpty slots created in EDIT.\nSCPI: PROF:LOAD / SAV / LIST?"),
+    # 47..49: Single-screen cards
+    ("PROFILES",
+     "▲▼ : Select slot P0..P7.\n◀▶ : Switch LOAD vs EDIT mode.\nOK : Load slot or open field editor.\nEmpty slots created in EDIT mode.\nSCPI: PROF:LOAD / SAV / LIST?"),
     ("EDIT PROFILE",
-     "Edit Name, Mode, Setpoint, Cutoff,\nOVP, OCP, OPP, OTP & 2W/4W.\nEach OK saves to Flash without\ndisturbing the live load.\n↩ : Return to PROFILES list."),
-    ("PLOT (LIVE)",
+     "Edit Name, Mode, Setpoint, Cutoff,\nOVP, OCP, OPP, OTP & 2W/4W.\nMode/Sense: ◀▶ Step OK Save ↩ Abort\nNumbers/Name: OK opens popover.\n↩ : Return to PROFILES list."),
+    ("PLOT (LIVE / HOLD)",
      "▲▼ : Window 5/15/30/60/300s\nOK : Toggle LIVE <-> HOLD snapshot\n◀▶ : Pan cursor (T1 -> T2)\n↩  : HOLD -> LIVE -> Back\nSCPI: DISP:PLOT:WIND <sec>"),
-    ("PLOT (HOLD)",
-     "▲▼ : Window 5/15/30/60/300s\nOK : Toggle LIVE <-> HOLD snapshot\n◀▶ : Pan cursor (T1 -> T2)\n↩  : HOLD -> LIVE -> Back\nSCPI: DISP:PLOT:WIND <sec>"),
-    ("INSTRUMENT KEYS",
-     "▲▼◀▶ : Move cyan Focus Ring\nOK   : Open / Edit / Save Flash\n↩    : Abort or step 1 level up\nHold ⚙: Context Help anytime\nSCPI : SYST:HELP:TOP? / SYNT?"),
-    # 53..54: TRANSIENT mode cards
+    # 50..51: TRANSIENT mode cards
     ("MODE > TRAN",
      "Dynamic / Transient CC Load.\nCONT (0.1-500Hz), PULS (1ms-10s),\nor TOGG (A<->B on *TRG/OK).\nOK: Enter TRAN (Load OFF first).\nSCPI: FUNC:MODE TRAN ; TRAN:MODE"),
     ("TRANSIENT PULSE",
      "MODE: CONT/PULS/TOGG (Load OFF).\nLVL A/B: 0-12A same-bank locked.\nCONT: Freq/Duty. PULS: Width/TRIG.\nTOGG: TRIG flips A <-> B.\nSCPI: TRAN:ALEV/BLEV/FREQ ; *TRG"),
-    # 55..56: LIST & TIMER mode cards
+    # 52..53: LIST & TIMER mode cards
     ("MODE > LIST",
      "Programmable 1..16-step sequence.\nMixed CC/CV/CR/CP + dwell & repeat.\nPre-checks all steps vs OxP on ON.\nOK: Enter LIST (Load OFF first).\nSCPI: FUNC:MODE LIST ; LIST:STEP"),
     ("LIST & TIMER",
      "STEPS 1..16, REPEAT (0=inf), TIMER.\nSTEP # selects step to edit LVL/DW.\nAuto-stops & wakes LCD on finish.\nStop Load before editing steps.\nSCPI: LIST:COUN/STEP/REP/STAT?"),
-    # 57: Global Page 2 (always last card)
+    # 54: Global Page 2 (always last card)
     ("GLOBAL KEYS & SCPI",
      "⚙: MENU      Hold 1s: HELP\n⌂: Active    Hold 1s: LCD Sleep\n⏻: Load OFF  Hold 1s: Key Lock\n↩: 1 lvl up  Popover: Abort\nSCPI: SYST:HELP:TOP? / SYNT?"),
 ]
