@@ -1,8 +1,7 @@
-# Alientek EL15 — Hardware, Firmware & Custom SCPI Feasibility Research
+# Alientek EL15 — Stock Hardware, `.atk` Container & DFU Protocol Reference
 
-**Date:** 2026-12-26  
-**Target Firmware Analyzed:** `atk_el15_v1.8.atk` (official package dated 2026-08-19, build date 2026-08-13, 742,376 bytes)  
-**Objective:** Custom open-source firmware providing **native SCPI over USB** (single-cable power + control) and **native SCPI over Bluetooth** (BLE / Classic SPP).
+**Target Stock Package Analyzed:** `atk_el15_v1.8.atk` (official package dated 2026-08-19, build date 2026-08-13, 742,376 bytes).  
+For the implemented open firmware architecture and installation guide, see [ARCHITECTURE.md](ARCHITECTURE.md) and [CONVERSION_GUIDE.md](CONVERSION_GUIDE.md).
 
 ---
 
@@ -95,7 +94,7 @@ Offset   Size  Field
 | `v2_seg1` | `0x5AFDE` | 102,764 (`0x1916C`) | 102,764 | `0xA0` | 2026-08-13 |
 | `v2_seg2` | `0x74157` | 266,884 (`0x41284`) | 266,884 | `0xA1` | 2026-08-13 |
 
-> **Important note:** `rssdev10/el15/el15-app/src/hid_flash.rs` skips the first pair (`v1_seg1`+`v1_seg2`) assuming it was an obfuscated block, and flashes the second pair (`v2_seg1`+`v2_seg2`). In reality **both** pairs are valid ARM Cortex-M4F firmware decoded by the same 4-byte XOR key `A0 63 D0 3C` (likely two hardware revisions/builds). When the device is available, confirm which pair matches the unit's `AF 10` identity response.
+> **Pair 1 vs Pair 2:** `rssdev10/el15/el15-app/src/hid_flash.rs` skips Pair 1 (`v1`), flashing only Pair 2 (`v2`). Disassembly confirmed both pairs are valid ARM Cortex-M4F firmware decoded by XOR key `A0 63 D0 3C`: Pair 1 targets **HW 1.x (`SC1641` ADC)** and Pair 2 targets **HW 2.x (`LTD2220` ADC)** (see [DECOMPILED_FIRMWARE.md](DECOMPILED_FIRMWARE.md)).
 
 ### 3.2 Vector Table & MCU Identification (`v2_seg1.bin`)
 - **Initial MSP:** `0x2002E9F0` (`v1_seg1`: `0x2002ECB8`) → ~190.5 KB+ SRAM (AT32F403A expanded 224 KB SRAM mode).
@@ -160,46 +159,8 @@ All frames:
 
 ---
 
-## 5. Optimized & Automated Development Workflow (Hardware-Independent)
+## 5. Related Implementation References
 
-Because the EL15 is not currently on hand, we should decouple all development from physical hardware until bring-up:
-
-### Recommended Repository Layout
-```text
-ate-alien-el15-open/
-├── docs/
-│   └── RESEARCH.md          # This document
-├── firmware/
-│   ├── core/                # Pure platform-independent C (or Rust no_std):
-│   │   ├── scpi_parser/     # SCPI-1999 / Keysight EL30000 command engine
-│   │   ├── load_fsm/        # CC/CV/CR/CP/BATT/DCR state machine + safety limits
-│   │   └── transport/       # Abstract byte-stream ring buffers (USB + BT)
-│   ├── bsp/
-│   │   └── at32f403a/       # AT32F403A drivers (CRM, USB-CDC, UART-BT, ADC/DAC, LCD)
-│   └── sim/                 # Host-native simulator binary (TCP/PTY SCPI server)
-├── tools/
-│   ├── atk_tool.py          # Pack/unpack/inspect .atk firmware files (XOR A063D03C)
-│   └── el15_flash.py        # CLI USB-HID DFU flasher (AF 10..AF 15) + verify
-└── tests/                   # Host unit tests + SCPI conformance tests (pytest)
-```
-
-### Automation Pipeline (Zero Hardware Required Until Bring-Up)
-1. **SCPI Engine & State Machine (100% Host-Testable):**
-   - Implement the **Keysight EL30000 / SCPI-1999** command surface (matching `ksstech/eez-load-el15` so existing EEZ Studio extensions & pyvisa scripts work out of the box!).
-   - Build a host simulator exposing the exact same SCPI engine over a TCP socket (port `5027` or `5025`) and/or a PTY serial port.
-   - Run automated `pytest` suites covering every command, error code (`-113`, `-222`, `-230`), `*SAV`/`*RCL`, protection trips, and streaming telemetry.
-2. **Firmware Cross-Compilation & `.atk` Packaging:**
-   - Install `arm-none-eabi-gcc` (or Rust `thumbv7em-none-eabihf`) and CMake/Ninja.
-   - Link app code starting at `0x08001000` (keeping the stock 4 KB bootloader region `0x08000000..0x08000FFF` untouched).
-   - Post-build step automatically invokes `tools/atk_tool.py pack` to wrap `.bin` into a valid XOR-encoded `.atk` image with exact `uint24 LE` sizes and headers.
-3. **One-Command Flash & Smoke Test (When Hardware Arrives):**
-   - `make flash` → runs `tools/el15_flash.py` (or `rssdev10/el15 --flash`) over USB-HID `2E3C:5745`.
-   - `make hil-test` → connects over USB-CDC and BT SPP/BLE, sends `*IDN?`, `*TST?`, and runs non-destructive telemetry checks.
-
-### Critical Bring-Up & Safety Checklist
-- [x] **First capture:** Probed `AF 10` on live HW 2.0 unit (`07 03 14 01`, bootloader date `2025-02-20`) and archived double-read SHA-256 verified Stage 0 `1,024 KiB` backup.
-- [x] **Protect `0x08000000..0x08000FFF` and `0x080C8000..0x080D0FFF`** (Stage-1 boot stub + real `36 KiB` USB-HID DFU bootloader).
-- [x] **Keep hardware button DFU entry working** (hold `⚙` on USB plug-in) plus hands-free SRAM-commit SCPI OTA (`tools/el15_ota.py`).
-- [x] **Verified pinout, `JD9853` LCD, `LTD2220` SPI4 Mode 1, `PA9` fan PWM, `PA6` NTC, USB-CDC, and BT UART on HW 2.0 silicon** (MOSFET gate forced OFF).
-- [x] **Confirmed Flash size & SKU:** `0x1FFFF7E0 = 1024 KiB` (`AT32F403AVGT7`), `EOPB0 = 0xFE` (`128 KiB` ZW / `224 KiB` SRAM).
-- [ ] **Active power-stage safety gate (pending bench DUT):** Verify hardware `OVP`/`OCP`/`OPP`/`OTP`/`UVP`/Reverse trips, `PB9` fault pin, DAC calibration, and `WDT` reset before enabling `DAC_OUT1/2` (`PA4`/`PA5`) for live load testing.
+- **Open Firmware Architecture & Memory Map:** [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- **Step-by-Step Backup, Flashing & Stock Recovery:** [docs/CONVERSION_GUIDE.md](CONVERSION_GUIDE.md)
+- **Live HW 2.0 Bench Metrology & Verification:** [docs/CALIBRATION_AND_VERIFICATION.md](CALIBRATION_AND_VERIFICATION.md)

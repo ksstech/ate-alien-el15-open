@@ -1,6 +1,6 @@
 # WebBLE SCPI Console, LittleFS Hosting & Multi-Platform Browser Guide
 
-The `web/` directory provides a **zero-build, zero-CDN** SCPI-99 control panel designed around the **70+ user ergonomics baseline** (large tabular numerals, `>= 44 px` touch targets, high-contrast dark theme) and **P1 safety invariants**.
+The `web/` directory provides a **zero-build, zero-CDN** SCPI-99 control panel designed for **high legibility and effortless touch/mouse control** (large tabular numerals, `>= 44 px` targets, high-contrast dark theme) with built-in hardware safety guards.
 
 - **Live GitHub Pages URL (HTTPS, auto-deployed by [.github/workflows/pages.yml](../.github/workflows/pages.yml)):** https://ksstech.github.io/ate-alien-el15-open/
 - **Direct Standalone Console URL:** https://ksstech.github.io/ate-alien-el15-open/console.html
@@ -41,7 +41,7 @@ Verified live on physical EL15 HW 2.0 (`0xFFF0` present in BLE advertising packe
 | File | Purpose |
 | --- | --- |
 | [web/console.html](../web/console.html) | Full standalone SCPI console (**`12.56 KiB`** gzipped, `12,858 B`, `CRC32 = B68154AF`): `WebBLE (Bluetooth LE)` (`0000fff0-...` / `EL15` filter) + `WebBLE (All BLE devices)` (`acceptAllDevices: true`), Web Serial (`115200` 8N1 TX+RX), WebSocket (`ws_bridge.py`), and `postMessage` iframe bridge mode; CC/CV/CR/CP/BATT/DCR/TRAN/LIST/Timer controls, Protections, Profiles, rolling `V/I/P` canvas plot, `TRAC:DATA?` waveform fetch + CSV export, and raw SCPI terminal. |
-| [web/index.html](../web/index.html) | Compact offline-cached PWA loader shell owning the top-level transport (`WebBLE (Bluetooth LE)`, `WebBLE (All BLE devices)`, `Web Serial`, `WebSocket`), permanent crimson **`⏻ EMERGENCY LOAD OFF`** button, and top-level P1 BLE command blocklist. Queries `SYST:WEB:INFO?`, mounts cached or LittleFS-downloaded `/web/app.gz` inside `<iframe sandbox="allow-scripts allow-downloads">`, and falls back seamlessly to `./console.html` when empty or on older firmware. |
+| [web/index.html](../web/index.html) | Compact offline-cached PWA loader shell owning the top-level transport (`WebBLE (Bluetooth LE)`, `WebBLE (All BLE devices)`, `Web Serial`, `WebSocket`), permanent crimson **`⏻ EMERGENCY LOAD OFF`** button, and top-level BLE command blocklist. Queries `SYST:WEB:INFO?`, mounts cached or LittleFS-downloaded `/web/app.gz` inside `<iframe sandbox="allow-scripts allow-downloads">`, and falls back seamlessly to `./console.html` when empty or on older firmware. |
 | [web/manifest.json](../web/manifest.json) & [web/sw.js](../web/sw.js) | Standard PWA manifest and **network-first Service Worker with offline cache fallback (`el15-pwa-v2`)**. |
 | [web/ws_bridge.py](../web/ws_bridge.py) | Loopback RFC 6455 WebSocket ↔ SCPI-RAW TCP bridge (`127.0.0.1:8080 <-> 127.0.0.1:5025`, CSWSH `Origin` allowlist enforced). |
 | [tools/el15_web_upload.py](../tools/el15_web_upload.py) | Cross-platform USB-CDC / TCP uploader that packs (`gzip -9`, `<= 64 KiB`), uploads `/web/app.gz` atomically via `SYST:WEB:BEG/DATA/FIN`, and verifies `SYST:WEB:INFO?` + head/tail `SYST:WEB:READ?`. |
@@ -119,7 +119,7 @@ The uploader unlocks `SYST:DIAG ON`, stages `/web/app.tmp`, verifies IEEE CRC32 
 
 ---
 
-## 7. P1 Safety Controls in the Web Console
+## 7. Built-In Safety Controls in the Web Console
 
 1. **Immediate Preemptive Emergency Stop (`⏻ EMERGENCY LOAD OFF` / `⏻ LOAD OFF`):**
    Permanently visible in both the top-level loader bar (`web/index.html`) and standalone `web/console.html`. Clicking it immediately aborts/preempts any in-flight query (`abortQ` / `abortQueue`, zero wait behind stalled `TRAC:DATA?` transfers), writes `INP OFF` directly to the wire (with a single `30 ms` retry on transient BLE GATT-busy error), notifies the child iframe (`{ type: 'estopped' }`), and cancels any open `LOAD ON` confirmation modal.

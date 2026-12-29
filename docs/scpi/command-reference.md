@@ -17,7 +17,7 @@
 | Command | Form | Response / Action | Errors |
 |---|---|---|---|
 | `*IDN?` | query | `ALIENTEK,EL15-OPEN,<factory_serial>,<version>-HW<rev>` | — |
-| `*RST` | set | Forces Load OFF (P1), resets mode (`CC`), setpoints (`0 A / 60 V / 7500 Ω / 0 W`), volatile `TRAN`/`LIST`/`TIMer` working state, protection defaults, `Ah/Wh/elapsed`, re-locks `SYST:DIAG` (`0`), unlocks panel; preserves error queue, ESR, ESE, SRE, and saved NVS files (`/cfg/settings.bin`, `/cfg/profiles.bin`, `/cfg/seq.bin`) | — |
+| `*RST` | set | Forces Load OFF, resets mode (`CC`), setpoints (`0 A / 60 V / 7500 Ω / 0 W`), volatile `TRAN`/`LIST`/`TIMer` working state, protection defaults, `Ah/Wh/elapsed`, re-locks `SYST:DIAG` (`0`), unlocks panel; preserves error queue, ESR, ESE, SRE, and saved NVS files (`/cfg/settings.bin`, `/cfg/profiles.bin`, `/cfg/seq.bin`) | — |
 | `*CLS` | set | Clears channel error queue, ESR, OPER/QUES event registers, and latched safety faults (if physical fault cleared) | — |
 | `*ESE <0..255>` / `?` | set / query | Standard Event Status Enable register | `-222` |
 | `*ESR?` | query | Standard Event Status Register (read & clear) | — |
@@ -84,7 +84,7 @@
 
 ---
 
-## 3. Protection Limits — P1 Safety (`prot`)
+## 3. Protection Limits (`prot`)
 
 > Lowering `OVP`/`OCP`/`OPP` below a setpoint never silently rewrites the setpoint; instead, `INP ON` is blocked (`-221`) and the UI highlights the conflict (`SET > OVP!`, `>OCP!`, `>OPP!`).
 
@@ -127,7 +127,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 |---|---|---|---|
 | `PROFile:LIST?` | `0:"DEFAULT CC",1:"LI-ION 1S 1A",...` | List all valid saved profiles | `-221` |
 | `PROFile:ACTive?` | `<slot>,"<name>"` | Query active / last-used profile | `-221` |
-| `PROFile:LOAD <0..7>` | — | Force Load OFF (P1), apply profile parameters, update last-used slot | `-221`, `-222` |
+| `PROFile:LOAD <0..7>` | — | Force Load OFF, apply profile parameters, update last-used slot | `-221`, `-222` |
 | `PROFile:SAVe <0..7>[,"<name>"]` | `name` <= 15 chars | Save current settings & optional name to LittleFS slot `0..7` | `-221`, `-222` |
 | `PROFile:DELete <1..7>` | — | Delete user slot `1..7` (slot `0` default protected) | `-221`, `-222` |
 
@@ -156,9 +156,9 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`; forces Load OFF first) | `-224` |
 | `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `1..9` `[A-Za-z0-9_-]` | Set/query Bluetooth broadcast name (programs `AT+SBN`/`AT+SSN` + `AT+RESET` for immediate broadcast update & persists in LittleFS) | `-222` |
 | `SYSTem:COMMunicate:BT:FAILsafe <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (def `1`) | Force remote-started load OFF on USB/BT link drop (persisted to LittleFS) | `-224` |
-| `SYSTem:LOCK:REQuest?` / `RELease` / `OWNer?` | `1\|0` / — / `NONE\|USB\|BT` | Single-channel exclusive control lease (blocks non-owner mutators, `*RST`, `*CLS`, and BT binary `atk-xtool` `0x03`/`0x04`/`0x05`/`0x06`/`0x09`; P1 emergency Load OFF always overrides) | `-221` |
+| `SYSTem:LOCK:REQuest?` / `RELease` / `OWNer?` | `1\|0` / — / `NONE\|USB\|BT` | Single-channel exclusive control lease (blocks non-owner mutators, `*RST`, `*CLS`, and BT binary `atk-xtool` `0x03`/`0x04`/`0x05`/`0x06`/`0x09`; emergency Load OFF always overrides) | `-221` |
 | `SYSTem:FAN:PWM <-1\|0..100>` / `?` | `-1` = AUTO, `0..100%` | Manual fan PWM test override (**USB + `SYST:DIAG ON`**, un-overridable thermal floor at `OTP - 10 °C` / `NTC` / `OTP`) | `-221`, `-222` |
-| `SYSTem:POWer:ECO <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (def `1`) | Volatile idle power optimization: guarded `__WFI()` sleep while Load OFF and all I/O idle + progressive `PA9` fan soft-start ramp (`0→25%` kick-start, `+5%`/`50 ms`; P1 thermal floor forces `100%` immediately; reset to `1` on `*RST`) | `-224` |
+| `SYSTem:POWer:ECO <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (def `1`) | Volatile idle power optimization: guarded `__WFI()` sleep while Load OFF and all I/O idle + progressive `PA9` fan soft-start ramp (`0→25%` kick-start, `+5%`/`50 ms`; thermal safety floor forces `100%` immediately; reset to `1` on `*RST`) | `-224` |
 | `SYSTem:DIAGnostic <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Volatile **USB-only** unlock for `SYST:OTA:*`, `SYST:WEB:BEG/DATA/FIN`, `SYST:DFU`, `SYST:FAN:PWM`, and `DIAG:*` (auto-relocks on `*RST`, boot, or `5 min` idle; aborts any staged `/web/app.tmp` on `OFF` or timeout) | `-221`, `-224` |
 | `SYSTem:DFU` | — | Reboot to stock DFU (`2E3C:5745`); **USB + `SYST:DIAG ON`** (hold `⚙` button during reboot) | `-221` |
 | `SYSTem:OTA:BEGin <size>,"<crc32>"` | `404..126976 B`, 8 hex chars | Begin staging `/ota/stage.bin` in LittleFS; **USB + `SYST:DIAG ON`** + Load OFF | `-221`, `-222` |
@@ -188,8 +188,8 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SENSe:SAMPling:RATE <40\|90\|180\|350\|660\|1200\|2000>` / `?` | SPS | Configure 24-bit ADC sample rate (default `1200`, auto MUX-settle discard) | `-222` |
 | `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
 | `DATA:LOG:EVENt? [<idx>]` | `<ms>,<code>,0x<mask>` / `EMPTY` | Read persisted fault/event record at `<idx>` (or latest when omitted) | `-221`, `-222` |
-| `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted). `<ms>` is relative to boot (no RTC). Samples buffer in static RAM while Load is ON (`0` Flash writes while Load ON; abrupt power loss during an active run discards unflushed RAM samples by P1 design) and flush in one batch when Load turns OFF. `<flg>` bits: `0x01` load ON, `0x02` 4W sense, `0x04` fault, `0x08` run-end summary | `-221`, `-222` |
-| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L916-L923)) | `-221` |
+| `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted). `<ms>` is relative to boot (no RTC). Samples buffer in static RAM while Load is ON (`0` Flash writes while Load ON; abrupt power loss during an active run discards unflushed RAM samples by design) and flush in one batch when Load turns OFF. `<flg>` bits: `0x01` load ON, `0x02` 4W sense, `0x04` fault, `0x08` run-end summary | `-221`, `-222` |
+| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L918-L925)) | `-221` |
 | `TRACe:FREEze <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Freeze a tear-free `60 KiB` snapshot of live `Tier 1` + `Tier 2` history into the shared freeze buffer (`0 B` extra SRAM) while live `200 Hz` capture continues. Rejected (`-221`) if front-panel `PLOT HOLD` owns the snapshot buffer or OTA commit is pending; front-panel `PLOT HOLD` is blocked while `TRAC:FREEze` is active; cleared on `*RST` | `-221`, `-224` |
 | `TRACe:POINts? [<1\|2>]` | `<t1>,<t2>,200,10` or `<cnt>` | Query available oldest-first sample counts in the active trace source (frozen snapshot if `TRAC:FREEze ON`, else live ring). No arg returns `<t1_cnt>,<t2_cnt>,<t1_hz>,<t2_hz>`; `1` returns Tier 1 count (`0..3000`); `2` returns Tier 2 count (`0..3000`) | `-221`, `-222` |
 | `TRACe:DATA? [<tier>[,<start>[,<count>]]]` | `<tier>,<start>,<ret>,<total>[\|<samples>]` | Paged oldest-first waveform/history export (`0` `%f`, bounded `< scpiREPLY_MAX`). Defaults: `tier=1`, `start=0`, `count=32` (T1 max `32`) or `16` (T2 max `16`). `start == total` returns `<tier>,<start>,0,<total>` (EOF); `start > total` or invalid `tier`/`count` returns `-222`. **T1 (`200 Hz`):** `<V>,<I>;...` (4 dec, V & A). **T2 (`10 Hz`):** `<Vmin>,<Vmax>,<Vavg>,<Imin>,<Imax>,<Iavg>;...` (3 dec, V & A) | `-221`, `-222` |

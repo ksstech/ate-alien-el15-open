@@ -1,9 +1,8 @@
 # Group B Feasibility Study — Dual-Region ZW (`seg1`) + NZW (`seg2`) Flash Split (`ate-alien-el15-open`)
 
-**Scope:** Read-only engineering feasibility study (`P3-3`, document only — zero firmware, linker, tool, or device changes).
-**Baseline Commit Analyzed:** `67f79c1` (`build/el15_open.elf` / `build/el15_open.map`; local `arm-none-eabi-gcc 16.2.0`: `ATK_PROTO=1` `111,304 B` [`15,672 B` free], `ATK_PROTO=0` `109,500 B` [`17,476 B` free]; CI `arm-none-eabi-gcc 14.2.1` Run `52369818649`: `ATK_PROTO=1` **`111,760 B` [`15,216 B` free]**, `ATK_PROTO=0` `109,924 B` [`17,052 B` free]).
-**Priorities (Strict Order):** P1 Safety -> P2 Reliability -> P3 Performance -> P4 Efficiency -> P5 Documentation Sync.
-**Evidence Labelling:** Every technical statement below is explicitly marked **verified** (with binary offset, disassembly address, or file reference), **unverified** (not confirmed directly from local silicon or local datasheet PDF), **implied**, or **estimate** (analytical projection).
+**Scope:** Design feasibility study for splitting firmware across Zero-Wait (`seg1`) and Non-Zero-Wait (`seg2`) Flash (reference document only — not currently implemented).
+**Baseline Commit Analyzed:** `67f79c1` (`build/el15_open.elf` / `build/el15_open.map`; CI `arm-none-eabi-gcc 14.2.1` Run `52369818649`).
+**Evidence Labelling:** Technical statements below are marked **verified** (binary offset, disassembly address, or file reference), **unverified**, **implied**, or **estimate**.
 
 ---
 

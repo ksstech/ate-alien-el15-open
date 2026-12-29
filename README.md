@@ -6,11 +6,33 @@
 [![Release](https://img.shields.io/github/v/release/ksstech/ate-alien-el15-open?display_name=tag)](https://github.com/ksstech/ate-alien-el15-open/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 
-Open-source **C11** firmware (`v0.4.0`) for the **Alientek EL15** (`AT32F403AVGT7`, `240 MHz` Cortex-M4F, `1,024 KiB` Flash, `224 KiB` SRAM) providing **native SCPI-99 / Keysight EL30000** over **USB-C (single-cable power + control)** and **Bluetooth (BLE `FFF0` + Classic SPP)**, a zero-install **WebBLE / Web Serial SCPI Console** ([live on GitHub Pages](https://ksstech.github.io/ate-alien-el15-open/), also hostable inside EL15 LittleFS `/web/app.gz` via `SYST:WEB:*`), plus optional compile-gated `atk-xtool` binary compatibility (`ATK_PROTO=1|0`).
+Open-source **C11** replacement firmware (`v0.4.0`) for the **Alientek EL15** (`60 V / 12 A / 150 W` DC electronic load, `AT32F403AVGT7` `240 MHz` Cortex-M4F). It adds **native SCPI-99 / Keysight EL30000** control over **single-cable USB-C** and **Bluetooth (BLE `FFF0` + Classic SPP)**, a zero-install **[WebBLE / Web Serial SCPI Console](https://ksstech.github.io/ate-alien-el15-open/)** (also hostable inside the EL15's internal Flash), high-rate `200 Hz` plotting, programmable `TRANsient` / `LIST` / `TIMer` automation, and hands-free USB-C OTA updates — while keeping your unit's factory calibration and stock DFU recovery bootloader completely untouched.
 
-> **Current Hardware Bring-Up Status (`v0.4.0`, Two Independent HW 2.0 Units Verified — `JD9853` & `ST7789V`):**
-> - **Verified Live:** Stage 0 `1,024 KiB` Flash backup, OEM Sector `511` real hardware revision (`HW 2.0`) & factory serial in `*IDN?` and `DIAG`, **both `JD9853` (`0x985300`) and `ST7789V` (`0x858552`)** LCD auto-detect, microscope-calibrated 18-screen high-legibility Focus-Ring UI (`Sm7x12` removed; proportional-advance hollow-zero `Md10x16` minimum font across all 18 screens including `TRAN` & `LIST` with live active-step tracking, per-step `OxP` conflict badges, `MODE` scrollbar, and automatic SCPI↔UI mode sync, unified `◀/▶` step + `OK` save + `↩` cancel inline stepper across all 10 discrete list options, `22/125/20 px` bar/body/footer layout, `10×16` physical keycap icons `▲▼◀▶↩⚙⌂⏻`, tabular-digit tight-decimal `Lg14x24` + `XL 18×30` hero numerals with metrology-honest 5-digit auto-ranging `0.0000A -> 10.000A`, borderless flat elevated cards, symmetric `3×39 px` `LOAD` grid, 100% dark-on-green pill contrast, WCAG AA crimson `FAULT`), **non-blocking strip-sliced phase-locked `200.0 Hz` UI & immediate P1 fault preemption (`P4-RT-01` + `E4`)**, **P1-safe RAM-buffered session logging (`G-07`, `0` Flash writes while Load ON)**, **SCPI waveform trace export (`TRACe:*`), live-verified dynamic pulse transient mode (`TRANsient:*`, `TMR5` `10 µs` ISR, `10/100/500 Hz` `CONT`/`PULS`/`TOGG`), live-verified programmable `1..16`-step mixed-mode `LIST:*` sequences & `SOURce:TIMer` auto-stop**, **`240 MHz` `DWT->CYCCNT` silicon verification (`ctrl_200hz = 1.61 µs` avg / `2.07 µs` max, exact `400/400` `200.0 Hz` across `LOAD`/`PLOT`/`MENU+HELP`/`SCPI_TOPIC`)**, 9-button keypad (incl. `Hold OK` `LIST` step mode toggle), Digit-Edit & Profile-Name Popovers, ISO 9241-13 focus-linked Context Help + 7-row zero-duplication 9-category SCPI Help Matrix, factory-calibrated `LTD2220` voltmeter/dual-bank ammeter (OEM Sector `501`, adaptive MUX-settling discard at `1200/2000 SPS` matching `40 SPS` accuracy to `<= 0.7 mV`), **live-verified `4W` XT30 Kelvin remote sense (`+0.4 mV` at `12 V / 1.5 A`, `-3.0 mV` at `24 V / 3.0 A`)**, active load sinking (`CC` single/dual-bank `1.20 A` handover, `CV`, `CR`, `CP`, `BATT`, and 2-step `DCR` pulse), **`93 W` sustained dual-bank thermal soak (`3.9000 A`, `0.025%` vs EA-PS 2342-06B, auto fan ramp `0 → 1 → 2 → 3`)**, live `OVP`/`OCP`/`OPP`/`UVP`/`PB9` polarity protection trips (`0x0FFF0000` hard-OFF), `PA6` NTC temperature, `PA9` `4 kHz` fan PWM, `PA10` `4 kHz` piezo buzzer, `304 KiB` LittleFS persistence, dual-protocol USB-CDC + BLE SCPI/`atk-xtool`, and hands-free SRAM-commit SCPI OTA.
-> - **Pending:** Full `150 W` soak (tested to `93 W` on `100 W` PSU channel) and physical **HW 1.x (`SC1641`)** silicon verification.
+---
+
+## Why Replace Stock Firmware?
+
+| Capability | Stock Alientek (`V1.8`) | `ate-alien-el15-open` (`v0.4.0`) |
+| --- | --- | --- |
+| **Single-cable USB-C power + control** | DFU only (no USB control) | Native **USB-CDC SCPI-99** (`1209:E115`, inbox OS drivers) |
+| **Bluetooth protocol** | Proprietary binary (`atk-xtool`) | Native **SCPI-99** over BLE `FFF0` & SPP (+ optional `atk-xtool` auto-demux) |
+| **Browser control (macOS, iOS, Windows, Linux, Android)** | Mobile app only | Zero-install **[WebBLE / Web Serial Console](https://ksstech.github.io/ate-alien-el15-open/)** + offline LittleFS hosting |
+| **Operating modes & automation** | `CC/CV/CR/CP/CAP/DCR/DT/LIST` | Full SCPI + front-panel `CC/CV/CR/CP/BATT/DCR/TRAN` (`0.1–500 Hz`), `1..16`-step mixed `LIST`, `0..86400 s` `Auto Timer`, `8` persistent profiles |
+| **Waveform capture & plotting** | Basic on-device view | `200 Hz` (`15 s`) + `10 Hz` (`300 s`) non-clearing ring, pause/zoom/pan cursor, `TRACe:DATA?` SCPI export & CSV download |
+| **Firmware updates & recovery** | Windows `.exe` over DFU | Cross-platform hands-free **USB-C SCPI OTA**; **100% reversible** to stock anytime via hardware DFU |
+
+---
+
+## Hardware Support & Verification Status
+
+| Variant / Test | Status | Notes |
+| --- | --- | --- |
+| **EL15 HW 2.0 (`LTD2220` ADC, `JD9853` LCD `0x985300`)** | **Verified Live** | Full bring-up, 2W/4W Kelvin accuracy, `CC/CV/CR/CP/BATT/DCR/TRAN/LIST/TIM`, protections, USB-CDC, BLE, WebBLE, and OTA |
+| **EL15 HW 2.0 (`LTD2220` ADC, `ST7789V` LCD `0x858552`)** | **Verified Live** | Auto-detected LCD, untouched OEM calibration (`0.71 mV` spread `40..2000 SPS`), active modes, BLE, and OTA |
+| **EL15 HW 1.x (`SC1641` ADC)** | **Unverified on Silicon** | Auto-detection implemented from stock disassembly and covered by host unit tests; physical HW 1.x board not yet tested |
+| **Thermal / Power Soak** | **Verified to `93 W`** | Sustained `24 V × 3.90 A` (`0.025%` vs bench PSU) with automatic fan ramp `0 → 3`; `150 W` full-rated soak pending `> 100 W` PSU |
+
+---
 
 ## Live Hardware Screenshots (`320×170` IPS)
 
@@ -22,69 +44,84 @@ Open-source **C11** firmware (`v0.4.0`) for the **Alientek EL15** (`AT32F403AVGT
 | :---: | :---: |
 | ![MENU](docs/screenshots/03_menu.jpg) | ![PROTECT](docs/screenshots/13_prot.jpg) |
 
-> **Browse all 27 actual hardware screenshots:** [docs/screenshots/README.md](docs/screenshots/README.md)
+> **Browse all 27 actual hardware screenshots (`v0.1.16` gallery):** [docs/screenshots/README.md](docs/screenshots/README.md)
 
-## Priorities (Strict Order)
-1. **P1. Safety** — Default-OFF gate, latched hard-limit fault supervisor, `OxP` vs setpoint conflict lock, health-gated hardware watchdog, Stage 0 verified `1,024 KiB` Flash backup before first custom flash.
-2. **P2. Reliability and consistency** — Zero heap, exact-gap SPSC `el15_rx_ring` (no spliced SCPI lines), CRC32 `*SAV`/`*RCL` & LittleFS settings/profiles, boot-locked `SYST:DIAG` / `SYST:DFU` / `SYST:OTA`.
-3. **P3. Performance** — `240 MHz` Cortex-M4F + FPU + direct XMC 8-bit 8080 parallel LCD + `200 Hz` 24-bit ADC transient capture (`5/15/30/60/300 s` non-clearing plot ring).
-4. **P4. Efficiency** — Static accurately sized memory (pinned CI `14.2.rel1`: `124,924 B` / `122.0 KiB` of `124 KiB` ZW Flash with `ATK_PROTO=1`, `2,052 B` / `2.00 KiB` free; `123,128 B` / `120.2 KiB` with `ATK_PROTO=0`, `3,848 B` / `3.76 KiB` free; local GCC `16.2`: `124,552 B` / `122,800 B`; `165,932 B` / `162.0 KiB` of `224 KiB` SRAM, `63,444 B` / `62.0 KiB` free, `0 B` heap, `0 B` soft-FP64, `40 B` `libgcc.a`), deterministic single-partition LTO + hardware FP32 + BPE-compressed help, `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
-5. **P5. Documentation sync** — Maintain accurate, detailed documentation synchronized with all code, functionality, and UI changes.
+---
+
+## Safety & Engineering Highlights
+
+- **Fail-Safe Hardware Protection:** Load always boots OFF (`DAC = 0x0FFF0000`), enforces latched `OVP`/`OCP`/`OPP`/`OTP`/`UVP` and reverse-polarity (`PB9`) trips, blocks `LOAD ON` whenever a setpoint exceeds active protection limits, defaults Bluetooth link-loss failsafe to `LOAD OFF`, and feeds the hardware watchdog only when control and sampler loops are healthy.
+- **Preserves Factory Calibration & Recovery Bootloader:** OEM ADC/DAC calibration (Sectors `501`–`502`), unit identity (Sector `511`), Stage-1 boot stub (`0x08000000`), and the `36 KiB` stock USB-HID DFU bootloader (`0x080C8000`) are strictly read-only. Holding **`⚙`** while plugging in USB-C always enters stock DFU for recovery or returning to stock firmware.
+- **Deterministic Real-Time Control:** Zero dynamic memory allocation (`0 B` heap), lock-free SPSC transport rings (preventing command splicing on overflow), phase-locked `200 Hz` control and sampling with non-blocking strip-sliced LCD rendering, and RAM-buffered session logging (`0` Flash writes while Load is ON).
+- **Compact Bare-Metal Footprint:** Fits entirely inside the AT32F403A's `124 KiB` Zero-Wait Flash slot with hardware FP32 (`0 B` soft-FP64), lossless BPE-compressed on-device help, and a `304 KiB` LittleFS partition for settings, `8` profiles, `TRAN`/`LIST` configs, logs, OTA staging, and hosted Web console (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for exact memory maps and build sizes).
+
+---
 
 ## Quick Start
+
+### 1. Install on an EL15 (macOS, Linux & Windows)
+First-time users should follow the step-by-step **[Conversion Guide](docs/CONVERSION_GUIDE.md)** (includes mandatory Stage 0 double-read SHA-256 Flash backup, initial DFU install, and stock recovery).
+
+Pre-built checksummed binaries are attached to every [GitHub Release](https://github.com/ksstech/ate-alien-el15-open/releases). Once open firmware is installed, future updates run hands-free over USB-C without holding any button:
+```bash
+python3 tools/el15_ota.py build/el15_open.bin
+```
+
+### 2. Open the Zero-Install WebBLE / Web Serial Console
+Open **[https://ksstech.github.io/ate-alien-el15-open/](https://ksstech.github.io/ate-alien-el15-open/)** in Chrome/Edge (WebBLE + USB-C Web Serial) or macOS/iOS Safari with `beacio` (WebBLE). See [docs/WEB_AND_IOS.md](docs/WEB_AND_IOS.md) for multi-platform setup, offline LittleFS hosting (`SYST:WEB:*`), and multi-unit bench naming.
+
+### 3. Build & Test From Source
 ```bash
 make all         # Build ASan/UBSan test binary + host SCPI-RAW simulator
-make test        # Run 22 C safety/SCPI/UI/NOR/OTA/WEB tests (23 with EL15_PERF=1) + Stage 0 mock + WebBLE E2E
-make web-pack    # Gzip standalone web/console.html -> build/el15_console.html.gz (<= 16 KiB)
+make test        # Run 22 C tests (23 with EL15_PERF=1) + Stage 0 mock + Web E2E tests
 make arm-all     # Cross-compile Stage 0 dumper + full EL15 firmware -> build/el15_open.{bin,atk}
 make sim         # Start host SCPI-RAW simulator on 127.0.0.1:5025
 ```
-Optional build variants (disable `atk-xtool` BT compatibility, or enable the compile-gated Cortex-M4 `DWT->CYCCNT` silicon timing probe):
+Optional build flags:
 ```bash
-make arm-fw ATK_PROTO=0    # Minimal SCPI-only build (-1.8 KiB ZW Flash)
-make arm-fw EL15_PERF=1    # Enable DIAG:PERF? / DIAG:PERF:RES silicon cycle telemetry
+make arm-fw ATK_PROTO=0    # Exclude stock atk-xtool BT binary compatibility (-1.8 KiB Flash)
+make arm-fw EL15_PERF=1    # Enable DIAG:PERF? Cortex-M4 DWT->CYCCNT cycle telemetry
+make web-pack              # Gzip web/console.html -> build/el15_console.html.gz (<= 16 KiB)
 ```
 
-## Flashing & Hands-Free Updates (macOS, Linux & Windows)
-> **First time converting an EL15?** Follow the complete beginner walkthrough for **macOS, Linux, and Windows** in [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md).
+---
 
-1. **Mandatory Stage 0 Backup (first time on any unit):** Flash `build/el15_dumper.atk` via `tools/el15_flash.py` (hold `⚙` while plugging USB-C for stock DFU `2E3C:5745`) and archive a double-read SHA-256 backup using `tools/el15_backup.py`.
-2. **Initial Open-Firmware Flash:** Flash `build/el15_open.atk` via `tools/el15_flash.py`.
-3. **Hands-Free SCPI OTA Updates (no DFU button needed — auto-detects port on macOS, Linux & Windows):**
-   ```bash
-   python3 tools/el15_ota.py build/el15_open.bin
-   ```
+## Host Tools
 
-## Tools
-- [tools/el15_ota.py](tools/el15_ota.py) — Cross-platform hands-free USB-CDC SCPI OTA updater (macOS/Linux `termios`, Windows `pyserial`; stages into LittleFS, verifies CRC32 + vectors, commits from SRAM).
-- [tools/el15_web_upload.py](tools/el15_web_upload.py) — Cross-platform pack & USB-CDC/TCP uploader for the LittleFS-hosted WebBLE SCPI console (`SYST:WEB:*`, `/web/app.gz`).
-- [tools/test_web_e2e.py](tools/test_web_e2e.py) — Automated end-to-end verification of `web/` console, `FLTS` bitmask, `BLE_BLOCK`, CSWSH `403`, and LittleFS CRC32/gzip round-trip.
-- [tools/atk_tool.py](tools/atk_tool.py) — Inspect, unpack (XOR `A0 63 D0 3C`), and pack `.atk` firmware containers.
-- [tools/el15_flash.py](tools/el15_flash.py) — Standalone cross-platform USB-HID DFU flasher (`2E3C:5745`, `AF 10`–`AF 15`).
 - [tools/el15_backup.py](tools/el15_backup.py) — Cross-platform Stage 0 CRC32 + SHA-256 verified `1,024 KiB` Flash backup client.
-- [tools/el15_ui_capture.py](tools/el15_ui_capture.py) — Automated hands-free 27-screen SCPI + camera screenshot capture tool.
-- [tools/el15_perf_ab.py](tools/el15_perf_ab.py) — Cross-platform on-target Cortex-M4 `DWT->CYCCNT` silicon benchmark & A/B compare tool (`EL15_PERF=1`).
-- [tools/gen_fonts.swift](tools/gen_fonts.swift) — Regenerate 2-bit anti-aliased auto-fit `AvenirNext-DemiBold` + physical keycap icon font header (`ui/el15_fonts.h`).
-- [tools/gen_help_bpe.py](tools/gen_help_bpe.py) — Deterministic 120-rule lossless BPE generator for SCPI & ISO 9241-13 focus help tables (`core/el15_help_data.h`).
-- [tools/gen_ui_mockups.py](tools/gen_ui_mockups.py) — Regenerate full-color `320×170` SVG mockups + [docs/ui/index.html](docs/ui/index.html).
+- [tools/el15_flash.py](tools/el15_flash.py) — Cross-platform USB-HID DFU flasher (`2E3C:5745`, `AF 10`–`AF 15`).
+- [tools/el15_ota.py](tools/el15_ota.py) — Cross-platform hands-free USB-CDC SCPI OTA updater.
+- [tools/el15_web_upload.py](tools/el15_web_upload.py) — Pack and upload `web/console.html` into EL15 LittleFS (`/web/app.gz`).
+- [tools/atk_tool.py](tools/atk_tool.py) — Inspect, unpack, and pack `.atk` firmware containers.
+- [tools/el15_ui_capture.py](tools/el15_ui_capture.py) / [tools/el15_perf_ab.py](tools/el15_perf_ab.py) — Automated UI screenshot capture and on-target `DWT->CYCCNT` A/B benchmark tools.
+- [tools/gen_fonts.swift](tools/gen_fonts.swift) / [tools/gen_help_bpe.py](tools/gen_help_bpe.py) / [tools/gen_ui_mockups.py](tools/gen_ui_mockups.py) — Asset generators for anti-aliased fonts, BPE help tables, and SVG UI mockups.
+
+---
+
+## Documentation
+
+### For Users
+- [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md) — Step-by-step backup, installation, OTA update, and stock recovery guide (**macOS, Linux & Windows**)
+- [docs/WEB_AND_IOS.md](docs/WEB_AND_IOS.md) — WebBLE / Web Serial / WebSocket SCPI console, LittleFS hosting, and multi-platform browser guide
+- [docs/GUI_MENU.md](docs/GUI_MENU.md) — 9-button `320×170` on-device UI & menu reference (+ [docs/ui/index.html](docs/ui/index.html))
+- [docs/scpi/command-reference.md](docs/scpi/command-reference.md) — Complete SCPI-99 / Keysight EL30000 command & error reference
+- [docs/screenshots/README.md](docs/screenshots/README.md) — 27 live hardware UI photographs
+
+### For Developers & Hardware Researchers
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Development priorities, C11 coding style, testing gates, and commit guidelines
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Firmware architecture, verified Flash/SRAM memory map, and build footprints
+- [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md) — OEM factory calibration math (`501`/`502`/`511`), adaptive MUX-settling discard, and live dual-unit bench metrology
+- [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Verified AT32F403AVGT7 peripheral, pinout, IRQ, and BT AT command map
+- [docs/DECOMPILED_FIRMWARE.md](docs/DECOMPILED_FIRMWARE.md) — Disassembly reference of stock `atk_el15_v1.8.atk` (`HW 1.x SC1641` & `HW 2.x LTD2220`)
+- [docs/RESEARCH.md](docs/RESEARCH.md) — Stock specifications, `.atk` container format, DFU HID protocol, and stock USB-C power baseline
+- [docs/GROUP_B_FEASIBILITY.md](docs/GROUP_B_FEASIBILITY.md) — Dual-region ZW (`seg1`) + NZW (`seg2`) Flash expansion design study
+- [docs/TODO.md](docs/TODO.md) — Open backlog and hardware verification gates
+- [CHANGELOG.md](CHANGELOG.md) — Release history (Keep a Changelog format)
+
+---
 
 ## License
+
 Copyright (c) 2026 - André M Maree / KSS Technologies (Pty) Ltd.  
 Licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [LICENSE](LICENSE).  
 Vendored `third_party/scpi/` retains its `MIT` license; `third_party/littlefs/` retains its `BSD-3-Clause` license.
-
-## Documentation
-- [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md) — Complete beginner step-by-step EL15 conversion, backup, OTA, and stock-recovery guide (**macOS, Linux & Windows**)
-- [docs/screenshots/README.md](docs/screenshots/README.md) — All 27 live hardware UI screenshots (`v0.1.16`, `320×170` IPS)
-- [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md) — Read-only OEM factory calibration math (`501`/`502`/`511`), adaptive MUX-settling discard, and live dual-unit HW 2.0 bench metrology
-- [docs/scpi/command-reference.md](docs/scpi/command-reference.md) — Complete categorized SCPI-99 / Keysight EL30000 command & syntax reference
-- [docs/GUI_MENU.md](docs/GUI_MENU.md) — 9-button `320×170` Focus-Ring UI specification + [docs/ui/index.html](docs/ui/index.html)
-- [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Live-verified peripheral, pinout, calibration, and IRQ map
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Flat C architecture, verified Flash/SRAM map, and coding style
-- [docs/GROUP_B_FEASIBILITY.md](docs/GROUP_B_FEASIBILITY.md) — Dual-region ZW (`seg1`) + NZW (`seg2`) Flash expansion feasibility study and backlog trigger threshold
-- [docs/DECOMPILED_FIRMWARE.md](docs/DECOMPILED_FIRMWARE.md) — Verified disassembly of `atk_el15_v1.8.atk` (`HW 1.x SC1641` & `HW 2.x LTD2220`)
-- [docs/ASSUMPTION_AUDIT.md](docs/ASSUMPTION_AUDIT.md) — Audit of pre-disassembly assumptions and fixes
-- [docs/RESEARCH.md](docs/RESEARCH.md) — Official specs, `.atk` format, DFU protocol, USB-C power baseline
-- [docs/WEB_AND_IOS.md](docs/WEB_AND_IOS.md) — `beacio`-compatible WebBLE/Web Serial/WS SCPI console (`web/`), LittleFS hosting (`SYST:WEB:*`), & `$0/yr` iOS PWA strategy
-- [docs/TODO.md](docs/TODO.md) — Living backlog and remaining hardware verification gates
-- [CHANGELOG.md](CHANGELOG.md) — Detailed Keep-a-Changelog history

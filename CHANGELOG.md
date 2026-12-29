@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Public Documentation Overhaul:** Rewrote [README.md](README.md) for external users (replaced internal `P1`–`P5` priority list and dense bring-up wall with Stock-vs-Open comparison, hardware support table, and split Users/Developers doc index), moved contributor priorities and C11 coding standards to [CONTRIBUTING.md](CONTRIBUTING.md), removed obsolete `docs/ASSUMPTION_AUDIT.md`, updated stale pre-bring-up statements and code-line anchors across [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md), [docs/DECOMPILED_FIRMWARE.md](docs/DECOMPILED_FIRMWARE.md), [docs/RESEARCH.md](docs/RESEARCH.md), [docs/GUI_MENU.md](docs/GUI_MENU.md), [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md), [docs/CONVERSION_GUIDE.md](docs/CONVERSION_GUIDE.md), [docs/WEB_AND_IOS.md](docs/WEB_AND_IOS.md), [docs/scpi/command-reference.md](docs/scpi/command-reference.md), and [docs/GROUP_B_FEASIBILITY.md](docs/GROUP_B_FEASIBILITY.md), and slimmed [docs/TODO.md](docs/TODO.md) to active open items.
+
 ---
 
 ## [0.4.0] - 2026-12-29

@@ -5,7 +5,7 @@
 - `⚙` — Short press: Open/toggle `MENU` · Long press (`>= 1.0 s`): Open 2-page Context **HELP** overlay (hold while plugging USB-C = stock DFU)
 - `⌂` — Short press: Active operating screen (`LOAD`/`BATT`/`DCR` or `MAIN`) · Long press (`>= 1.0 s`): Display Sleep now
 - `↩` — Consistent 1-level-up Back (pops navigation stack, aborts popover, exits `PLOT` Pause → Live)
-- `⏻` — Short press: Immediate P1 Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
+- `⏻` — Short press: Immediate Emergency Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
 - `▲` / `▼` — Move Focus Ring / Change selected digit in Popover / Change `PLOT` window (auto-repeats on hold); leaving a row with an unconfirmed inline stepper draft cancels it cleanly
 - `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace / Step inline discrete options in `SYSTEM`, `COMM`, and `EDIT PROFILE` (RAM draft, zero Flash writes until `OK`)
 - `OK` — Short press: Drill down / Open Digit-Edit Popover / Enter `LIST` `STEP #` inline stepper (`◀ S# MODE ▶`) / Open `PLOT` or `PROTECT` from focused `LIST` `STATE`/`CHECK` hero box / Confirm & persist inline stepper draft to LittleFS / Acknowledge fault · Long press (`>= 1.0 s` on `LIST` `STEP #` card, Load OFF): cycle step mode (`CC → CV → CR → CP`) and persist to `/cfg/seq.bin`; on `LIST` `STATE`/`CHECK` hero box: open secondary shortcut (`PROTECT` when clean, `PLOT` when conflict)
@@ -13,7 +13,7 @@
 > **Live Hardware Screenshots (`v0.1.16`):** View all 27 actual hardware photos in [`docs/screenshots/README.md`](screenshots/README.md). Early design SVG mockups are also archived in [`docs/ui/index.html`](ui/index.html) (`python3 tools/gen_ui_mockups.py`).
 
 > [!IMPORTANT]
-> **P1 Safety Rule:** Holding **⚙** while plugging in USB-C always enters the stock DFU bootloader (`0x08000000`). On the running UI, any latched fault overrides the center view with a high-contrast red banner showing the fault name and requiring explicit acknowledge (`INP:PROT:CLE`, `OK`, or `↩` after fault clears).
+> **Safety Rule:** Holding **⚙** while plugging in USB-C always enters the stock DFU bootloader (`0x08000000`). On the running UI, any latched fault overrides the center view with a high-contrast red banner showing the fault name and requiring explicit acknowledge (`INP:PROT:CLE`, `OK`, or `↩` after fault clears).
 
 ---
 
@@ -55,25 +55,25 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 
 ## 3. Detailed Screen Layouts
 
-### A. `HOME` (Default Boot Screen)
+### A. `MAIN` (Standby) & `LOAD` (`CC`/`CV`/`CR`/`CP`) Operating Screens
 ```text
 ┌────────────────────────────────────────────────────────────────┐
-│ [CC]  USB  BLE  2W   LOAD:OFF                       28.5°C     │
+│ [CC]  USB  BLE  2W   OFF                            28.5°C     │
 ├────────────────────────────────────────────────────────────────┤
-│  12.000 V          │  SET:  2.000 A   (step 0.01 A)            │
-│   2.0000 A         │  OVP: 62.0 V    OCP: 12.5 A               │
-│  24.00 W           │  OPP: 153 W     OTP: 85°C                 │
-│   6.000 Ω          │  t: 00:12:34    0.412 Ah   4.94 Wh        │
+│  12.000 V          │  SET:  2.0000 A                           │
+│   2.0000 A         │  PLOT ▶      00:12:34  (or T00:02:00)     │
+│  24.00 W           │  0.412 Ah    4.94 Wh   OxP 62V 12.5A      │
 ├────────────────────────────────────────────────────────────────┤
-│ [⚙] Menu   [●] Fine/Coarse   [⏻] Load ON/OFF                   │
+│ ⚙ Menu   ▲▼◀▶ Move   OK Edit   ⏻ Run                           │
 └────────────────────────────────────────────────────────────────┘
 ```
-- **Left column (large hero digits):** Live `V`, `I`, `W`, `Ω` (5-digit `V`/`I`).
-- **Right column:** Active setpoint, active protection summary, elapsed time (or `T00:00:00` countdown in `COL_POW` when `Auto Timer` is armed; `BATT` middle bar and `TRAN` top-right hero label `T<sec>s` surface the active timer similarly), `Ah`/`Wh`.
-- **Bottom hint bar (20 px, `y = 150..169`):** Context-sensitive soft-key hints.
+- **Boot screen (`MAIN`):** Standby voltmeter showing passive input voltage, `PROF ◀ P0: DEFAULT CC ▶` profile selector, and active protection summary (Load always boots OFF).
+- **Left column (`LOAD` hero digits):** Live `V`, `I` (auto-ranging `0.0000 A -> 10.000 A`), `W`, and `Ω`.
+- **Right column:** Active setpoint card (`OK` opens Digit-Edit Popover), `PLOT ▶` shortcut, elapsed time (or `T00:00:00` countdown in amber/green when `Auto Timer` is armed; `BATT` middle bar and `TRAN` top-right hero label `T<sec>s` surface the active timer similarly), and `Ah`/`Wh`.
+- **Bottom hint bar (20 px, `y = 150..169`):** Context-sensitive key hints using physical EL15 keycap icons.
 
 ### B. `MODE` Submenu (8-Mode Scrollable List with 3 px Scrollbar & Profile Banner)
-- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` on `MAIN` cycles saved valid NVS profiles `P0..P7`; `OK` activates with Load forced OFF first for P1 safety). A `3 px` vertical scrollbar at the right margin (`x = 313`) indicates the active `6/8` scroll position.
+- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` on `MAIN` cycles saved valid NVS profiles `P0..P7`; `OK` activates with Load forced OFF first). A `3 px` vertical scrollbar at the right margin (`x = 313`) indicates the active `6/8` scroll position.
 - `CC (Constant Current)` — `0.000 – 12.000 A`
 - `CV (Constant Voltage)` — `0.100 – 60.000 V`
 - `CR (Constant Resistance)` — `0.1 – 7500.0 Ω`
@@ -85,7 +85,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
   - **Card `3` (`STEP #`, Load OFF):** Pressing `OK` enters amber `◀ S# MODE ▶` inline stepper (`◀/▶` step backward/forward modulo `STEPS`, `▲/▼` cycle `CC ↔ CV ↔ CR ↔ CP`, `OK` confirm & persist `/cfg/seq.bin` if mode changed, `↩` cancel restoring pre-edit step/mode); `Hold OK >= 1.0 s` remains a direct `CC→CV→CR→CP` shortcut.
   - **Focus `6` (Top-Right `STATE` / `CHECK` Hero Box):** When clean (`STATE IDLE` / running), `OK` opens `PLOT` and `Hold OK` opens `PROTECT` (`OK Plot  HoldOK Prot  ↩ Mode`). When a step conflicts (`CHECK S# OxP`), `OK` opens `PROTECT` and `Hold OK` opens `PLOT` (`OK Prot  HoldOK Plot  ↩ Mode`). Returning via `↩` restores `LIST` focus `6`.
 
-### C. `PROTECT` Submenu (P1 — Instant Latched Trips)
+### C. `PROTECT` Submenu (Instant Latched Trips)
 | Item | Range | Default | SCPI Equivalent |
 | --- | --- | --- | --- |
 | `OVP` | `0.5 – 62.0 V` | `62.0 V` | `VOLT:PROT <v>` |
@@ -95,12 +95,12 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 | `UVP` | `OFF / 0.1 – 60.0 V` | `OFF` | `VOLT:OFF <v>` |
 | `Clear Fault` | Action | — | `INP:PROT:CLE` |
 
-### D. `GRAPHS` (`PLOT`) Submenu (Approved Key Allocation)
+### D. `GRAPHS` (`PLOT`) Submenu
 - **Live vs Paused (`HOLD`):** Pressing **`OK`** (or **`◀`** from `LIVE`) freezes a full `60 KiB` snapshot of both history tiers (`15 s @ 200 Hz` Tier 1 + `300 s @ 10 Hz` Tier 2) while the live `200 Hz` ADC/safety loop and live ring keep recording uninterrupted in the background.
 - **`▲` / `▼`:** Select time window (`5 / 15 / 30 / 60 / 300 s`, non-clearing; `▲` = longer, `▼` = shorter). When `PAUSED`, the inspected cursor timestamp stays anchored and the viewport re-centers around it, automatically selecting Tier 1 (`<= 15 s` viewport) or Tier 2 `min/max/avg` (`> 15 s`).
 - **`◀` / `▶`:** Move cursor across frozen trace (`1 px` tap, `5 px` hold) and show an auto-flipping exact-value popup (`Δt`, `V` + `min..max`, `I` + `min..max`, `P`). Scrolling past the left/right edge of a zoomed window (e.g. `5 s`) smoothly pans across the full recorded buffer (`0..-15 s` Tier 1 → `-15..-300 s` Tier 2) and hard-clamps at `START` (oldest sample) or `END` (`0.0 s`, stays paused).
 - **`↩` (Back):** In `HOLD` exits Pause back to `LIVE`; in `LIVE` exits `GRAPHS` to previous screen.
-- **`⏻` (Power):** Always active (P1 safety) even while display is paused.
+- **`⏻` (Power):** Always active for immediate Emergency Load OFF even while display is paused.
 
 ### E. `COMM` Submenu
 Unified inline stepper on editable rows (`Bluetooth`, `BT Disconnect Failsafe`, `Kelvin Sense`): `◀ / ▶` steps the draft value in RAM (highlighted amber inside `◀ ... ▶` chevrons, zero Flash writes), `OK` commits and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts cleanly.
@@ -108,7 +108,7 @@ Unified inline stepper on editable rows (`Bluetooth`, `BT Disconnect Failsafe`, 
 - `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`) — `◀/▶` step, `OK` save
 - `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.7 KiB` Flash [`1,780 B` CI `14.2.rel1` / `1,768 B` local] / `56 B` RAM)
 - `BT Name`: configured via `SYST:COMM:BLE:NAME` (up to 9 chars, default `EL15`; applies immediately via `AT+RESET` and persists in LittleFS)
-- `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety default) — `◀/▶` step, `OK` save
+- `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (safety default) — `◀/▶` step, `OK` save
 - `Kelvin Sense`: `2-Wire (INT)` / `4-Wire (EXT)` (`VOLT:SENS`) — `◀/▶` step, `OK` save
 
 ### F. `SYSTEM` Submenu (`7`-Row Scrollable List with `3 px` Scrollbar)
