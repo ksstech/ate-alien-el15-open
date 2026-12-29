@@ -2524,6 +2524,9 @@ static void test_list_and_timer_mode(void)
         vEl15SessLogTick(&sLog, &g_ctrl, k * 5U);
     }
     assert(g_ctrl.load_on && !g_ctrl.timer_done_event && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
+    // E3-F1: Duplicate idempotent INP ON mid-countdown must NOT reset timer_rem_ms
+    exec_scpi("INP ON");
+    assert(g_ctrl.load_on && strcmp(exec_scpi("TIM:REM?"), "0.50") == 0);
     assert(sNor.u32EraseCnt == u32Er0 && sNor.u32ProgCnt == u32Pr0); // Zero Flash I/O while load ON
     for (uint32_t k = 100U; k < 200U; k++) { // Reach exact 1,000 ms
         el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
@@ -2583,6 +2586,9 @@ static void test_list_and_timer_mode(void)
     }
     assert(g_ctrl.list.running && g_ctrl.list.active_step == 1U && g_ctrl.list.active_cyc == 1U);
     assert(strcmp(exec_scpi("LIST:STAT?"), "1,2,1,0.10") == 0);
+    // E3-F1: Duplicate idempotent INP ON mid-LIST must NOT restart Step 1 / Cycle 1
+    exec_scpi("INP ON");
+    assert(g_ctrl.list.running && strcmp(exec_scpi("LIST:STAT?"), "1,2,1,0.10") == 0);
     for (uint32_t k = 20U; k < 80U; k++) { // Step 2, 3, 4 -> Cycle 2 Step 1
         el15_ctrl_update_meas(&g_ctrl, 12.0f, 1.0f, 32.0f, 0.005f, 0U);
         vEl15SessLogTick(&sLog, &g_ctrl, 2000U + k * 5U);

@@ -69,7 +69,7 @@ static const char *pcBootModeTag(uint8_t u8M)
     return (u8M < 7U) ? apc[u8M] : "MAIN";
 }
 
-static void vDrawPill(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
+static __attribute__((noinline)) void vDrawPill(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
                       uint16_t u16Bg, uint16_t u16Fg, const char *pcLabel)
 {
     vEl15StripRoundRect(psSt, x, y, w, h, u16Bg);
@@ -542,10 +542,9 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
     char acTop[16], acBuf[24];
 
     if (psCtrl->list.running) {
-        snprintf(acTop, sizeof(acTop), "S%u/%u C%u", (unsigned)(psCtrl->list.active_step + 1U),
-                 (unsigned)u8Cnt, (unsigned)psCtrl->list.active_cyc);
-        uint32_t u32Ds = (psCtrl->list.step_rem_ms + 50UL) / 100UL;
-        snprintf(acBuf, sizeof(acBuf), "%lu.%lus", (unsigned long)(u32Ds / 10UL), (unsigned long)(u32Ds % 10UL));
+        snprintf(acTop, sizeof(acTop), "S%u/%u", (unsigned)(psCtrl->list.active_step + 1U), (unsigned)u8Cnt);
+        float fRem = (float)psCtrl->list.step_rem_ms * 0.001f;
+        xEl15FmtF(acBuf, sizeof(acBuf), fRem, (fRem < 100.0f) ? 1U : 0U, "s");
         vDrawHeroViState(psSt, psCtrl, acTop, COL_GOOD, acBuf, COL_GOOD_BG, COL_TEXT);
     } else {
         vDrawHeroViState(psSt, psCtrl, "STATE", COL_MUTED, "IDLE", COL_PILL_BG, COL_MUTED);
@@ -553,20 +552,27 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
 
     bool bConf = bEl15CtrlHasLimitConflict(psCtrl, NULL);
     for (uint8_t i = 0U; i < 6U; i++) {
-        const char *pcT = "DWELL";
+        const char *pcT = "DWELL", *pcB = acBuf;
         uint16_t u16Tc = (i == u8F) ? COL_SEL : COL_MUTED;
         uint16_t u16Bc = COL_TEXT;
         if (i == 0U) {
             pcT = "STEPS"; snprintf(acBuf, sizeof(acBuf), "%u", (unsigned)u8Cnt); u16Bc = COL_CYAN;
         } else if (i == 1U) {
             pcT = "REPEAT";
-            if (psCtrl->list.repeat == 0U) snprintf(acBuf, sizeof(acBuf), "INF");
-            else                           snprintf(acBuf, sizeof(acBuf), "%ux", (unsigned)psCtrl->list.repeat);
+            uint16_t u16R = psCtrl->list.repeat;
+            if (psCtrl->list.running) {
+                if (u16R) snprintf(acBuf, sizeof(acBuf), "C%u/%u", (unsigned)psCtrl->list.active_cyc, (unsigned)u16R);
+                else      snprintf(acBuf, sizeof(acBuf), "C%u/INF", (unsigned)psCtrl->list.active_cyc);
+            } else if (u16R) {
+                snprintf(acBuf, sizeof(acBuf), "%ux", (unsigned)u16R);
+            } else {
+                pcB = "INF";
+            }
             u16Bc = COL_VOLT;
         } else if (i == 2U) {
             pcT = "TIMER";
             uint32_t u32S = psCtrl->load_on ? ((psCtrl->timer_rem_ms + 999UL) / 1000UL) : (psCtrl->timer_dur_ms / 1000UL);
-            if (psCtrl->timer_dur_ms == 0U) { snprintf(acBuf, sizeof(acBuf), "OFF"); u16Bc = COL_MUTED; }
+            if (psCtrl->timer_dur_ms == 0U) { pcB = "OFF"; u16Bc = COL_MUTED; }
             else                            { snprintf(acBuf, sizeof(acBuf), "%lus", (unsigned long)u32S); u16Bc = COL_POW; }
         } else if (i == 3U) {
             pcT = "STEP #"; snprintf(acBuf, sizeof(acBuf), "S%u %s", (unsigned)(u8Sel + 1U), pcFuncTag(psS->func));
@@ -579,13 +585,12 @@ static __attribute__((noinline)) void vRenderList(el15_strip_t *psSt, const el15
             else       { u16Bc = COL_CYAN; }
         } else {
             uint32_t u32Ms = psS->dwell_ms;
-            if (u32Ms < 1000UL) snprintf(acBuf, sizeof(acBuf), "%lums", (unsigned long)u32Ms);
-            else                snprintf(acBuf, sizeof(acBuf), "%lu.%lus", (unsigned long)(u32Ms / 1000UL), (unsigned long)((u32Ms % 1000UL) / 100UL));
-            u16Bc = COL_TEXT;
+            bool bMs = (u32Ms < 1000UL);
+            xEl15FmtF(acBuf, sizeof(acBuf), bMs ? (float)u32Ms : ((float)u32Ms * 0.001f), bMs ? 0U : 1U, bMs ? "ms" : "s");
         }
         vDrawValCard(psSt, (int16_t)(4 + (int16_t)(i % 3U) * 106),
                      (int16_t)(74 + (int16_t)(i / 3U) * 39), 100, 36,
-                     (i == u8F), 2, 18, pcT, u16Tc, acBuf, u16Bc);
+                     (i == u8F), 2, 18, pcT, u16Tc, pcB, u16Bc);
     }
     vDrawFooter(psSt, "▲▼◀▶\tCard\tOK\tEdit/Step\t↩\tMode\t⏻\tRun");
 }

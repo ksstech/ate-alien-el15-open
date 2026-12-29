@@ -103,7 +103,7 @@ size_t xEl15FmtF(char *pcBuf, size_t xCap, float fVal, uint8_t u8Dec, const char
     return xPos;
 }
 
-void vEl15CtrlResetCounters(el15_ctrl_t *c)
+void __attribute__((noinline)) vEl15CtrlResetCounters(el15_ctrl_t *c)
 {
     if (!c) return;
     c->meas.u32Charge_Ah        = 0U;
@@ -294,19 +294,22 @@ int __attribute__((noinline)) el15_ctrl_set_load(el15_ctrl_t *c, bool on)
         vCtrlStopLoad(c, true);
         return -1;
     }
+    bool bWasOn = c->load_on;
     c->load_on = on;
     if (on) {
-        c->timer_done_event = false;
-        c->list_done_event  = false;
-        c->timer_rem_ms     = (c->opmode != EL15_OPMODE_DCR) ? c->timer_dur_ms : 0U;
-        if (c->opmode == EL15_OPMODE_LIST) {
-            c->list.running     = true;
-            c->list.active_step = 0U;
-            c->list.active_cyc  = 1U;
-            c->list.step_rem_ms = c->list.steps[0].dwell_ms;
-        } else {
-            c->list.running     = false;
-            c->list.step_rem_ms = 0U;
+        if (!bWasOn) {
+            c->timer_done_event = false;
+            c->list_done_event  = false;
+            c->timer_rem_ms     = (c->opmode != EL15_OPMODE_DCR) ? c->timer_dur_ms : 0U;
+            if (c->opmode == EL15_OPMODE_LIST) {
+                c->list.running     = true;
+                c->list.active_step = 0U;
+                c->list.active_cyc  = 1U;
+                c->list.step_rem_ms = c->list.steps[0].dwell_ms;
+            } else {
+                c->list.running     = false;
+                c->list.step_rem_ms = 0U;
+            }
         }
     } else {
         vCtrlStopLoad(c, true);

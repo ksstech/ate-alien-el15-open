@@ -103,7 +103,7 @@ static float             g_fDcrV1Sum = 0.0f, g_fDcrI1Sum = 0.0f;
 static float             g_fDcrV2Sum = 0.0f, g_fDcrI2Sum = 0.0f;
 static uint16_t          g_u16DcrN1  = 0U,  g_u16DcrN2  = 0U;
 
-static void vBeepStart(uint32_t u32Dur_ms, uint32_t u32Now_ms)
+static __attribute__((noinline)) void vBeepStart(uint32_t u32Dur_ms, uint32_t u32Now_ms)
 {
     if (g_sCtrl.buzzer_level == 0U || u32Dur_ms == 0U) return;
     vEl15BspBuzzerSet(g_sCtrl.buzzer_level);
@@ -654,7 +654,7 @@ static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
 
 // ###################################### NAVIGATION STACK #######################################
 
-static void vNavPush(el15_screen_e eNext, uint8_t u8NextFocus)
+static __attribute__((noinline)) void vNavPush(el15_screen_e eNext, uint8_t u8NextFocus)
 {
     if (g_u8NavDepth < el15NAV_STACK_MAX) {
         g_asNavStack[g_u8NavDepth].eScreen     = g_sUi.eScreen;
@@ -666,7 +666,7 @@ static void vNavPush(el15_screen_e eNext, uint8_t u8NextFocus)
     g_sUi.u8Focus = u8NextFocus;
 }
 
-static void vNavPop(el15_screen_e eFallback)
+static __attribute__((noinline)) void vNavPop(el15_screen_e eFallback)
 {
     if (g_u8NavDepth > 0U) {
         g_u8NavDepth--;
@@ -679,7 +679,7 @@ static void vNavPop(el15_screen_e eFallback)
     }
 }
 
-static void vNavGoHome(void)
+static __attribute__((noinline)) void vNavGoHome(void)
 {
     g_u8NavDepth  = 0U;
     g_sUi.eScreen = g_eActiveOpScreen;
@@ -693,16 +693,17 @@ static void vNavGoHome(void)
 // ###################################### DIGIT-EDIT POPOVER #####################################
 
 enum {
-    EDIT_OVP = 0, EDIT_OCP, EDIT_OPP, EDIT_OTP, EDIT_UVP,
+    EDIT_DISP_BRIG = 0, EDIT_DISP_DIM,
+    EDIT_OVP, EDIT_OCP, EDIT_OPP, EDIT_OTP, EDIT_UVP,
     EDIT_SET_CC, EDIT_SET_CV, EDIT_SET_CR, EDIT_SET_CP,
     EDIT_BATT_I, EDIT_BATT_CUT,
     EDIT_DCR_I1, EDIT_DCR_I2,
     EDIT_TRAN_A, EDIT_TRAN_B, EDIT_TRAN_FREQ, EDIT_TRAN_DUTY, EDIT_TRAN_PW,
-    EDIT_LIST_CNT, EDIT_LIST_REP, EDIT_TIMER_S, EDIT_LIST_LVL, EDIT_LIST_DWELL,
-    EDIT_DISP_BRIG, EDIT_DISP_DIM,
+    EDIT_LIST_CNT, EDIT_LIST_REP, EDIT_TIMER_S, EDIT_LIST_DWELL,
     EDIT_PROF_CC, EDIT_PROF_CV, EDIT_PROF_CR, EDIT_PROF_CP,
     EDIT_PROF_CUT, EDIT_PROF_OVP, EDIT_PROF_OCP, EDIT_PROF_OPP, EDIT_PROF_OTP,
-    EDIT_COUNT
+    EDIT_COUNT,
+    EDIT_LIST_LVL = EDIT_COUNT
 };
 
 typedef struct {
@@ -736,7 +737,6 @@ static const el15_edit_meta_t k_asEditMeta[EDIT_COUNT] = {
     [EDIT_LIST_CNT]  = { "LIST Steps",    "",    1.0f,  (float)EL15_LIST_MAX_STEPS, 2U, 0U },
     [EDIT_LIST_REP]  = { "LIST Repeat",   "x",   0.0f,  (float)EL15_LIST_REP_MAX,   4U, 0U },
     [EDIT_TIMER_S]   = { "Auto Timer",    "s",   0.0f,  (float)EL15_TIMER_MAX_S,    5U, 0U },
-    [EDIT_LIST_LVL]  = { "Step Level",    "",    0.0f,  (float)EL15_RES_MAX,        5U, 2U },
     [EDIT_LIST_DWELL]= { "Step Dwell",    "s",   0.05f, 3600.0f,                    6U, 2U },
     [EDIT_DISP_BRIG] = { "Brightness",    "/10", 1.0f,  10.0f,  2U, 0U },
     [EDIT_DISP_DIM]  = { "Dim Level",     "/10", 0.0f,  10.0f,  2U, 0U },
@@ -775,7 +775,15 @@ static __attribute__((noinline)) void vOpenNumEdit(uint8_t u8Target, float fCur,
     e->u8TargetId  = u8Target;
 }
 
-static bool bPersistProfiles(void)
+static __attribute__((noinline)) void vOpenFuncNumEdit(el15_func_e eFunc, float fCur)
+{
+    float fCap = (eFunc == EL15_FUNC_CURR) ? g_sCtrl.safety.cfg.ocp_a :
+                 (eFunc == EL15_FUNC_VOLT) ? g_sCtrl.safety.cfg.ovp_v :
+                 (eFunc == EL15_FUNC_POW)  ? g_sCtrl.safety.cfg.opp_w : 0.0f;
+    vOpenNumEdit((uint8_t)(EDIT_SET_CC + ((uint8_t)eFunc & 3U)), fCur, fCap);
+}
+
+static __attribute__((noinline)) bool bPersistProfiles(void)
 {
     if (!g_sStorage.bMounted) return false;
     WDT_CMD = WDT_CMD_RELOAD;
@@ -797,6 +805,14 @@ static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
     for (uint8_t i = 0U; i < e->u8FracDigs; i++) fScale *= 10.0f;
     float fVal = (float)e->i32Val / fScale;
 
+    if (e->u8TargetId == EDIT_LIST_LVL) {
+        uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.list.count > 0U) ? g_sCtrl.list.count : 1U);
+        g_sCtrl.list.steps[u8S].level = fVal;
+        e->bActive = false;
+        vShowToast("Applied (RAM)", true, u32Now_ms);
+        return;
+    }
+
     if (e->u8TargetId >= EDIT_PROF_CC) {
         uint8_t u8Slot = g_sUi.u8SubAction % el15PROF_MAX;
         el15_profile_t sP = g_sProf.asProf[u8Slot];
@@ -817,44 +833,53 @@ static __attribute__((noinline)) void vCommitNumEdit(uint32_t u32Now_ms)
         return;
     }
 
-    switch (e->u8TargetId) {
-    case EDIT_OVP:       g_sCtrl.safety.cfg.ovp_v = fVal; break;
-    case EDIT_OCP:       g_sCtrl.safety.cfg.ocp_a = fVal; break;
-    case EDIT_OPP:       g_sCtrl.safety.cfg.opp_w = fVal; break;
-    case EDIT_OTP:       g_sCtrl.safety.cfg.otp_c = fVal; break;
-    case EDIT_UVP:       g_sCtrl.safety.cfg.uvp_v = fVal; g_sCtrl.safety.cfg.uvp_enabled = (fVal > 0.0f); break;
-    case EDIT_SET_CC:    g_sCtrl.curr_a = fVal; break;
-    case EDIT_SET_CV:    g_sCtrl.volt_v = fVal; break;
-    case EDIT_SET_CR:    g_sCtrl.res_ohm = fVal; break;
-    case EDIT_SET_CP:    g_sCtrl.pow_w = fVal; break;
-    case EDIT_BATT_I:    g_sCtrl.batt_a = fVal; break;
-    case EDIT_BATT_CUT:  g_sCtrl.batt_cutoff_v = fVal; break;
-    case EDIT_DCR_I1:    g_sCtrl.dcr_i1_a = fVal; break;
-    case EDIT_DCR_I2:    g_sCtrl.dcr_i2_a = fVal; break;
-    case EDIT_TRAN_A:    g_sCtrl.tran.level_a_a = fVal; break;
-    case EDIT_TRAN_B:    g_sCtrl.tran.level_b_a = fVal; break;
-    case EDIT_TRAN_FREQ: g_sCtrl.tran.freq_hz   = fVal; break;
-    case EDIT_TRAN_DUTY: g_sCtrl.tran.duty_pct  = fVal; break;
-    case EDIT_TRAN_PW:    g_sCtrl.tran.pwidth_s  = fVal; break;
-    case EDIT_LIST_CNT:   g_sCtrl.list.count     = (uint8_t)e->i32Val; break;
-    case EDIT_LIST_REP:   g_sCtrl.list.repeat    = (uint16_t)e->i32Val; break;
-    case EDIT_TIMER_S:    g_sCtrl.timer_dur_ms   = (uint32_t)e->i32Val * 1000UL; break;
-    case EDIT_LIST_LVL: {
-        uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.list.count > 0U) ? g_sCtrl.list.count : 1U);
-        g_sCtrl.list.steps[u8S].level = fVal;
-        break;
-    }
-    case EDIT_LIST_DWELL: {
+    _Static_assert(EDIT_DISP_DIM < EDIT_OVP && EDIT_DCR_I2 < EDIT_TRAN_A &&
+                   EDIT_TRAN_PW < EDIT_LIST_CNT && EDIT_LIST_DWELL < EDIT_PROF_CC,
+                   "EDIT_* enum range order violated");
+    static float *const k_apfFloat[EDIT_TRAN_PW - EDIT_OVP + 1U] = {
+        [EDIT_OVP       - EDIT_OVP] = &g_sCtrl.safety.cfg.ovp_v,
+        [EDIT_OCP       - EDIT_OVP] = &g_sCtrl.safety.cfg.ocp_a,
+        [EDIT_OPP       - EDIT_OVP] = &g_sCtrl.safety.cfg.opp_w,
+        [EDIT_OTP       - EDIT_OVP] = &g_sCtrl.safety.cfg.otp_c,
+        [EDIT_UVP       - EDIT_OVP] = &g_sCtrl.safety.cfg.uvp_v,
+        [EDIT_SET_CC    - EDIT_OVP] = &g_sCtrl.curr_a,
+        [EDIT_SET_CV    - EDIT_OVP] = &g_sCtrl.volt_v,
+        [EDIT_SET_CR    - EDIT_OVP] = &g_sCtrl.res_ohm,
+        [EDIT_SET_CP    - EDIT_OVP] = &g_sCtrl.pow_w,
+        [EDIT_BATT_I    - EDIT_OVP] = &g_sCtrl.batt_a,
+        [EDIT_BATT_CUT  - EDIT_OVP] = &g_sCtrl.batt_cutoff_v,
+        [EDIT_DCR_I1    - EDIT_OVP] = &g_sCtrl.dcr_i1_a,
+        [EDIT_DCR_I2    - EDIT_OVP] = &g_sCtrl.dcr_i2_a,
+        [EDIT_TRAN_A    - EDIT_OVP] = &g_sCtrl.tran.level_a_a,
+        [EDIT_TRAN_B    - EDIT_OVP] = &g_sCtrl.tran.level_b_a,
+        [EDIT_TRAN_FREQ - EDIT_OVP] = &g_sCtrl.tran.freq_hz,
+        [EDIT_TRAN_DUTY - EDIT_OVP] = &g_sCtrl.tran.duty_pct,
+        [EDIT_TRAN_PW   - EDIT_OVP] = &g_sCtrl.tran.pwidth_s,
+    };
+    if (e->u8TargetId >= EDIT_OVP && e->u8TargetId <= EDIT_TRAN_PW) {
+        *k_apfFloat[e->u8TargetId - EDIT_OVP] = fVal;
+        if (e->u8TargetId == EDIT_UVP) g_sCtrl.safety.cfg.uvp_enabled = (fVal > 0.0f);
+    } else if (e->u8TargetId == EDIT_DISP_BRIG) {
+        g_sDisp.u8ActiveLvl = (uint8_t)e->i32Val;
+    } else if (e->u8TargetId == EDIT_DISP_DIM) {
+        g_sDisp.u8DimLvl = (uint8_t)e->i32Val;
+    } else if (e->u8TargetId == EDIT_LIST_CNT) {
+        g_sCtrl.list.count = (uint8_t)e->i32Val;
+    } else if (e->u8TargetId == EDIT_LIST_REP) {
+        g_sCtrl.list.repeat = (uint16_t)e->i32Val;
+    } else if (e->u8TargetId == EDIT_TIMER_S) {
+        g_sCtrl.timer_dur_ms = (uint32_t)e->i32Val * 1000UL;
+    } else if (e->u8TargetId == EDIT_LIST_DWELL) {
         uint8_t u8S = g_sUi.u8SubAction % ((g_sCtrl.list.count > 0U) ? g_sCtrl.list.count : 1U);
         g_sCtrl.list.steps[u8S].dwell_ms = (uint32_t)(fVal * 1000.0f + 0.5f);
-        break;
-    }
-    case EDIT_DISP_BRIG: g_sDisp.u8ActiveLvl = (uint8_t)e->i32Val; break;
-    case EDIT_DISP_DIM:  g_sDisp.u8DimLvl    = (uint8_t)e->i32Val; break;
     }
     e->bActive = false;
-    bool bSaved = bPersistSettings();
-    vShowToast(bSaved ? "Saved to Flash" : "Applied (RAM)", bSaved, u32Now_ms);
+    // EDIT_LIST_LVL and EDIT_PROF_* returned early; IDs >= EDIT_TRAN_A are RAM-only
+    if (e->u8TargetId >= EDIT_TRAN_A) {
+        vShowToast("Applied (RAM)", true, u32Now_ms);
+    } else {
+        vPersistToast("Saved to Flash", "Applied (RAM)", u32Now_ms);
+    }
 }
 
 static __attribute__((noinline)) void vHandleNumEditKey(uint8_t u8Key, uint32_t u32Now_ms)
@@ -1210,15 +1235,15 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
                 vOpenNumEdit(EDIT_TIMER_S, (float)(g_sCtrl.timer_dur_ms / 1000UL), 0.0f);
             } else if (u8F == 3U) {
                 g_sUi.u8SubAction = (uint8_t)((g_sUi.u8SubAction + 1U) % u8Cnt);
-            } else if (u8F == 4U) {
-                const el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
-                float fCap = (psS->func == EL15_FUNC_CURR) ? g_sCtrl.safety.cfg.ocp_a :
-                             (psS->func == EL15_FUNC_VOLT) ? g_sCtrl.safety.cfg.ovp_v :
-                             (psS->func == EL15_FUNC_POW)  ? g_sCtrl.safety.cfg.opp_w : EL15_RES_MAX;
-                vOpenNumEdit(EDIT_LIST_LVL, psS->level, fCap);
             } else {
                 const el15_list_step_t *psS = &g_sCtrl.list.steps[g_sUi.u8SubAction % u8Cnt];
-                vOpenNumEdit(EDIT_LIST_DWELL, (float)psS->dwell_ms * 0.001f, 0.0f);
+                if (u8F == 4U) {
+                    vOpenFuncNumEdit(psS->func, psS->level);
+                    g_sUi.sEdit.u8TargetId = EDIT_LIST_LVL;
+                    g_sUi.sEdit.pcTitle    = "Step Level";
+                } else {
+                    vOpenNumEdit(EDIT_LIST_DWELL, (float)psS->dwell_ms * 0.001f, 0.0f);
+                }
             }
         } else if (u8Key == (uint8_t)el15KEY_BACK) {
             vNavPush(el15SCR_MODE, 7U);
@@ -1266,10 +1291,10 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key, uint32_t u
             g_sUi.u8Focus = (uint8_t)((u8F + 1U) % 3U);
         } else if (u8Key == (uint8_t)el15KEY_OK) {
             if (u8F == 0U) {
-                if (g_sCtrl.func == EL15_FUNC_CURR)      vOpenNumEdit(EDIT_SET_CC, (float)g_sCtrl.curr_a,  (float)g_sCtrl.safety.cfg.ocp_a);
-                else if (g_sCtrl.func == EL15_FUNC_VOLT) vOpenNumEdit(EDIT_SET_CV, (float)g_sCtrl.volt_v,  (float)g_sCtrl.safety.cfg.ovp_v);
-                else if (g_sCtrl.func == EL15_FUNC_RES)  vOpenNumEdit(EDIT_SET_CR, (float)g_sCtrl.res_ohm, 0.0f);
-                else                                     vOpenNumEdit(EDIT_SET_CP, (float)g_sCtrl.pow_w,   (float)g_sCtrl.safety.cfg.opp_w);
+                float fCur = (g_sCtrl.func == EL15_FUNC_CURR) ? g_sCtrl.curr_a :
+                             (g_sCtrl.func == EL15_FUNC_VOLT) ? g_sCtrl.volt_v :
+                             (g_sCtrl.func == EL15_FUNC_RES)  ? g_sCtrl.res_ohm : g_sCtrl.pow_w;
+                vOpenFuncNumEdit(g_sCtrl.func, fCur);
             } else if (u8F == 1U) {
                 vNavPush(el15SCR_PLOT, 0U);
             } else {
