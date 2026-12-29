@@ -9,6 +9,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.3.2] - 2026-12-29
+
+### Changed
+- **Stage E6 — `LIST` Active-Step Tracking, Per-Step `OxP` Conflict Feedback, `MODE` Scrollbar & SCPI↔UI Mode Sync (`core/el15_ctrl.{h,c}`, `ui/el15_ui.c`, `app/el15_main.c`, `tools/gen_help_bpe.py`, `core/el15_help_data.h`, `docs/GUI_MENU.md`, `docs/TODO.md`, `tests/host/{test_el15,bench_el15}.c`):**
+  - **Live Active-Step Tracking on `el15SCR_LIST`:** While `psCtrl->list.running` is active, `el15SCR_LIST` displays the live executing step (`u8DispStep = psCtrl->list.cur_step`) across Card `3` (`STEP #`), Card `4` (`LEVEL`), and Card `5` (`DWELL`) without overwriting the user's pre-run edited step index (`psUi->u8ListEditStep`), which resumes cleanly on stop.
+  - **Pre-Flight Per-Step `OxP` / Bound Conflict Diagnostics (`u8El15ListStepConflict()`):** Extracted a shared validator in `core/el15_ctrl.{h,c}` (reused by `bEl15CtrlHasLimitConflict()` and `vRenderList()`). When Load is OFF and any active step violates `OVP`/`OCP`/`OPP` or hardware bounds, `el15SCR_LIST` highlights the top-right status box with amber `CHECK` + red `S# OxP` / `S# ERR` pill, and highlights Card `4` (`LEVEL`) with red `>OxP!` / `ERR!` strictly on the offending step(s) while valid steps remain normal cyan.
+  - **Dynamic `STEP #` Footer & BPE Help Sync:** Focusing Card `3` (`STEP #`) while Load is OFF switches the footer to `OK Step  HoldOK CC-CP  ↩ Mode  ⏻ Run` (`306 px <= 308 px`); updated Focus Help Card `53` (`LIST & TIMER`) and SCPI Help Matrix `LOAD/MODE` subtitle to `"CC/TR/LIST"` (`84 px <= 95 px`; regenerated `core/el15_help_data.h`: `9,265 B`, Golden FNV-1a `SCPI = 0xF1A2EF55`, `FOCUS = 0x0707ACB1`).
+  - **3 px Scrollbar on `MODE` Menu:** Extracted shared `vDrawScrollbar()` in `ui/el15_ui.c` and rendered a `3 px` vertical scrollbar (`x = 313, y = 42, h = 105`) for the 8-mode (`6` visible) `MODE` list with range strings nudged to `x = 306` (zero overlap).
+  - **Automatic SCPI↔UI Operating Screen Sync (`vSyncUiToCtrlMode()`):** Synchronizes the displayed operating screen (`MAIN`/`LOAD`/`BATT`/`DCR`/`TRAN`/`LIST`) whenever SCPI, `*RST`, `*RCL`, or `PROF:LOAD` changes `op_mode` or `func` (without overriding `DIAG:SCR`, active popovers, inline edits, or help overlays).
+  - **Deferred `LIST`/`TIMER` Usability Backlog:** Tracked all 6 follow-up usability enhancements in `docs/TODO.md`.
+  - **Footprint & Live HW 2.0 + `VMS800S` Optical Verification:** Pinned CI `14.2.rel1` (`4/4` PASS): **`122,684 B`** (`119.8 KiB`, `ATK_PROTO=1`, **`4,292 B` / `4.19 KiB` free ZW**), **`120,792 B`** (`118.0 KiB`, `ATK_PROTO=0`, `6,184 B` / `6.04 KiB` free ZW), **`123,444 B`** (`EL15_PERF=1`), `el15_dumper.bin = 3,524 B` (local GCC `16.2.0`: `122,344 B` / `4,632 B` free ZW, `ATK_PROTO=0 = 120,560 B`; SRAM `165,892 / 229,376 B`, `63,484 B` free, `libgcc.a = 40 B`, `0` RWX `LOAD`); live HW 2.0 tests verified automatic SCPI `FUNC:MODE LIST` / `FUNC:MODE FIX` UI sync without `DIAG:SCR` and `VMS800S` microscope optical audit PASS on `MODE` scrollbar, `LIST` `CHECK` + `S3 OxP` + dynamic `STEP #` footer, and `SCPI HELP` `CC/TR/LIST` tile (`INP? = 0`, `DAC = 0x0FFF0000`, `0,"No error"`).
+
+---
+
 ## [0.3.1] - 2026-12-29
 
 ### Changed

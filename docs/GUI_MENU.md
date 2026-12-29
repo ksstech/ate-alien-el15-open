@@ -72,8 +72,8 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - **Right column:** Active setpoint, active protection summary, elapsed time, `Ah`/`Wh`.
 - **Bottom hint bar (20 px, `y = 150..169`):** Context-sensitive soft-key hints.
 
-### B. `MODE` Submenu (With Persisted NVS Profile Banner)
-- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` on `MAIN` cycles saved valid NVS profiles `P0..P7`; `OK` activates with Load forced OFF first for P1 safety).
+### B. `MODE` Submenu (8-Mode Scrollable List with 3 px Scrollbar & Profile Banner)
+- **Top banner (`PROFILE`):** Displays the **last used** persisted NVS test profile (or **default** profile at slot `0` if none selected yet), showing profile name and summary (`◀▶` on `MAIN` cycles saved valid NVS profiles `P0..P7`; `OK` activates with Load forced OFF first for P1 safety). A `3 px` vertical scrollbar at the right margin (`x = 313`) indicates the active `6/8` scroll position.
 - `CC (Constant Current)` — `0.000 – 12.000 A`
 - `CV (Constant Voltage)` — `0.100 – 60.000 V`
 - `CR (Constant Resistance)` — `0.1 – 7500.0 Ω`
@@ -81,7 +81,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - `BATT (Capacity Test)` — enters battery discharge view with `Ah`, `Wh`, cutoff voltage
 - `DCR (Internal Resistance)` — 2-step pulse measurement returning `mΩ`
 - `TRAN (Dynamic Pulse)` — Hardware `TMR5` (`10 µs` tick) CC transient load (`CONT` `0.1–500 Hz` / `1–99%` duty, `PULS` `1 ms–10 s` one-shot, `TOGG` `A ↔ B` toggle) with 2×3 borderless cards (`MODE`, `LVL A`, `LVL B`, timing/`TRIG ▶`, `PLOT ▶`) and live `OFF`/`LVL A`/`LVL B` status pill
-- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence with repeat (`0 = INF`, `1..9999`), timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps, 2×3 borderless cards (`STEPS`, `REPEAT`, `TIMER`, `STEP #`, `LEVEL`, `DWELL`), `Hold OK >= 1.0 s` on `STEP #` (Load OFF) to cycle step mode (`CC/CV/CR/CP`) with safe default clamping, and auto-stop wake + session log flush on completion
+- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence with repeat (`0 = INF`, `1..9999`), timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps (top-right amber `CHECK` + red `S# OxP`/`S# ERR` badge and per-step red `>OxP!`/`ERR!` on offending `LEVEL` cards while Load is OFF), live active-step tracking while running (preserving edited step index on stop), 2×3 borderless cards (`STEPS`, `REPEAT`, `TIMER`, `STEP #`, `LEVEL`, `DWELL`), `Hold OK >= 1.0 s` on `STEP #` (Load OFF, dynamic footer `OK Step  HoldOK CC-CP  ↩ Mode  ⏻ Run`) to cycle step mode (`CC/CV/CR/CP`) with safe default clamping, automatic SCPI↔UI mode synchronization, and auto-stop wake + session log flush on completion
 
 ### C. `PROTECT` Submenu (P1 — Instant Latched Trips)
 | Item | Range | Default | SCPI Equivalent |
@@ -104,7 +104,7 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 Unified inline stepper on editable rows (`Bluetooth`, `BT Disconnect Failsafe`, `Kelvin Sense`): `◀ / ▶` steps the draft value in RAM (highlighted amber inside `◀ ... ▶` chevrons, zero Flash writes), `OK` commits and persists once to LittleFS, and `↩` (or `▲ / ▼`) cancels and reverts cleanly.
 - `USB-CDC SCPI`: `ON` (always active on USB-C data, read-only)
 - `Bluetooth`: `ON` / `OFF` (`SYST:COMM:BLE:ENAB`) — `◀/▶` step, `OK` save
-- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,816 B` CI `14.2.rel1` / `1,716 B` local] / `56 B` RAM)
+- `BT Protocol`: Auto-demuxed native SCPI (ASCII) + optional compile-gated `atk-xtool` binary compatibility (`EL15_ENABLE_ATK_PROTO=1`, `0xAF`/`0xDF` framing, `~1.8 KiB` Flash [`1,892 B` CI `14.2.rel1` / `1,784 B` local] / `56 B` RAM)
 - `BT Name`: configured via `SYST:COMM:BLE:NAME` (up to 9 chars, default `EL15`)
 - `BT Disconnect Failsafe`: `HOLD` / `LOAD OFF` (P1 safety default) — `◀/▶` step, `OK` save
 - `Kelvin Sense`: `2-Wire (INT)` / `4-Wire (EXT)` (`VOLT:SENS`) — `◀/▶` step, `OK` save
@@ -121,7 +121,7 @@ Unified inline stepper on rows `0–4` (`Brightness`, `Dim Level`, `Screen Saver
 - `Factory Reset (*RST)`: Restores defaults & persists on `OK`
 
 ### G. `DIAG / INFO` Submenu
-- `Model / FW / HW`: `EL15-OPEN v0.3.1`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
+- `Model / FW / HW`: `EL15-OPEN v0.3.2`, MCU `AT32F403A`, `1024 KB` Flash, `224 KB` SRAM, `304 KB` LittleFS
 - `SCPI HELP (9 Topics)`: Opens the `3 × 3` categorized SCPI Command & Syntax Matrix (`IEEE / *`, `LOAD/MODE`, `PROTECT`, `MEASURE`, `PROFILES`, `DISPLAY`, `SYSTEM`, `LOG/SENS`, `SYNTAX`) matching `ate-atorch-t3-open` (also accessible via `Hold ⚙ >= 1.0 s` → Page 2 → `OK`); each topic opens a full-height `7`-line view with its short tag (`IEEE`..`SYN`) in the Top Bar pill and `start-end/total` counter in the footer
 - `Serial / UID`: 96-bit chip UID
 - `Self-Test (*TST?)`: Pass/Fail + active fault mask
