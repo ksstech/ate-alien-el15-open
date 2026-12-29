@@ -181,7 +181,10 @@ void     el15_ctrl_set_opmode(el15_ctrl_t *c, el15_opmode_e mode);
 // *SAV / *RCL (CRC32-protected)
 int      el15_ctrl_save(el15_ctrl_t *c, uint8_t slot);
 int      el15_ctrl_recall(el15_ctrl_t *c, uint8_t slot);
+uint32_t el15_crc32_step(uint32_t crc, const void *data, size_t len);
 uint32_t el15_crc32(const void *data, size_t len);
+int      el15_hex_nib(char c);
+int      el15_hex_decode(const char *pcHex, uint8_t *pu8Out, uint32_t u32Cap);
 
 // Update measurements + run safety check + integrate Ah/Wh in 64-bit integer fixed-point
 uint16_t el15_ctrl_update_meas(el15_ctrl_t *c, float v, float i,

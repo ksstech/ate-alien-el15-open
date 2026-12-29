@@ -34,7 +34,8 @@ Open-source **C11** firmware (`v0.3.2`) for the **Alientek EL15** (`AT32F403AVGT
 ## Quick Start
 ```bash
 make all         # Build ASan/UBSan test binary + host SCPI-RAW simulator
-make test        # Run 19 C safety/SCPI/UI/NOR/OTA/metrology tests (20 with EL15_PERF=1) + Stage 0 1,024 KiB mock backup
+make test        # Run 20 C safety/SCPI/UI/NOR/OTA/WEB tests (21 with EL15_PERF=1) + Stage 0 mock + WebBLE E2E
+make web-pack    # Gzip standalone web/console.html -> build/el15_console.html.gz (<= 16 KiB)
 make arm-all     # Cross-compile Stage 0 dumper + full EL15 firmware -> build/el15_open.{bin,atk}
 make sim         # Start host SCPI-RAW simulator on 127.0.0.1:5025
 ```
@@ -56,6 +57,7 @@ make arm-fw EL15_PERF=1    # Enable DIAG:PERF? / DIAG:PERF:RES silicon cycle tel
 
 ## Tools
 - [tools/el15_ota.py](tools/el15_ota.py) — Cross-platform hands-free USB-CDC SCPI OTA updater (macOS/Linux `termios`, Windows `pyserial`; stages into LittleFS, verifies CRC32 + vectors, commits from SRAM).
+- [tools/el15_web_upload.py](tools/el15_web_upload.py) — Cross-platform pack & USB-CDC/TCP uploader for the LittleFS-hosted WebBLE SCPI console (`SYST:WEB:*`, `/web/app.gz`).
 - [tools/atk_tool.py](tools/atk_tool.py) — Inspect, unpack (XOR `A0 63 D0 3C`), and pack `.atk` firmware containers.
 - [tools/el15_flash.py](tools/el15_flash.py) — Standalone cross-platform USB-HID DFU flasher (`2E3C:5745`, `AF 10`–`AF 15`).
 - [tools/el15_backup.py](tools/el15_backup.py) — Cross-platform Stage 0 CRC32 + SHA-256 verified `1,024 KiB` Flash backup client.
@@ -82,6 +84,6 @@ Vendored `third_party/scpi/` retains its `MIT` license; `third_party/littlefs/` 
 - [docs/DECOMPILED_FIRMWARE.md](docs/DECOMPILED_FIRMWARE.md) — Verified disassembly of `atk_el15_v1.8.atk` (`HW 1.x SC1641` & `HW 2.x LTD2220`)
 - [docs/ASSUMPTION_AUDIT.md](docs/ASSUMPTION_AUDIT.md) — Audit of pre-disassembly assumptions and fixes
 - [docs/RESEARCH.md](docs/RESEARCH.md) — Official specs, `.atk` format, DFU protocol, USB-C power baseline
-- [docs/WEB_AND_IOS.md](docs/WEB_AND_IOS.md) — Companion Web UI & `$0/yr` iOS strategy
+- [docs/WEB_AND_IOS.md](docs/WEB_AND_IOS.md) — `beacio`-compatible WebBLE/Web Serial/WS SCPI console (`web/`), LittleFS hosting (`SYST:WEB:*`), & `$0/yr` iOS PWA strategy
 - [docs/TODO.md](docs/TODO.md) — Living backlog and remaining hardware verification gates
 - [CHANGELOG.md](CHANGELOG.md) — Detailed Keep-a-Changelog history

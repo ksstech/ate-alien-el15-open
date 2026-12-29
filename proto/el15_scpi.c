@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // el15_scpi.c — Keysight EL30000 / SCPI-99 command table built on z-comp/scpi
 #include "el15_scpi.h"
+#include "el15_config.h"
 #include "el15_help.h"
 #include "el15_perf.h"
 
@@ -172,6 +173,9 @@ static void cb_rst(void)
     if (s_ctrl) {
         el15_ctrl_reset(s_ctrl);
     }
+    if (s_sEnv.psStorage) {
+        vEl15StorageWebAbort(s_sEnv.psStorage);
+    }
     s_i8LockOwner           = -1;
     s_sEnv.i8FanPwmOverride = -1;
     s_sEnv.bOtaCommitReq    = false;
@@ -250,9 +254,13 @@ static const scpi_par_t P_HELPQ[]   = {
     { "start_line", scpiT_INT, scpiPF_OPT, NULL, -1000, 1000, 0, NULL },
 };
 static const scpi_par_t P_BLENAME[] = { { "name", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
-static const scpi_par_t P_OTA_BEG[] = {
-    { "size",  scpiT_INT, 0, NULL, (int32_t)el15OTA_MIN_BYTES, (int32_t)el15OTA_MAX_BYTES, 0, NULL },
+static const scpi_par_t P_STAGE_BEG[] = {
+    { "size",  scpiT_INT, 0, NULL, 0, (int32_t)el15OTA_MAX_BYTES, 0, NULL },
     { "crc32", scpiT_STR, 0, NULL, 0, 0, 0, NULL },
+};
+static const scpi_par_t P_WEB_RD[] = {
+    { "off", scpiT_INT, 0, NULL, 0, (int32_t)(el15WEB_MAX_BYTES - 1U), 0, NULL },
+    { "len", scpiT_INT, 0, NULL, 1, (int32_t)el15WEB_READ_MAX, 256, NULL },
 };
 static const scpi_par_t P_HEXSTR[]  = { { "hex", scpiT_STR, 0, NULL, 0, 0, 0, NULL } };
 static const scpi_par_t P_FANPWM[]  = { { "pct", scpiT_INT, 0, NULL, -1, 100, -1, NULL } };
@@ -525,10 +533,15 @@ static int cmd_uvp_set(scpi_t *c, const scpi_val_t *v, int n) {
 }
 static int cmd_uvp_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; reply_f_or_nan(c, s_ctrl->safety.cfg.uvp_v, 3U); return 0; }
 
-static int cmd_ovp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OVP) ? 1 : 0); return 0; }
-static int cmd_ocp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OCP) ? 1 : 0); return 0; }
-static int cmd_opp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OPP) ? 1 : 0); return 0; }
-static int cmd_otp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & EL15_FLT_OTP) ? 1 : 0); return 0; }
+static int xReplyFaultBit(scpi_t *c, uint16_t u16Bit)
+{
+    vScpiReply(c, "%d", (s_ctrl->safety.latched_faults & u16Bit) ? 1 : 0);
+    return 0;
+}
+static int cmd_ovp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OVP); }
+static int cmd_ocp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OCP); }
+static int cmd_opp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OPP); }
+static int cmd_otp_trip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OTP); }
 
 static int cmd_sense_set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_ctrl->remote_sense = (v[0].i == 1); return 0; }
 static int cmd_sense_qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_ctrl->remote_sense ? "EXT" : "INT"); return 0; }
@@ -663,6 +676,11 @@ static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static __attribute__((noinline)) uint32_t u32ToMilli(float fV)
+{
+    return (uint32_t)(fV * 1000.0f + 0.5f);
+}
+
 static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
@@ -680,18 +698,18 @@ static int xCmdProfSave(scpi_t *psC, const scpi_val_t *psV, int n)
     }
     sP.eFunc         = s_ctrl->func;
     sP.eOpMode       = s_ctrl->opmode;
-    sP.u32Set_mV     = (uint32_t)(s_ctrl->volt_v * 1000.0f + 0.5f);
-    sP.u32Set_mA     = (uint32_t)((s_ctrl->opmode == EL15_OPMODE_BATT ? s_ctrl->batt_a : s_ctrl->curr_a) * 1000.0f + 0.5f);
-    sP.u32Set_mOhm   = (uint32_t)(s_ctrl->res_ohm * 1000.0f + 0.5f);
-    sP.u32Set_mW     = (uint32_t)(s_ctrl->pow_w * 1000.0f + 0.5f);
-    sP.u32Ovp_mV     = (uint32_t)(s_ctrl->safety.cfg.ovp_v * 1000.0f + 0.5f);
-    sP.u32Ocp_mA     = (uint32_t)(s_ctrl->safety.cfg.ocp_a * 1000.0f + 0.5f);
-    sP.u32Opp_mW     = (uint32_t)(s_ctrl->safety.cfg.opp_w * 1000.0f + 0.5f);
+    sP.u32Set_mV     = u32ToMilli(s_ctrl->volt_v);
+    sP.u32Set_mA     = u32ToMilli(s_ctrl->opmode == EL15_OPMODE_BATT ? s_ctrl->batt_a : s_ctrl->curr_a);
+    sP.u32Set_mOhm   = u32ToMilli(s_ctrl->res_ohm);
+    sP.u32Set_mW     = u32ToMilli(s_ctrl->pow_w);
+    sP.u32Ovp_mV     = u32ToMilli(s_ctrl->safety.cfg.ovp_v);
+    sP.u32Ocp_mA     = u32ToMilli(s_ctrl->safety.cfg.ocp_a);
+    sP.u32Opp_mW     = u32ToMilli(s_ctrl->safety.cfg.opp_w);
     sP.u16Otp_degC   = (uint16_t)(s_ctrl->safety.cfg.otp_c + 0.5f);
-    sP.u32Uvp_mV     = s_ctrl->safety.cfg.uvp_enabled ? (uint32_t)(s_ctrl->safety.cfg.uvp_v * 1000.0f + 0.5f) : 0U;
-    sP.u32BattCut_mV = (uint32_t)(s_ctrl->batt_cutoff_v * 1000.0f + 0.5f);
-    sP.u32DcrI1_mA   = (uint32_t)(s_ctrl->dcr_i1_a * 1000.0f + 0.5f);
-    sP.u32DcrI2_mA   = (uint32_t)(s_ctrl->dcr_i2_a * 1000.0f + 0.5f);
+    sP.u32Uvp_mV     = s_ctrl->safety.cfg.uvp_enabled ? u32ToMilli(s_ctrl->safety.cfg.uvp_v) : 0U;
+    sP.u32BattCut_mV = u32ToMilli(s_ctrl->batt_cutoff_v);
+    sP.u32DcrI1_mA   = u32ToMilli(s_ctrl->dcr_i1_a);
+    sP.u32DcrI2_mA   = u32ToMilli(s_ctrl->dcr_i2_a);
     sP.u8Sense4W     = s_ctrl->remote_sense ? 1U : 0U;
     sP.u8Valid       = 1U;
     if (xEl15ProfSave(s_sEnv.psProf, u8Slot, &sP) != 0) return -221;
@@ -849,17 +867,25 @@ static int xCmdLogCountQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
-static int xCmdLogEvtQry(scpi_t *psC, const scpi_val_t *psV, int n)
+static int xResolveLogIdx(scpi_t *psC, const scpi_val_t *psV, uint32_t u32Cnt, uint32_t *pu32Idx)
 {
-    (void)n;
     if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
-    uint32_t u32Cnt = s_sEnv.psStorage->u32EvtCount;
     if (u32Cnt == 0U) {
         vScpiReply(psC, "EMPTY");
-        return 0;
+        return 1;
     }
     uint32_t u32Idx = bScpiGiven(psC, 0) ? (uint32_t)psV[0].i : (u32Cnt - 1U);
     if (u32Idx >= u32Cnt) return -222;
+    *pu32Idx = u32Idx;
+    return 0;
+}
+
+static int xCmdLogEvtQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    uint32_t u32Idx = 0U;
+    int iR = xResolveLogIdx(psC, psV, s_sEnv.psStorage ? s_sEnv.psStorage->u32EvtCount : 0U, &u32Idx);
+    if (iR != 0) return (iR > 0) ? 0 : iR;
     el15_evt_rec_t sEv;
     if (xEl15StorageReadEvent(s_sEnv.psStorage, u32Idx, &sEv) != 0) return -200;
     vScpiReply(psC, "%lu,%d,0x%04X", (unsigned long)sEv.u32Time_ms, (int)sEv.i16Code, (unsigned)sEv.u16FaultMask);
@@ -880,14 +906,9 @@ static void vFmtSignedFixed(char *pcBuf, size_t xCap, int32_t i32Val, uint32_t u
 static int xCmdLogSessQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
-    if (!s_sEnv.psStorage || !s_sEnv.psStorage->bMounted) return -221;
-    uint32_t u32Cnt = s_sEnv.psStorage->u32SessCount;
-    if (u32Cnt == 0U) {
-        vScpiReply(psC, "EMPTY");
-        return 0;
-    }
-    uint32_t u32Idx = bScpiGiven(psC, 0) ? (uint32_t)psV[0].i : (u32Cnt - 1U);
-    if (u32Idx >= u32Cnt) return -222;
+    uint32_t u32Idx = 0U;
+    int iR = xResolveLogIdx(psC, psV, s_sEnv.psStorage ? s_sEnv.psStorage->u32SessCount : 0U, &u32Idx);
+    if (iR != 0) return (iR > 0) ? 0 : iR;
     el15_sess_rec_t sRec;
     if (xEl15StorageReadSession(s_sEnv.psStorage, u32Idx, &sRec) != 0) return -200;
     char acV[16], acI[16], acT[16];
@@ -1013,22 +1034,33 @@ static int xCmdTracDataQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static bool bParseHex32(const char *p, uint32_t *pu32Out)
+{
+    if (!p) return false;
+    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+    size_t xLen = strlen(p);
+    if (xLen != 8U && !(xLen == 1U && p[0] == '0')) return false;
+    uint32_t u32Crc = 0U;
+    for (size_t i = 0U; i < xLen; i++) {
+        int d = el15_hex_nib(p[i]);
+        if (d < 0) return false;
+        u32Crc = (u32Crc << 4) | (uint32_t)d;
+    }
+    *pu32Out = u32Crc;
+    return true;
+}
+
+static __attribute__((noinline)) bool bOtaReady(const scpi_t *psC)
+{
+    return bChanIsUsb(psC) && s_sEnv.psOta != NULL;
+}
+
 static int xCmdOtaBeg(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
-    if (!bChanIsUsb(psC) || !s_sEnv.psOta || !psV[1].s) return -221;
-    const char *p = psV[1].s;
-    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
-    if (strlen(p) != 8U) return -222;
+    if (!bOtaReady(psC) || !psV[1].s) return -221;
     uint32_t u32Crc = 0U;
-    for (size_t i = 0U; i < 8U; i++) {
-        char ch = p[i];
-        int d = (ch >= '0' && ch <= '9') ? (ch - '0') :
-                (ch >= 'a' && ch <= 'f') ? (ch - 'a' + 10) :
-                (ch >= 'A' && ch <= 'F') ? (ch - 'A' + 10) : -1;
-        if (d < 0) return -222;
-        u32Crc = (u32Crc << 4) | (uint32_t)d;
-    }
+    if ((uint32_t)psV[0].i < el15OTA_MIN_BYTES || !bParseHex32(psV[1].s, &u32Crc)) return -222;
     s_sEnv.bOtaCommitReq = false;
     s_bDiagActivity      = true;
     return (xEl15OtaBegin(s_sEnv.psOta, s_ctrl, (uint32_t)psV[0].i, u32Crc) == 0) ? 0 : -221;
@@ -1037,7 +1069,7 @@ static int xCmdOtaBeg(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaData(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)n;
-    if (!bChanIsUsb(psC) || !s_sEnv.psOta || !psV[0].s) return -221;
+    if (!bOtaReady(psC) || !psV[0].s) return -221;
     s_bDiagActivity = true;
     return (xEl15OtaWriteHex(s_sEnv.psOta, psV[0].s) == 0) ? 0 : -221;
 }
@@ -1045,7 +1077,7 @@ static int xCmdOtaData(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaPosQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !s_sEnv.psOta) return -221;
+    if (!bOtaReady(psC)) return -221;
     vScpiReply(psC, "%u", (unsigned)s_sEnv.psOta->u32Received);
     return 0;
 }
@@ -1053,7 +1085,7 @@ static int xCmdOtaPosQry(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaVerQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !s_sEnv.psOta) return -221;
+    if (!bOtaReady(psC)) return -221;
     s_bDiagActivity = true;
     vScpiReply(psC, "%d", (xEl15OtaVerify(s_sEnv.psOta) == 0) ? 1 : 0);
     return 0;
@@ -1062,7 +1094,7 @@ static int xCmdOtaVerQry(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !s_sEnv.psOta) return -221;
+    if (!bOtaReady(psC)) return -221;
     static const char *const apcSt[] = { "IDLE", "STAGING", "VERIFIED", "ERROR" };
     vScpiReply(psC, "%s,%u,%u", apcSt[s_sEnv.psOta->eState],
                (unsigned)s_sEnv.psOta->u32Received, (unsigned)s_sEnv.psOta->u32ExpectedSize);
@@ -1072,7 +1104,7 @@ static int xCmdOtaStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaAbort(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !s_sEnv.psOta) return -221;
+    if (!bOtaReady(psC)) return -221;
     vEl15OtaAbort(s_sEnv.psOta);
     s_sEnv.bOtaCommitReq = false;
     return 0;
@@ -1081,10 +1113,85 @@ static int xCmdOtaAbort(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdOtaCommit(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    if (!bChanIsUsb(psC) || !bEl15OtaCanCommit(s_sEnv.psOta, s_ctrl)) return -221;
+    if (!bOtaReady(psC) || !bEl15OtaCanCommit(s_sEnv.psOta, s_ctrl)) return -221;
     s_bDiagActivity      = true;
     s_sEnv.bOtaCommitReq = true;
     return 0;
+}
+
+_Static_assert(el15WEB_READ_MAX * 2U + 4U < scpiREPLY_MAX, "SYST:WEB:READ? reply must fit in scpiREPLY_MAX");
+
+static __attribute__((noinline)) int xWebWriteGate(const scpi_t *psC, bool bNeedStage)
+{
+    if (!bChanIsUsb(psC)) return -200; // P1: USB-CDC only (reject BLE)
+    if (!s_ctrl || !s_ctrl->diag_unlocked || s_ctrl->load_on ||
+        !s_sEnv.psStorage || !s_sEnv.psStorage->bMounted ||
+        (s_sEnv.psOta && s_sEnv.psOta->eState != el15OTA_IDLE) ||
+        (bNeedStage && !s_sEnv.psStorage->bWebStaging)) {
+        return -221;
+    }
+    s_bDiagActivity = true;
+    return 0;
+}
+
+static int xCmdWebInfoQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    uint32_t u32Sz  = (s_sEnv.psStorage && s_sEnv.psStorage->bMounted) ? s_sEnv.psStorage->u32WebSize  : 0U;
+    uint32_t u32Crc = (u32Sz > 0U) ? s_sEnv.psStorage->u32WebCrc32 : 0U;
+    vScpiReply(psC, "%lu,%08lX,%s", (unsigned long)u32Sz, (unsigned long)u32Crc, EL15_FW_VERSION);
+    return 0;
+}
+
+static int xCmdWebReadQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    if (!psC || !psC->pfWrite || !s_sEnv.psStorage || !s_sEnv.psStorage->bMounted ||
+        (s_sEnv.psOta && s_sEnv.psOta->eState != el15OTA_IDLE)) {
+        return -221;
+    }
+    uint8_t au8Bin[el15WEB_READ_MAX];
+    int iGot = xEl15StorageWebRead(s_sEnv.psStorage, (uint32_t)psV[0].i, au8Bin, (uint32_t)psV[1].i);
+    if (iGot <= 0) return -222;
+    static const char kHex[] = "0123456789ABCDEF";
+    char acHex[el15WEB_READ_MAX * 2U + 1U];
+    for (int i = 0; i < iGot; i++) {
+        acHex[i * 2]     = kHex[au8Bin[i] >> 4];
+        acHex[i * 2 + 1] = kHex[au8Bin[i] & 0x0FU];
+    }
+    acHex[iGot * 2] = '\n';
+    psC->pfWrite(acHex, iGot * 2 + 1, psC->pvUd);
+    psC->bReplied = true;
+    return 0;
+}
+
+static int xCmdWebBeg(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    int iG = xWebWriteGate(psC, false);
+    if (iG != 0) return iG;
+    uint32_t u32Crc = 0U;
+    if (!bParseHex32(psV[1].s, &u32Crc)) return -222;
+    return (xEl15StorageWebBegin(s_sEnv.psStorage, (uint32_t)psV[0].i, u32Crc) == 0) ? 0 : -222;
+}
+
+static int xCmdWebData(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    int iG = xWebWriteGate(psC, true);
+    if (iG != 0) return iG;
+    uint8_t au8Bin[el15WEB_CHUNK_MAX];
+    int iN = el15_hex_decode(psV[0].s, au8Bin, (uint32_t)sizeof(au8Bin));
+    if (iN <= 0) return -222;
+    return (xEl15StorageWebWrite(s_sEnv.psStorage, au8Bin, (uint32_t)iN) == 0) ? 0 : -200;
+}
+
+static int xCmdWebFin(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    int iG = xWebWriteGate(psC, true);
+    if (iG != 0) return iG;
+    return (xEl15StorageWebFinish(s_sEnv.psStorage) == 0) ? 0 : -200;
 }
 
 static int xCmdFanPwmSet(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -1474,13 +1581,18 @@ static const scpi_cmd_t s_el15_cmds[] = {
     EL15_CMD("TRACe:FREEze",                           0, P_BOOL,    1, xCmdTracFreezeSet, NULL, 0, xCmdTracFreezeQry, "Freeze history snapshot"),
     EL15_CMD("TRACe:POINts",                           0, NULL,      0, NULL,            P_TRAC_TIER, 1, xCmdTracPoinQry, "History counts [1|2]"),
     EL15_CMD("TRACe:DATA",                             0, NULL,      0, NULL,            P_TRAC_DATA, 3, xCmdTracDataQry, "Paged trace [tier[,start[,cnt]]]"),
-    EL15_CMD("SYSTem:OTA:BEGin",                       0, P_OTA_BEG, 2, xCmdOtaBeg,      NULL, 0, NULL,            "OTA begin (USB+DIAG)"),
+    EL15_CMD("SYSTem:OTA:BEGin",                       0, P_STAGE_BEG, 2, xCmdOtaBeg,    NULL, 0, NULL,            "OTA begin (USB+DIAG)"),
     EL15_CMD("SYSTem:OTA:DATA",                        0, P_HEXSTR,  1, xCmdOtaData,     NULL, 0, NULL,            "OTA hex chunk (USB)"),
     EL15_CMD("SYSTem:OTA:POSition",                    0, NULL,      0, NULL,            NULL, 0, xCmdOtaPosQry,   "OTA offset (USB)"),
     EL15_CMD("SYSTem:OTA:VERify",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaVerQry,   "OTA verify (USB)"),
     EL15_CMD("SYSTem:OTA:STATus",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaStatQry,  "OTA status (USB)"),
     EL15_CMD("SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,    NULL, 0, NULL,            "OTA abort (USB)"),
     EL15_CMD("SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,   NULL, 0, NULL,            "OTA commit (USB+DIAG)"),
+    EL15_CMD("SYSTem:WEB:INFO",                        0, NULL,      0, NULL,            NULL, 0, xCmdWebInfoQry,  "Web info"),
+    EL15_CMD("SYSTem:WEB:READ",                        0, NULL,      0, NULL,            P_WEB_RD, 2, xCmdWebReadQry,"Web read"),
+    EL15_CMD("SYSTem:WEB:BEGin",                       0, P_STAGE_BEG, 2, xCmdWebBeg,    NULL, 0, NULL,            "Web begin"),
+    EL15_CMD("SYSTem:WEB:DATA",                        0, P_HEXSTR,  1, xCmdWebData,     NULL, 0, NULL,            "Web data"),
+    EL15_CMD("SYSTem:WEB:FINish",                      0, NULL,      0, xCmdWebFin,      NULL, 0, NULL,            "Web commit"),
     EL15_CMD("DIAGnostic:HW",                          0, NULL,      0, NULL,            NULL, 0, xCmdDiagHwQry,   "HW telemetry (USB)"),
     EL15_CMD("DIAGnostic:CALibration",                 0, NULL,      0, NULL,            NULL, 0, xCmdDiagCalQry,  "OEM cal flags (USB)"),
     EL15_CMD("DIAGnostic:KEY",                         0, P_DKEY,    1, xCmdDiagKeySet,  NULL, 0, NULL,            "Inject key (USB+DIAG)"),

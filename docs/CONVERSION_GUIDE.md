@@ -407,10 +407,10 @@ Try these two quick checks on the EL15:
 ### Step 5.3 — Verify Bluetooth (Optional)
 
 By default, Bluetooth is enabled at boot ([core/el15_ctrl.c](../core/el15_ctrl.c#L163)):
-- **BLE device name:** `EL15_BLE` (GATT service `0xFFF0`, notify `0xFFF1`, write `0xFFF2`)
+- **BLE device name:** `EL15_BLE` (GATT service `0xFFF0` advertised; `0xFFF1` notify + write-without-response, `0xFFF3` write-without-response; `0xFFF2` is read/notify only)
 - **Classic BT SPP name:** `EL15_SPP`
 - You can toggle Bluetooth ON/OFF on the device under **`MENU → COMM → Bluetooth`** or via SCPI (`SYST:COMM:BLE:ENAB 1|0`).
-- Sending plain ASCII SCPI lines (ending in `\n`) over BLE `FFF2` or Classic SPP returns SCPI replies; if compiled with `ATK_PROTO=1` (default), the stock `atk-xtool` app binary frames (`0xAF...`) are auto-detected on the same channel.
+- Sending plain ASCII SCPI lines (ending in `\n`) over BLE `FFF3` (or `FFF1`) or Classic SPP returns SCPI replies on `FFF1` notify; if compiled with `ATK_PROTO=1` (default), the stock `atk-xtool` app binary frames (`0xAF...`) are auto-detected on the same channel.
 
 ---
 
@@ -437,7 +437,7 @@ Once open firmware is installed, **you no longer need to unplug USB-C or hold th
 3. **What happens automatically (~4–20 seconds depending on USB host)** ([tools/el15_ota.py](../tools/el15_ota.py#L182-L256)):
    1. Queries `*IDN?` and unlocks `SYST:DIAG ON`.
    2. Streams `build/el15_open.bin` into LittleFS (`/ota/stage.bin`) with position checks every 2 chunks.
-   3. Verifies full-file CRC32 and Cortex-M4F vector table bounds on the EL15 (`SYST:OTA:VER? -> 1`) ([core/el15_ota.c](../core/el15_ota.c#L137-L212)).
+   3. Verifies full-file CRC32 and Cortex-M4F vector table bounds on the EL15 (`SYST:OTA:VER? -> 1`) ([core/el15_ota.c](../core/el15_ota.c#L104-L179)).
    4. Copies the verified image into SRAM, programs `0x08001000..0x0801FFFF` from `.ramfunc`, and reboots automatically.
    5. Waits for USB-CDC to return and prints `After : ALIENTEK,EL15-OPEN,<factory_serial>,0.3.2-HW2.0` and `Err : 0,"No error"`.
 

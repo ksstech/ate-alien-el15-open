@@ -1,0 +1,10 @@
+{
+  "name": "EL15-Open SCPI Console",
+  "short_name": "EL15-Open",
+  "description": "Zero-install WebBLE / Web Serial / WebSocket SCPI console for the Alientek EL15 electronic load.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "icons": []
+}

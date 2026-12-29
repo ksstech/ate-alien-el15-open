@@ -6,26 +6,6 @@
 
 _Static_assert(sizeof(el15_img_hdr_t) == 16U, "EL15 OTA header must stay 16 bytes");
 
-static uint32_t u32Crc32Step(uint32_t u32Crc, const uint8_t *pu8Data, uint32_t u32Len)
-{
-    for (uint32_t i = 0U; i < u32Len; i++) {
-        u32Crc ^= (uint32_t)pu8Data[i];
-        for (int b = 0; b < 8; b++) {
-            uint32_t u32Mask = (uint32_t)-(int32_t)(u32Crc & 1UL);
-            u32Crc = (u32Crc >> 1) ^ (0xEDB88320UL & u32Mask);
-        }
-    }
-    return u32Crc;
-}
-
-static int iHexNib(char c)
-{
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
 static int xCloseStageFile(el15_ota_t *psOta)
 {
     if (!psOta || !psOta->bFileOpen) return 0;
@@ -57,9 +37,10 @@ int xEl15OtaBegin(el15_ota_t *psOta, el15_ctrl_t *psCtrl, uint32_t u32Size, uint
     el15_ctrl_set_load(psCtrl, false);
     (void)xCloseStageFile(psOta);
     (void)lfs_remove(&psOta->psStorage->sLfs, "/ota/stage.bin");
-    // A-17: Reclaim rotated archive logs so OTA staging never hits ENOSPC
+    // A-17: Reclaim rotated archive logs and orphan web staging so OTA never hits ENOSPC
     (void)lfs_remove(&psOta->psStorage->sLfs, "/log/session.old");
     (void)lfs_remove(&psOta->psStorage->sLfs, "/log/events.old");
+    vEl15StorageWebAbort(psOta->psStorage);
 
     // B-03 + R2-01: Keep staging file open across chunks using dedicated cache buffer
     memset(&psOta->sFc, 0, sizeof(psOta->sFc));
@@ -97,7 +78,7 @@ int xEl15OtaWriteChunk(el15_ota_t *psOta, const uint8_t *pu8Data, uint32_t u32Le
         return -4;
     }
     psOta->u32Received  += u32Len;
-    psOta->u32CalcCrc32  = u32Crc32Step(psOta->u32CalcCrc32, pu8Data, u32Len);
+    psOta->u32CalcCrc32  = el15_crc32_step(psOta->u32CalcCrc32, pu8Data, u32Len);
     // Periodic sync every 4 KiB (or on final byte)
     if ((psOta->u32Received - psOta->u32LastSyncPos) >= 4096U ||
         psOta->u32Received == psOta->u32ExpectedSize) {
@@ -114,24 +95,10 @@ int xEl15OtaWriteChunk(el15_ota_t *psOta, const uint8_t *pu8Data, uint32_t u32Le
 int xEl15OtaWriteHex(el15_ota_t *psOta, const char *pcHex)
 {
     if (!psOta || !pcHex) return -1;
-    uint8_t au8Bin[128];
-    uint32_t u32N = 0U;
-    while (*pcHex) {
-        int hi = iHexNib(pcHex[0]);
-        int lo = (pcHex[1] != '\0') ? iHexNib(pcHex[1]) : -1;
-        if (hi < 0 || lo < 0) return -2;
-        au8Bin[u32N++] = (uint8_t)((hi << 4) | lo);
-        pcHex += 2;
-        if (u32N == sizeof(au8Bin)) {
-            int iRv = xEl15OtaWriteChunk(psOta, au8Bin, u32N);
-            if (iRv != 0) return iRv;
-            u32N = 0U;
-        }
-    }
-    if (u32N > 0U) {
-        return xEl15OtaWriteChunk(psOta, au8Bin, u32N);
-    }
-    return 0;
+    uint8_t au8Bin[256];
+    int iN = el15_hex_decode(pcHex, au8Bin, (uint32_t)sizeof(au8Bin));
+    if (iN < 0) return -2;
+    return (iN > 0) ? xEl15OtaWriteChunk(psOta, au8Bin, (uint32_t)iN) : 0;
 }
 
 int xEl15OtaVerify(el15_ota_t *psOta)
@@ -182,7 +149,7 @@ int xEl15OtaVerify(el15_ota_t *psOta)
             memcpy(au8HdrRaw + (u32S - el15OTA_HDR_OFFSET), au8Buf + (u32S - u32Total), u32E - u32S);
             u32HdrGot += (u32E - u32S);
         }
-        u32Crc    = u32Crc32Step(u32Crc, au8Buf, (uint32_t)xR);
+        u32Crc    = el15_crc32_step(u32Crc, au8Buf, (uint32_t)xR);
         u32Total += (uint32_t)xR;
     }
     (void)lfs_file_close(&psOta->psStorage->sLfs, &sFile);

@@ -19,6 +19,16 @@ extern "C" {
 #define el15LOG_MAX_EVENT_REC   512U  // 4 KiB circular freestanding error/fault ring
 #define el15SETTINGS_MAGIC_V2   0x454C5332UL // Legacy "ELS2" (double fields, auto-migrated on read)
 #define el15SETTINGS_MAGIC      0x454C5333UL // Current "ELS3" (float fields)
+#define el15WEB_MAGIC           0x42455745UL // "EWEB" 12-byte header prefix in /web/app.gz
+#define el15WEB_MAX_BYTES       65536UL      // 64 KiB max gzipped web bundle (preserves OTA/log headroom)
+#define el15WEB_READ_MAX        256U         // Max bytes per SYST:WEB:READ? reply (512 hex chars)
+#define el15WEB_CHUNK_MAX       192U         // Max bytes per SYST:WEB:DATA chunk (384 hex chars)
+
+typedef struct {
+    uint32_t u32Magic;
+    uint32_t u32Size;
+    uint32_t u32Crc32;
+} el15_web_hdr_t;
 
 // CRC32-protected persistent instrument settings (/cfg/settings.bin, ELS3 float layout)
 typedef struct {
@@ -80,16 +90,23 @@ typedef struct {
 } el15_blkdev_t;
 
 typedef struct {
-    lfs_t              sLfs;
-    struct lfs_config  sCfg;
-    el15_blkdev_t      sDev;
-    uint8_t            au8ReadBuf[el15LOG_CACHE_SZ];
-    uint8_t            au8ProgBuf[el15LOG_CACHE_SZ];
-    uint8_t            au8LookBuf[el15LOG_LOOKAHEAD_SZ];
-    uint8_t            au8FileBuf[el15LOG_CACHE_SZ];
-    bool               bMounted;
-    uint32_t           u32SessCount;
-    uint32_t           u32EvtCount;
+    lfs_t                  sLfs;
+    struct lfs_config      sCfg;
+    struct lfs_file_config sFileCfg;
+    el15_blkdev_t          sDev;
+    uint8_t                au8ReadBuf[el15LOG_CACHE_SZ];
+    uint8_t                au8ProgBuf[el15LOG_CACHE_SZ];
+    uint8_t                au8LookBuf[el15LOG_LOOKAHEAD_SZ];
+    uint8_t                au8FileBuf[el15LOG_CACHE_SZ];
+    bool                   bMounted;
+    uint32_t               u32SessCount;
+    uint32_t               u32EvtCount;
+    uint32_t               u32WebSize;
+    uint32_t               u32WebCrc32;
+    uint32_t               u32WebExpSize;
+    uint32_t               u32WebExpCrc;
+    uint32_t               u32WebGot;
+    bool                   bWebStaging;
 } el15_storage_t;
 
 uint8_t u8El15Crc8(const void *pvData, size_t xLen);
@@ -114,6 +131,13 @@ int     xEl15StorageClearSession(el15_storage_t *psSt);
 int     xEl15StorageAppendEvent(el15_storage_t *psSt, uint32_t u32Time_ms, int16_t i16Code, uint16_t u16FaultMask);
 int     xEl15StorageReadEvent(el15_storage_t *psSt, uint32_t u32Idx, el15_evt_rec_t *psOut);
 int     xEl15StorageClearEvents(el15_storage_t *psSt);
+
+// Hosted gzipped WebBLE console bundle (/web/app.gz, 12-byte EWEB header prefix)
+int     xEl15StorageWebBegin(el15_storage_t *psSt, uint32_t u32Size, uint32_t u32Crc32);
+int     xEl15StorageWebWrite(el15_storage_t *psSt, const uint8_t *pu8Data, uint32_t u32Len);
+int     xEl15StorageWebFinish(el15_storage_t *psSt);
+int     xEl15StorageWebRead(el15_storage_t *psSt, uint32_t u32Off, uint8_t *pu8Out, uint32_t u32Len);
+void    vEl15StorageWebAbort(el15_storage_t *psSt);
 
 #ifdef __cplusplus
 }

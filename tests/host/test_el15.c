@@ -2748,6 +2748,144 @@ static void test_list_and_timer_mode(void)
     printf("[PASS] test_list_and_timer_mode (TIM countdown+flush, 4-mode LIST, REP 0/2, pre-flight OxP, fault abort)\n");
 }
 
+static void test_web_bundle_hosting(void)
+{
+    static guarded_nor_t sNor;
+    el15_storage_t sSt;
+    el15_ota_t sOta;
+    int iCode = 0;
+    char acMsg[64];
+
+    memset(sNor.au8Mem, 0xFF, sizeof(sNor.au8Mem));
+    sNor.u32ProgCnt = sNor.u32EraseCnt = 0U;
+    sNor.i32FailProgAfter = -1;
+    sNor.psGuardCtrl = &g_ctrl;
+
+    el15_ctrl_init(&g_ctrl, mock_gate_off);
+    el15_blkdev_t sDev = { xGuardNorRd, xGuardNorWr, xGuardNorEr, &sNor, 2048U, 152U };
+    assert(xEl15StorageMount(&sSt, &sDev, true) == 0);
+    vEl15OtaInit(&sOta, &sSt);
+    assert(el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,TEST001,0.3.2-HW2.0") == 0);
+    vEl15ScpiBindStorage(&sSt, &sOta);
+
+    // 1. Empty state on USB (ch0) and BLE (ch1); READ? returns -222
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), "0,00000000," EL15_FW_VERSION) == 0);
+    assert(strcmp(exec_scpi_ch(1, "SYST:WEB:INFO?"), "0,00000000," EL15_FW_VERSION) == 0);
+    exec_scpi_ch(0, "*CLS");
+    exec_scpi_ch(0, "SYST:WEB:READ? 0,16");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+
+    // 2. P1 Security & Safety Gates: BLE write -> -200, DIAG OFF -> -221, Load ON -> -221, > 64 KiB -> -222
+    exec_scpi_ch(1, "*CLS");
+    exec_scpi_ch(1, "SYST:WEB:BEG 16,\"12345678\"");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -200);
+    exec_scpi_ch(1, "SYST:WEB:DATA \"AABB\"");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -200);
+    exec_scpi_ch(1, "SYST:WEB:FIN");
+    assert(xScpiErrPop(1, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -200);
+
+    exec_scpi_ch(0, "*CLS");
+    exec_scpi_ch(0, "SYST:WEB:BEG 16,\"12345678\""); // DIAG OFF -> -221
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+
+    exec_scpi_ch(0, "SYST:DIAG ON; CURR 1.0; INP ON");
+    assert(g_ctrl.load_on);
+    exec_scpi_ch(0, "SYST:WEB:BEG 16,\"12345678\""); // Load ON -> -221
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(0, "INP OFF");
+
+    exec_scpi_ch(0, "SYST:WEB:BEG 65537,\"12345678\""); // > 64 KiB -> -222
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -222);
+
+    // 3. Valid multi-chunk upload (2048 B) -> commit -> INFO? -> full USB & BLE paged READ?
+    uint8_t au8Payload[2048];
+    for (size_t i = 0U; i < sizeof(au8Payload); i++) {
+        au8Payload[i] = (uint8_t)((i * 73U + 19U) & 0xFFU);
+    }
+    uint32_t u32Crc = el15_crc32(au8Payload, sizeof(au8Payload));
+    char acCmd[512];
+    snprintf(acCmd, sizeof(acCmd), "SYST:WEB:BEG %u,\"%08lX\"", (unsigned)sizeof(au8Payload), (unsigned long)u32Crc);
+    exec_scpi_ch(0, acCmd);
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+
+    static const char kHex[] = "0123456789ABCDEF";
+    for (size_t off = 0U; off < sizeof(au8Payload); off += 160U) {
+        size_t chunk = (sizeof(au8Payload) - off > 160U) ? 160U : (sizeof(au8Payload) - off);
+        int k = snprintf(acCmd, sizeof(acCmd), "SYST:WEB:DATA \"");
+        for (size_t j = 0U; j < chunk; j++) {
+            acCmd[k++] = kHex[au8Payload[off + j] >> 4];
+            acCmd[k++] = kHex[au8Payload[off + j] & 0x0FU];
+        }
+        acCmd[k++] = '"';
+        acCmd[k] = '\0';
+        exec_scpi_ch(0, acCmd);
+        assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    }
+    exec_scpi_ch(0, "SYST:WEB:FIN");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+
+    char acExpInfo[64];
+    snprintf(acExpInfo, sizeof(acExpInfo), "%u,%08lX,%s", (unsigned)sizeof(au8Payload), (unsigned long)u32Crc, EL15_FW_VERSION);
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
+    assert(strcmp(exec_scpi_ch(1, "SYST:WEB:INFO?"), acExpInfo) == 0);
+
+    // Full read-back over BLE (ch1) while Load is ON (verifies P1 zero-Flash-write read-only path!)
+    exec_scpi_ch(0, "INP ON");
+    assert(g_ctrl.load_on);
+    uint32_t u32PrBefore = sNor.u32ProgCnt, u32ErBefore = sNor.u32EraseCnt;
+    uint8_t au8ReadBack[sizeof(au8Payload)];
+    for (size_t off = 0U; off < sizeof(au8Payload); off += 256U) {
+        snprintf(acCmd, sizeof(acCmd), "SYST:WEB:READ? %u,256", (unsigned)off);
+        const char *pcHex = exec_scpi_ch(1, acCmd);
+        int iDec = el15_hex_decode(pcHex, au8ReadBack + off, 256U);
+        assert(iDec == 256);
+    }
+    assert(memcmp(au8ReadBack, au8Payload, sizeof(au8Payload)) == 0);
+    // Tail clamp check: offset=2000, len=256 -> returns 48 B (96 hex chars)
+    const char *pcTail = exec_scpi_ch(1, "SYST:WEB:READ? 2000,256");
+    assert(strlen(pcTail) == 96U);
+    assert(sNor.u32ProgCnt == u32PrBefore && sNor.u32EraseCnt == u32ErBefore);
+    exec_scpi_ch(0, "INP OFF");
+
+    // 4. OTA-active conflict rejection (R2-01 isolation of psStorage->au8FileBuf)
+    snprintf(acCmd, sizeof(acCmd), "SYST:OTA:BEG 1024,\"%08lX\"", (unsigned long)u32Crc);
+    exec_scpi_ch(0, acCmd);
+    assert(sOta.eState == el15OTA_STAGING);
+    exec_scpi_ch(0, "SYST:WEB:READ? 0,16");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(0, "SYST:WEB:BEG 16,\"12345678\"");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -221);
+    exec_scpi_ch(0, "SYST:OTA:ABOR");
+    assert(sOta.eState == el15OTA_IDLE);
+
+    // 5. CRC mismatch on FINish -> -200 AND preserves previously committed /web/app.gz untouched!
+    exec_scpi_ch(0, "SYST:WEB:BEG 4,\"DEADBEEF\"");
+    exec_scpi_ch(0, "SYST:WEB:DATA \"01020304\"");
+    exec_scpi_ch(0, "SYST:WEB:FIN");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 1 && iCode == -200);
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
+
+    // 6. Power-loss mid-upload orphan /web/app.tmp cleaned on remount; committed bundle survives!
+    exec_scpi_ch(0, "SYST:WEB:BEG 32,\"11223344\"");
+    exec_scpi_ch(0, "SYST:WEB:DATA \"AABBCCDD\"");
+    assert(sSt.bWebStaging);
+    vEl15StorageUnmount(&sSt);
+    assert(xEl15StorageMount(&sSt, &sDev, false) == 0);
+    struct lfs_info sInf;
+    assert(lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) != LFS_ERR_OK);
+    assert(!sSt.bWebStaging && sSt.u32WebSize == sizeof(au8Payload) && sSt.u32WebCrc32 == u32Crc);
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
+
+    // 7. Clear via SYST:WEB:BEG 0,"0"
+    exec_scpi_ch(0, "SYST:WEB:BEG 0,\"0\"");
+    assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), "0,00000000," EL15_FW_VERSION) == 0);
+    exec_scpi_ch(0, "SYST:DIAG OFF");
+
+    vEl15StorageUnmount(&sSt);
+    printf("[PASS] test_web_bundle_hosting (2048 B upload, BLE Load-ON read, CRC/OTA/orphan/gate proofs)\n");
+}
+
 #if EL15_ENABLE_PERF
 static void test_dwt_perf_probe(void)
 {
@@ -2830,6 +2968,7 @@ int main(void)
     test_trace_data_export();
     test_transient_mode_and_safety();
     test_list_and_timer_mode();
+    test_web_bundle_hosting();
 #if EL15_ENABLE_PERF
     test_dwt_perf_probe();
 #endif

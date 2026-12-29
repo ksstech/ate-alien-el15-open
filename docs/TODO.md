@@ -64,10 +64,10 @@ Follow strict development priority order: **P1 Safety → P2 Reliability → P3 
 
 ---
 
-## 5. Companion Clients (`web/` & Low-Priority `$0/yr` iOS) — Low Priority
+## 5. Companion Clients (`web/` & `$0/yr` iOS / Safari `beacio`)
 
-- [ ] **(Low Priority) Expand `web/index.html` (`trio-panel-5k6w` style):** Add live `5/15/30/60/300 s` canvas plot, Web Serial read loop, Web Bluetooth GATT (`FFF0` / NUS) implementation, and `SYST:HELP:JSON?` command help drawer.
-- [ ] **(Low Priority) `$0/yr` iOS path:** Package `web/` as an installable PWA (works in iOS Bluefy over BLE or iOS Safari over LAN WebSocket gateway; zero `$99/yr` Apple Developer fee).
+- [x] **Standalone WebBLE / Web Serial / WebSocket SCPI Console (`web/console.html`, Stage W1):** Built zero-build, zero-CDN 70+ ergonomic console (`11.47 KiB` gzipped) with synchronous `beacio`-compatible `navigator.bluetooth` (`0xFFF0` / `0xFFF1` notify / `0xFFF3` WNR, `<= 20 B` chunking), full TX+RX Web Serial (`115200` 8N1), WebSocket (`web/ws_bridge.py`), `postMessage` iframe bridge, P1 priority `⏻ LOAD OFF`, two-step `LOAD ON` confirm modal, BT Failsafe warning, CC/CV/CR/CP/BATT/DCR/TRAN/LIST/Timer controls, rolling `V/I/P` plot + `TRAC:DATA?` fetch & CSV export, and raw SCPI terminal.
+- [x] **LittleFS-Hosted Offline PWA Loader (`SYST:WEB:*`, `web/index.html`, `web/manifest.json`, `web/sw.js`, `tools/el15_web_upload.py`, Stage W2):** Added zero-heap LittleFS hosting for `/web/app.gz` (`<= 64 KiB`, 12-byte `EWEB` prefix, atomic `/web/app.tmp` CRC32-verified rename, USB+DIAG+Load-OFF write gates, USB/BLE O(1) `INFO?` & paged `READ?`), offline Service Worker PWA shell with `localStorage` `(size, crc32)` caching, `DecompressionStream('gzip')`, sandboxed iframe, top-level P1 BLE blocklist, and `./console.html` fallback.
 
 ---
 

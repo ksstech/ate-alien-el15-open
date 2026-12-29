@@ -6,10 +6,9 @@
 #include <stddef.h>
 #include <string.h>
 
-uint32_t el15_crc32(const void *data, size_t len)
+uint32_t el15_crc32_step(uint32_t crc, const void *data, size_t len)
 {
     const uint8_t *p = (const uint8_t *)data;
-    uint32_t crc = 0xFFFFFFFFU;
     for (size_t i = 0; i < len; i++) {
         crc ^= (uint32_t)p[i];
         for (int b = 0; b < 8; b++) {
@@ -17,7 +16,34 @@ uint32_t el15_crc32(const void *data, size_t len)
             crc = (crc >> 1) ^ (0xEDB88320U & mask);
         }
     }
-    return ~crc;
+    return crc;
+}
+
+uint32_t el15_crc32(const void *data, size_t len)
+{
+    return ~el15_crc32_step(0xFFFFFFFFU, data, len);
+}
+
+int el15_hex_nib(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+int el15_hex_decode(const char *pcHex, uint8_t *pu8Out, uint32_t u32Cap)
+{
+    if (!pcHex || !pu8Out) return -1;
+    uint32_t u32N = 0U;
+    while (*pcHex) {
+        int hi = el15_hex_nib(pcHex[0]);
+        int lo = (pcHex[1] != '\0') ? el15_hex_nib(pcHex[1]) : -1;
+        if (hi < 0 || lo < 0 || u32N >= u32Cap) return -1;
+        pu8Out[u32N++] = (uint8_t)((hi << 4) | lo);
+        pcHex += 2;
+    }
+    return (int)u32N;
 }
 
 static uint32_t slot_crc(const el15_state_slot_t *s)

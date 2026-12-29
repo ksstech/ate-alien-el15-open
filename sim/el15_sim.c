@@ -2,6 +2,7 @@
 // el15_sim.c — Host-native EL15 SCPI simulator (TCP raw socket, default port 5025)
 // Simulates physical load response + CC/CV/CR/CP + battery discharge + faults.
 #include "el15_cal.h"
+#include "el15_config.h"
 #include "el15_ctrl.h"
 #include "el15_scpi.h"
 #include "el15_tran.h"
@@ -113,7 +114,7 @@ int main(int argc, char **argv)
     el15_blkdev_t sim_dev = { sim_nor_rd, sim_nor_wr, sim_nor_er, NULL, 2048U, 64U };
     (void)xEl15StorageMount(&g_storage, &sim_dev, true);
     vEl15OtaInit(&g_ota, &g_storage);
-    el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,SIM0001,0.1.0");
+    el15_scpi_init(&g_ctrl, "ALIENTEK,EL15-OPEN,SIM0001," EL15_FW_VERSION "-HW2.0");
     vEl15ScpiBindEnv(&g_prof, &g_disp, &g_hist);
     vEl15ScpiBindTraceFreeze(&g_hist_freeze, NULL);
     vEl15ScpiBindStorage(&g_storage, &g_ota);

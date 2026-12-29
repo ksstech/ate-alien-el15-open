@@ -2,195 +2,307 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EL15-Open — SCPI Control Panel</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="./manifest.json">
+<title>EL15-Open — WebBLE SCPI Loader</title>
 <style>
-  :root {
-    --bg: #0f1318; --panel: #171d24; --border: #28323e; --text: #e6edf3;
-    --muted: #8b949e; --accent: #3fb950; --warn: #d29922; --danger: #f85149; --blue: #58a6ff;
-  }
-  * { box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-  .wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
-  header, .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-  h1 { margin: 0; font-size: 16px; letter-spacing: 0.5px; }
-  .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  button, select, input {
-    background: #212832; color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 7px 11px; font-size: 13px;
-  }
-  button { cursor: pointer; }
-  button:hover { border-color: var(--blue); }
-  button.primary { background: #1f6feb; border-color: #388bfd; }
-  button.load-on { background: #238636; border-color: var(--accent); font-weight: bold; }
-  button.load-off { background: #3b2323; border-color: var(--danger); }
-  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .kpi { background: #11161c; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-  .kpi .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-  .kpi .val { font-size: 28px; font-weight: 700; margin-top: 4px; color: var(--blue); }
-  .kpi.v .val { color: #e3b341; } .kpi.i .val { color: #58a6ff; }
-  .kpi.p .val { color: #3fb950; } .kpi.t .val { color: #f0883e; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
-  .fault-bar { display: none; background: #49161a; border: 1px solid var(--danger); color: #ffdcd7; padding: 10px 14px; border-radius: 8px; font-weight: bold; }
-  .fault-bar.show { display: flex; justify-content: space-between; align-items: center; }
-  #log { height: 150px; overflow-y: auto; background: #0b0e12; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 12px; color: #a5d6ff; white-space: pre-wrap; }
+:root{--bg:#0b0f14;--bar:#141b24;--bd:#2c394b;--tx:#f1f5f9;--mu:#94a3b8;--cy:#38bdf8;--rd:#b91c1c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.3 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column}
+.top{background:var(--bar);border-bottom:2px solid var(--bd);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input{min-height:44px;padding:6px 12px;border-radius:8px;border:2px solid var(--bd);background:#1c2532;color:var(--tx);font:600 15px/1.2 inherit}
+button{cursor:pointer}
+button.pri{background:#1d4ed8;border-color:#60a5fa}
+button.estop{background:var(--rd);border-color:#fca5a5;color:#fff;font-size:17px;font-weight:800;padding:8px 16px}
+button:disabled{opacity:.45}
+.stat{font:600 14px ui-monospace,monospace;color:var(--cy)}
+#prog{display:none;background:#0f172a;padding:10px 14px;border-bottom:2px solid var(--bd);font:15px ui-monospace,monospace}
+progress{width:100%;height:14px;margin-top:6px}
+#welcome{padding:24px;max-width:680px;margin:auto;text-align:center;display:grid;gap:14px}
+iframe{flex:1;width:100%;border:0;display:none;background:var(--bg)}
+a{color:var(--cy)}
+.hide{display:none!important}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>ALIENTEK EL15-OPEN · SCPI-99 Control Panel</h1>
-      <div style="color:var(--muted);font-size:12px" id="idn">Disconnected</div>
-    </div>
-    <div class="badges">
-      <select id="transport">
-        <option value="ws">WebSocket (ws://localhost:8080)</option>
-        <option value="serial">Web Serial (USB-C)</option>
-        <option value="ble">Web Bluetooth (BLE)</option>
-      </select>
-      <button id="btnConn" class="primary">Connect</button>
-      <button id="btnLoad" class="load-off">LOAD OFF</button>
-    </div>
-  </header>
-
-  <div id="faultBar" class="fault-bar">
-    <span>⚠ PROTECTION TRIPPED — LOAD FORCED OFF</span>
-    <button onclick="send('INP:PROT:CLE')">Clear Fault</button>
+<div class="top">
+  <div class="row">
+    <b>EL15-OPEN</b>
+    <select id="tSel" aria-label="Transport">
+      <option value="ble">WebBLE (EL15_BLE)</option>
+      <option value="serial">Web Serial (USB-C)</option>
+      <option value="ws">WebSocket</option>
+    </select>
+    <input id="wsUrl" value="ws://127.0.0.1:8080" style="width:190px" class="hide" aria-label="WebSocket URL">
+    <button class="pri" id="bConn">Connect</button>
+    <button id="bDisc" disabled>Disconnect</button>
+    <span class="stat" id="st">Idle</span>
   </div>
-
-  <div class="card">
-    <div class="grid4">
-      <div class="kpi v"><div class="lbl">Voltage</div><div class="val" id="mv">0.000 V</div></div>
-      <div class="kpi i"><div class="lbl">Current</div><div class="val" id="mi">0.0000 A</div></div>
-      <div class="kpi p"><div class="lbl">Power</div><div class="val" id="mp">0.00 W</div></div>
-      <div class="kpi t"><div class="lbl">Heatsink Temp</div><div class="val" id="mt">25.0 °C</div></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <label>Mode:
-        <select id="func" onchange="send('FUNC ' + this.value)">
-          <option value="CURR">CC (Current)</option>
-          <option value="VOLT">CV (Voltage)</option>
-          <option value="RES">CR (Resistance)</option>
-          <option value="POW">CP (Power)</option>
-        </select>
-      </label>
-      <label>Setpoint: <input id="setVal" type="number" step="0.1" value="1.0" style="width:90px"></label>
-      <button onclick="applySet()">Apply</button>
-      <label>Sense:
-        <select id="sense" onchange="send('VOLT:SENS ' + this.value)">
-          <option value="INT">2-Wire (INT)</option>
-          <option value="EXT">4-Wire XT30 (EXT)</option>
-        </select>
-      </label>
-      <button onclick="send('*RST')">*RST</button>
-    </div>
-    <div class="row" style="margin-top:12px">
-      <label>OVP (V): <input id="ovp" type="number" value="62" style="width:65px"></label>
-      <label>OCP (A): <input id="ocp" type="number" value="12.5" step="0.1" style="width:65px"></label>
-      <label>OPP (W): <input id="opp" type="number" value="153" style="width:65px"></label>
-      <label>OTP (°C): <input id="otp" type="number" value="85" style="width:65px"></label>
-      <button onclick="applyProt()">Set Prot</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="row" style="margin-top:0">
-      <input id="cmd" type="text" placeholder="Raw SCPI command (e.g. *IDN?, SYST:ERR?)" style="flex:1">
-      <button onclick="sendRaw()">Send</button>
-    </div>
-    <div id="log" style="margin-top:10px"></div>
-  </div>
+  <button class="estop" id="bEstop">⏻ EMERGENCY LOAD OFF</button>
 </div>
-
+<div id="prog">
+  <div id="progTxt">Downloading console from EL15 LittleFS...</div>
+  <progress id="progBar" value="0" max="100"></progress>
+</div>
+<div id="welcome">
+  <h2 style="margin:0">Alientek EL15-Open — Zero-Install SCPI Console</h2>
+  <div style="color:var(--mu)">Connect over Web Bluetooth, USB-C Web Serial, or local WebSocket. Cached offline in your browser and served directly from EL15 LittleFS when hosted.</div>
+  <div id="beacio" class="hide" style="color:#fde68a">
+    Web Bluetooth is not enabled in this browser. On iOS/iPadOS/macOS Safari, install <a href="https://beacio.com/setup" target="_blank" rel="noreferrer">beacio.com/setup</a>.
+  </div>
+  <div><a href="./console.html">Open standalone console directly →</a></div>
+</div>
+<iframe id="app" sandbox="allow-scripts allow-downloads" title="EL15 Console"></iframe>
 <script>
-let ws = null, port = null, writer = null, pollTimer = null, loadOn = false;
+(() => {
 const $ = id => document.getElementById(id);
-const log = (s) => { const el = $('log'); el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; };
+const FFF0 = 0xfff0, FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
+// P1 BLE command blocklist enforced per semicolon-delimited segment before wire TX
+const BLE_BLOCK = /^\s*:?(?:SYST(?:EM)?:(?:DIAG|OTA|DFU|WEB:(?:BEG|DAT|FIN|CLE))|DIAG(?:NOSTIC)?\b)/i;
+const isBleBlocked = cmd => String(cmd || '').split(';').some(seg => BLE_BLOCK.test(seg));
+let tr = 'none', ok = false, bleDev = null, bleTx = null, bleRx = null, sPort = null, sWr = null, sRd = null, ws = null;
+let rxBuf = '', q = [], busy = false, cur = null, childReady = false, connInfo = '';
 
-function handleLine(line) {
-  line = line.trim();
-  if (!line) return;
-  log('← ' + line);
-  if (line.startsWith('ALIENTEK,')) $('idn').textContent = line;
-}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if (!navigator.bluetooth) $('beacio').classList.remove('hide');
+$('tSel').onchange = () => $('wsUrl').classList.toggle('hide', $('tSel').value !== 'ws');
 
-async function query(cmd) {
-  log('→ ' + cmd);
-  if ($('transport').value === 'ws' && ws && ws.readyState === 1) {
-    return new Promise((res) => {
-      const fn = (e) => { ws.removeEventListener('message', fn); res(e.data.trim()); };
-      ws.addEventListener('message', fn);
-      ws.send(cmd + '\n');
-    });
-  } else if (writer) {
-    await writer.write(new TextEncoder().encode(cmd + '\n'));
-    return '';
+function setSt(s) { $('st').textContent = s; }
+function crc32(u8) {
+  let c = 0xffffffff;
+  for (let i = 0; i < u8.length; i++) {
+    c ^= u8[i];
+    for (let b = 0; b < 8; b++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
   }
-  return '';
+  return (~c) >>> 0;
 }
-
-async function send(cmd) {
-  log('→ ' + cmd);
-  if ($('transport').value === 'ws' && ws && ws.readyState === 1) ws.send(cmd + '\n');
-  else if (writer) await writer.write(new TextEncoder().encode(cmd + '\n'));
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
 }
-
-async function poll() {
+async function gunzipText(u8) {
+  const ds = new DecompressionStream('gzip');
+  const w = ds.writable.getWriter();
+  w.write(u8); w.close();
+  return await new Response(ds.readable).text();
+}
+function abortQ(err) {
+  if (cur) { clearTimeout(cur.t); cur.rej(new Error(err)); cur = null; }
+  while (q.length) q.shift().rej(new Error(err));
+  busy = false;
+}
+function onRx(txt) {
+  rxBuf += txt;
+  let nl;
+  while ((nl = rxBuf.indexOf('\n')) >= 0) {
+    const line = rxBuf.slice(0, nl).replace(/\r$/, '');
+    rxBuf = rxBuf.slice(nl + 1);
+    if (!line) continue;
+    if (cur && cur.expect) {
+      const j = cur; cur = null; clearTimeout(j.t); j.res(line); busy = false; pump();
+    }
+  }
+}
+async function wireWrite(cmd) {
+  const b = new TextEncoder().encode(cmd + '\n');
+  if (tr === 'ble' && bleTx) {
+    const resp = !bleTx.properties.writeWithoutResponse;
+    for (let i = 0; i < b.length; i += 20) {
+      const sl = b.subarray(i, i + 20);
+      if (resp) await bleTx.writeValueWithResponse(sl);
+      else await bleTx.writeValueWithoutResponse(sl);
+    }
+  } else if (tr === 'serial' && sWr) await sWr.write(b);
+  else if (tr === 'ws' && ws && ws.readyState === 1) ws.send(cmd);
+  else throw new Error('Disconnected');
+}
+async function pump() {
+  if (busy || !q.length) return;
+  if (!ok) { abortQ('Disconnected'); return; }
+  const j = q.shift(); busy = true; cur = j;
   try {
-    const v = parseFloat(await query('MEAS:VOLT?')) || 0;
-    const i = parseFloat(await query('MEAS:CURR?')) || 0;
-    const p = parseFloat(await query('MEAS:POW?')) || 0;
-    const t = parseFloat(await query('SYST:MEAS:TEMP?')) || 0;
-    const on = (await query('INP?')) === '1';
-    const tr = (await query('INP:PROT:TRIP?')) === '1';
-    $('mv').textContent = v.toFixed(3) + ' V';
-    $('mi').textContent = i.toFixed(4) + ' A';
-    $('mp').textContent = p.toFixed(2) + ' W';
-    $('mt').textContent = t.toFixed(1) + ' °C';
-    loadOn = on;
-    $('btnLoad').textContent = on ? 'LOAD ON' : 'LOAD OFF';
-    $('btnLoad').className = on ? 'load-on' : 'load-off';
-    $('faultBar').classList.toggle('show', tr);
-  } catch (e) {}
+    await wireWrite(j.cmd);
+    if (!j.expect) { cur = null; busy = false; j.res(''); setTimeout(pump, 5); }
+    else j.t = setTimeout(() => { if (cur === j) { cur = null; busy = false; j.rej(new Error('Timeout')); pump(); } }, j.ms);
+  } catch (e) { if (cur === j) cur = null; busy = false; j.rej(e); pump(); }
+}
+function scpi(cmd, expect, prio = false, ms = 2500) {
+  return new Promise((res, rej) => {
+    const j = { cmd, expect, ms, res, rej, t: null };
+    if (prio) q.unshift(j); else q.push(j);
+    pump();
+  });
+}
+function postChild(msg) {
+  const fr = $('app');
+  if (fr.contentWindow) fr.contentWindow.postMessage({ el15: 1, ...msg }, '*');
+}
+function mountConsole(htmlOrNull) {
+  $('prog').style.display = 'none';
+  $('welcome').style.display = 'none';
+  const fr = $('app');
+  childReady = false;
+  fr.style.display = 'block';
+  if (htmlOrNull) { fr.removeAttribute('src'); fr.srcdoc = htmlOrNull; }
+  else { fr.removeAttribute('srcdoc'); fr.src = './console.html'; }
+}
+async function loadBundle() {
+  setSt('Checking EL15 bundle...');
+  let size = 0, crcHex = '00000000';
+  try {
+    const info = await scpi('SYST:WEB:INFO?', true, false, 2000);
+    const parts = info.split(',');
+    size = parseInt(parts[0], 10) || 0;
+    crcHex = (parts[1] || '00000000').toUpperCase();
+  } catch (_) {
+    // Older firmware (-113): clear error queue & fall back to ./console.html
+    await scpi('SYST:ERR?', true).catch(() => {});
+  }
+  if (size <= 0 || typeof DecompressionStream !== 'function') {
+    setSt('Connected (local console)');
+    mountConsole(null);
+    return;
+  }
+  const key = `${size}:${crcHex}`;
+  try {
+    if (localStorage.getItem('el15_web_key') === key) {
+      const cached = localStorage.getItem('el15_web_html');
+      if (cached) { setSt('Connected (cached 0 ms)'); mountConsole(cached); return; }
+    }
+  } catch (_) {}
+  $('prog').style.display = 'block';
+  $('progBar').value = 0;
+  const buf = new Uint8Array(size);
+  let off = 0;
+  try {
+    while (off < size) {
+      const want = Math.min(256, size - off);
+      const hex = await scpi(`SYST:WEB:READ? ${off},${want}`, true, false, 3000);
+      const chunk = hexToBytes(hex.trim());
+      if (!chunk.length) throw new Error('Empty chunk');
+      buf.set(chunk, off);
+      off += chunk.length;
+      const pct = Math.round((off * 100) / size);
+      $('progBar').value = pct;
+      $('progTxt').textContent = `Fetching EL15 console: ${off} / ${size} B (${pct}%)`;
+    }
+    const gotCrc = crc32(buf).toString(16).toUpperCase().padStart(8, '0');
+    if (gotCrc !== crcHex) throw new Error(`CRC mismatch ${gotCrc} != ${crcHex}`);
+    const html = await gunzipText(buf);
+    try { localStorage.setItem('el15_web_key', key); localStorage.setItem('el15_web_html', html); } catch (_) {}
+    setSt('Connected (LittleFS verified)');
+    mountConsole(html);
+  } catch (e) {
+    setSt('Bundle fallback (' + e.message + ')');
+    mountConsole(null);
+  }
 }
 
-$('btnConn').onclick = async () => {
-  const mode = $('transport').value;
-  if (mode === 'ws') {
-    ws = new WebSocket('ws://localhost:8080');
-    ws.onopen = async () => {
-      log('Connected via WebSocket');
-      $('idn').textContent = await query('*IDN?');
-      pollTimer = setInterval(poll, 1000);
-    };
-    ws.onmessage = (e) => handleLine(e.data);
-    ws.onclose = () => { clearInterval(pollTimer); $('idn').textContent = 'Disconnected'; };
+function onBleNotify(ev) { onRx(new TextDecoder().decode(ev.target.value)); }
+async function onConnected(kind, info) {
+  tr = kind; ok = true; connInfo = info;
+  $('bConn').disabled = true; $('bDisc').disabled = false;
+  await loadBundle();
+}
+async function disconnect(why) {
+  abortQ(why || 'Disconnected');
+  ok = false; tr = 'none'; rxBuf = '';
+  $('bConn').disabled = false; $('bDisc').disabled = true;
+  setSt(why || 'Idle');
+  postChild({ type: 'conn', connected: false, info: why || 'Disconnected' });
+  try { if (bleRx) { bleRx.removeEventListener('characteristicvaluechanged', onBleNotify); await bleRx.stopNotifications().catch(() => {}); } } catch (_) {}
+  try { if (bleDev && bleDev.gatt && bleDev.gatt.connected) bleDev.gatt.disconnect(); } catch (_) {}
+  try { if (sRd) { await sRd.cancel(); sRd.releaseLock(); } } catch (_) {}
+  try { if (sWr) sWr.releaseLock(); } catch (_) {}
+  try { if (sPort) await sPort.close(); } catch (_) {}
+  try { if (ws) ws.close(); } catch (_) {}
+  bleDev = bleTx = bleRx = sPort = sWr = sRd = ws = null;
+}
+
+$('bConn').onclick = () => {
+  const mode = $('tSel').value;
+  if (mode === 'ble') {
+    if (!navigator.bluetooth) { $('beacio').classList.remove('hide'); setSt('No WebBLE'); return; }
+    // Synchronous requestDevice inside click handler (beacio / Safari mandatory)
+    const p = navigator.bluetooth.requestDevice({
+      filters: [{ services: [FFF0] }, { namePrefix: 'EL15' }],
+      optionalServices: [FFF0]
+    });
+    (async () => {
+      try {
+        bleDev = await p;
+        bleDev.addEventListener('gattserverdisconnected', () => disconnect('BLE disconnected'));
+        const srv = await bleDev.gatt.connect();
+        const svc = await srv.getPrimaryService(FFF0);
+        const chars = await svc.getCharacteristics();
+        bleRx = chars.find(c => c.uuid.toLowerCase() === FFF1 && c.properties.notify) || chars.find(c => c.properties.notify);
+        bleTx = chars.find(c => c.uuid.toLowerCase() === FFF3 && (c.properties.writeWithoutResponse || c.properties.write))
+             || chars.find(c => c.uuid.toLowerCase() === FFF1 && (c.properties.writeWithoutResponse || c.properties.write))
+             || chars.find(c => c.properties.writeWithoutResponse || c.properties.write);
+        if (!bleRx || !bleTx) throw new Error('FFF0 chars missing');
+        bleRx.addEventListener('characteristicvaluechanged', onBleNotify);
+        await bleRx.startNotifications();
+        await onConnected('ble', 'BLE: ' + (bleDev.name || 'EL15'));
+      } catch (e) { setSt('BLE: ' + e.message); disconnect('Idle'); }
+    })();
   } else if (mode === 'serial') {
-    port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
-    writer = port.writable.getWriter();
-    log('Connected via Web Serial');
-    send('*IDN?');
+    (async () => {
+      try {
+        sPort = await navigator.serial.requestPort();
+        await sPort.open({ baudRate: 115200 });
+        sWr = sPort.writable.getWriter();
+        const dec = new TextDecoderStream();
+        sPort.readable.pipeTo(dec.writable).catch(() => {});
+        sRd = dec.readable.getReader();
+        (async () => {
+          try { while (sRd) { const { value, done } = await sRd.read(); if (done) break; if (value) onRx(value); } } catch (_) {}
+          if (tr === 'serial') disconnect('Serial closed');
+        })();
+        await onConnected('serial', 'USB-CDC Serial');
+      } catch (e) { setSt('Serial: ' + e.message); disconnect('Idle'); }
+    })();
   } else {
-    alert('Web Bluetooth connects to EL15 BLE GATT 6E400001 / FFF0 (requires Chrome/Edge/Bluefy).');
+    const u = $('wsUrl').value.trim() || 'ws://127.0.0.1:8080';
+    ws = new WebSocket(u);
+    ws.onopen = () => onConnected('ws', u);
+    ws.onmessage = ev => onRx(String(ev.data).endsWith('\n') ? ev.data : (ev.data + '\n'));
+    ws.onerror = () => setSt('WS error');
+    ws.onclose = () => { if (tr === 'ws') disconnect('WS closed'); };
   }
 };
+$('bDisc').onclick = () => disconnect('Disconnected');
+$('bEstop').onclick = () => { if (ok) scpi('INP OFF', false, true, 1500).catch(() => {}); };
 
-$('btnLoad').onclick = () => send(loadOn ? 'INP OFF' : 'INP ON');
-function applySet() { send($('func').value + ' ' + $('setVal').value); }
-function applyProt() {
-  send('VOLT:PROT ' + $('ovp').value);
-  send('CURR:PROT ' + $('ocp').value);
-  send('POW:PROT ' + $('opp').value);
-  send('SYST:TEMP:PROT ' + $('otp').value);
-}
-function sendRaw() { const c = $('cmd').value.trim(); if (c) { send(c); $('cmd').value = ''; } }
-$('cmd').addEventListener('keydown', e => { if (e.key === 'Enter') sendRaw(); });
+window.addEventListener('message', async ev => {
+  const fr = $('app');
+  if (!fr.contentWindow || ev.source !== fr.contentWindow) return;
+  const m = ev.data;
+  if (!m || !m.el15) return;
+  if (m.type === 'ready') {
+    childReady = true;
+    postChild({ type: 'conn', connected: ok, transport: tr, info: connInfo });
+  } else if (m.type === 'disconnect') {
+    disconnect('Disconnected');
+  } else if (m.type === 'estop') {
+    if (ok) scpi('INP OFF', false, true, 1500).then(() => postChild({ type: 'reply', id: m.id, data: '' })).catch(e => postChild({ type: 'reply', id: m.id, err: e.message }));
+  } else if (m.type === 'scpi') {
+    const cmd = String(m.cmd || '');
+    if (tr === 'ble' && isBleBlocked(cmd)) {
+      postChild({ type: 'reply', id: m.id, err: 'Blocked over BLE (P1 safety)' });
+      return;
+    }
+    try {
+      const data = await scpi(cmd, !!m.expect, false, 3500);
+      postChild({ type: 'reply', id: m.id, data });
+    } catch (e) {
+      postChild({ type: 'reply', id: m.id, err: e.message });
+    }
+  }
+});
+})();
 </script>
 </body>
 </html>

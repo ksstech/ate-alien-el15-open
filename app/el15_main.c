@@ -559,25 +559,37 @@ static __attribute__((noinline)) void vShowToast(const char *pcMsg, bool bGood)
     g_u32ToastUntil_ms = g_u32Ms + 2000U;
 }
 
+typedef struct {
+    float *pfVar;
+    float  fLo;
+    float  fHi;
+} el15_cfg_fmap_t;
+
+static const el15_cfg_fmap_t k_asCfgFloats[13] = {
+    { &g_sCtrl.safety.cfg.ovp_v, 0.5f,          62.0f          },
+    { &g_sCtrl.safety.cfg.ocp_a, 0.1f,          12.5f          },
+    { &g_sCtrl.safety.cfg.opp_w, 0.5f,          153.0f         },
+    { &g_sCtrl.safety.cfg.otp_c, 50.0f,         90.0f          },
+    { &g_sCtrl.safety.cfg.uvp_v, 0.0f,          60.0f          },
+    { &g_sCtrl.curr_a,           0.0f,          EL15_CURR_MAX  },
+    { &g_sCtrl.volt_v,           EL15_VOLT_MIN, EL15_VOLT_MAX  },
+    { &g_sCtrl.res_ohm,          EL15_RES_MIN,  EL15_RES_MAX   },
+    { &g_sCtrl.pow_w,            0.0f,          EL15_POW_MAX   },
+    { &g_sCtrl.batt_a,           0.05f,         EL15_CURR_MAX  },
+    { &g_sCtrl.batt_cutoff_v,    0.1f,          60.0f          },
+    { &g_sCtrl.dcr_i1_a,         0.05f,         EL15_CURR_MAX  },
+    { &g_sCtrl.dcr_i2_a,         0.05f,         EL15_CURR_MAX  },
+};
+
 static bool bPersistSettings(void)
 {
     if (!g_sStorage.bMounted) return false;
+    _Static_assert(offsetof(el15_settings_t, fDcrI2_A) - offsetof(el15_settings_t, fOvp_V) == 12U * sizeof(float), "cfg float block");
     el15_settings_t sCfg;
     memset(&sCfg, 0, sizeof(sCfg));
-    sCfg.fOvp_V           = g_sCtrl.safety.cfg.ovp_v;
-    sCfg.fOcp_A           = g_sCtrl.safety.cfg.ocp_a;
-    sCfg.fOpp_W           = g_sCtrl.safety.cfg.opp_w;
-    sCfg.fOtp_degC        = g_sCtrl.safety.cfg.otp_c;
-    sCfg.fUvp_V           = g_sCtrl.safety.cfg.uvp_v;
+    float *pfDst = &sCfg.fOvp_V;
+    for (uint8_t i = 0U; i < 13U; i++) pfDst[i] = *k_asCfgFloats[i].pfVar;
     sCfg.u8UvpEnabled     = g_sCtrl.safety.cfg.uvp_enabled ? 1U : 0U;
-    sCfg.fCurr_A          = g_sCtrl.curr_a;
-    sCfg.fVolt_V          = g_sCtrl.volt_v;
-    sCfg.fRes_Ohm         = g_sCtrl.res_ohm;
-    sCfg.fPow_W           = g_sCtrl.pow_w;
-    sCfg.fBatt_A          = g_sCtrl.batt_a;
-    sCfg.fBattCut_V       = g_sCtrl.batt_cutoff_v;
-    sCfg.fDcrI1_A         = g_sCtrl.dcr_i1_a;
-    sCfg.fDcrI2_A         = g_sCtrl.dcr_i2_a;
     sCfg.u8ActiveLvl      = g_sDisp.u8ActiveLvl;
     sCfg.u8DimLvl         = g_sDisp.u8DimLvl;
     sCfg.u32DimDelay_ms   = g_sDisp.u32DimDelay_ms;
@@ -616,31 +628,20 @@ static void vApplyBootScreen(void)
     g_sUi.eScreen = g_eActiveOpScreen;
 }
 
-static void vLoadClampF(float *pfDst, float fVal, float fLo, float fHi)
-{
-    if (isfinite(fVal) && fVal >= fLo && fVal <= fHi) *pfDst = fVal;
-}
-
 static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
 {
     el15_settings_t sCfg;
     if (xEl15StorageLoadSettings(&g_sStorage, &sCfg) != 0) {
         return;
     }
-    vLoadClampF(&g_sCtrl.safety.cfg.ovp_v, sCfg.fOvp_V,     0.5f, 62.0f);
-    vLoadClampF(&g_sCtrl.safety.cfg.ocp_a, sCfg.fOcp_A,     0.1f, 12.5f);
-    vLoadClampF(&g_sCtrl.safety.cfg.opp_w, sCfg.fOpp_W,     0.5f, 153.0f);
-    vLoadClampF(&g_sCtrl.safety.cfg.otp_c, sCfg.fOtp_degC,  50.0f, 90.0f);
-    vLoadClampF(&g_sCtrl.safety.cfg.uvp_v, sCfg.fUvp_V,     0.0f, 60.0f);
+    const float *pfSrc = &sCfg.fOvp_V;
+    for (uint8_t i = 0U; i < 13U; i++) {
+        float fV = pfSrc[i];
+        if (isfinite(fV) && fV >= k_asCfgFloats[i].fLo && fV <= k_asCfgFloats[i].fHi) {
+            *k_asCfgFloats[i].pfVar = fV;
+        }
+    }
     g_sCtrl.safety.cfg.uvp_enabled = (sCfg.u8UvpEnabled != 0U);
-    vLoadClampF(&g_sCtrl.curr_a,        sCfg.fCurr_A,       0.0f, EL15_CURR_MAX);
-    vLoadClampF(&g_sCtrl.volt_v,        sCfg.fVolt_V,       EL15_VOLT_MIN, EL15_VOLT_MAX);
-    vLoadClampF(&g_sCtrl.res_ohm,       sCfg.fRes_Ohm,      EL15_RES_MIN, EL15_RES_MAX);
-    vLoadClampF(&g_sCtrl.pow_w,         sCfg.fPow_W,        0.0f, EL15_POW_MAX);
-    vLoadClampF(&g_sCtrl.batt_a,        sCfg.fBatt_A,       0.05f, EL15_CURR_MAX);
-    vLoadClampF(&g_sCtrl.batt_cutoff_v, sCfg.fBattCut_V,    0.1f, 60.0f);
-    vLoadClampF(&g_sCtrl.dcr_i1_a,      sCfg.fDcrI1_A,      0.05f, EL15_CURR_MAX);
-    vLoadClampF(&g_sCtrl.dcr_i2_a,      sCfg.fDcrI2_A,      0.05f, EL15_CURR_MAX);
     if (sCfg.u8ActiveLvl >= 1U && sCfg.u8ActiveLvl <= 10U)          g_sDisp.u8ActiveLvl = sCfg.u8ActiveLvl;
     if (sCfg.u8DimLvl <= 10U)                                       g_sDisp.u8DimLvl = sCfg.u8DimLvl;
     g_sDisp.u32DimDelay_ms   = sCfg.u32DimDelay_ms;

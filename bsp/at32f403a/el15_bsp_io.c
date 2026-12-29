@@ -5,6 +5,7 @@
 #include "el15_bsp_clk.h"
 
 #include <stddef.h>
+#include <stdio.h>
 
 // TMR1 (fan PA9 CH2, buzzer PA10 CH3), TMR2 (aux PB3 CH2), TMR3 (backlight PC9 CH4)
 #define TMR1_CTRL1      REG32(TMR1_BASE + 0x00UL)
@@ -465,22 +466,9 @@ void vEl15BspBtSetName(const char *pcName)
     acClean[n] = '\0';
 
     char acCmd[24];
-    static const char acBlePre[] = "AT+SBN";
-    static const char acBleSuf[] = "_BLE\r\n";
-    uint32_t k = 0U;
-    for (uint32_t i = 0U; acBlePre[i]; i++) acCmd[k++] = acBlePre[i];
-    for (uint32_t i = 0U; i < n; i++)       acCmd[k++] = acClean[i];
-    for (uint32_t i = 0U; acBleSuf[i]; i++) acCmd[k++] = acBleSuf[i];
-    acCmd[k] = '\0';
+    (void)snprintf(acCmd, sizeof(acCmd), "AT+SBN%s_BLE\r\n", acClean);
     vBtSendAt(acCmd);
-
-    static const char acSppPre[] = "AT+SSN";
-    static const char acSppSuf[] = "_SPP\r\n";
-    k = 0U;
-    for (uint32_t i = 0U; acSppPre[i]; i++) acCmd[k++] = acSppPre[i];
-    for (uint32_t i = 0U; i < n; i++)       acCmd[k++] = acClean[i];
-    for (uint32_t i = 0U; acSppSuf[i]; i++) acCmd[k++] = acSppSuf[i];
-    acCmd[k] = '\0';
+    (void)snprintf(acCmd, sizeof(acCmd), "AT+SSN%s_SPP\r\n", acClean);
     vBtSendAt(acCmd);
 }
 

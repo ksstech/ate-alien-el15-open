@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EL15-Open — SCPI Console</title>
+<style>
+:root{--bg:#0b0f14;--card:#141b24;--card2:#0f151d;--bd:#2c394b;--tx:#f1f5f9;--mu:#94a3b8;--cy:#38bdf8;--yl:#facc15;--gn:#22c55e;--gd:#052e16;--rd:#ef4444;--rbg:#450a0a;--am:#f59e0b;--abg:#451a03}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1080px;margin:0 auto;padding:12px;display:grid;gap:12px}
+.bar,.card{background:var(--card);border:2px solid var(--bd);border-radius:12px;padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.col{display:grid;gap:10px}
+button,select,input{min-height:46px;padding:8px 14px;border-radius:9px;border:2px solid var(--bd);background:#1c2532;color:var(--tx);font:600 16px/1.2 inherit}
+input[type=number],input[type=text]{min-width:84px;font-family:ui-monospace,monospace}
+button{cursor:pointer;min-width:46px;transition:background .1s,border-color .1s}
+button:hover,button:focus-visible{border-color:var(--cy);outline:none}
+button.pri{background:#1d4ed8;border-color:#60a5fa}
+button.estop{background:#b91c1c;border-color:#fca5a5;color:#fff;font-size:18px;font-weight:800;padding:10px 18px}
+button.onbtn{background:#15803d;border-color:#86efac;color:#fff;font-size:17px;font-weight:800}
+button.warn{background:#92400e;border-color:#fcd34d;color:#fff}
+button.tab{background:var(--card2);flex:1 1 110px}
+button.tab.act{background:#0c4a6e;border-color:var(--cy);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;font:700 14px/1 ui-monospace,monospace;border:2px solid var(--bd);background:#1e293b}
+.pill.on{background:var(--gn);color:#04120a;border-color:#86efac}
+.pill.off{background:#334155;color:#e2e8f0}
+.pill.bad{background:var(--rd);color:#fff;border-color:#fecaca}
+.pill.warn{background:var(--am);color:#111;border-color:#fde68a}
+.banner{display:none;padding:12px 14px;border-radius:10px;border:2px solid;font-weight:700;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner.show{display:flex}
+.banner.fault{background:var(--rbg);border-color:var(--rd);color:#fee2e2}
+.banner.btwarn{background:var(--abg);border-color:var(--am);color:#fef3c7}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.kpi{background:var(--card2);border:2px solid var(--bd);border-radius:10px;padding:12px}
+.kpi .l{color:var(--mu);font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.kpi .v{font-size:32px;font-weight:800;margin-top:4px;letter-spacing:-.5px}
+.kpi.kv .v{color:var(--yl)}.kpi.ki .v{color:var(--cy)}.kpi.kp .v{color:var(--gn)}.kpi.kr .v{color:#c084fc}.kpi.kt .v{color:#fb923c}
+.subm{display:flex;flex-wrap:wrap;gap:14px;font-size:16px;color:#cbd5e1;padding-top:8px;border-top:1px solid var(--bd);margin-top:8px}
+.pane{display:none}.pane.act{display:grid;gap:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+label{display:inline-flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;color:#cbd5e1}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:6px;border-bottom:1px solid var(--bd);text-align:left}
+td input,td select{min-height:42px;padding:4px 8px;width:100%;font-size:15px}
+canvas{width:100%;height:260px;background:#070a0e;border:2px solid var(--bd);border-radius:10px;display:block}
+#log{height:220px;overflow-y:auto;background:#070a0e;border:2px solid var(--bd);border-radius:10px;padding:10px;font-size:14px;white-space:pre-wrap;color:#93c5fd}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;padding:16px;z-index:99}
+.modal.show{display:flex}
+.mbox{max-width:460px;width:100%;background:var(--card);border:3px solid var(--am);border-radius:14px;padding:18px;display:grid;gap:14px}
+.mbox h2{margin:0;font-size:21px;color:#fde68a}
+a{color:var(--cy)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar" id="topBar">
+    <div>
+      <div style="font-size:19px;font-weight:800">ALIENTEK EL15-OPEN · SCPI Console</div>
+      <div class="mono" style="color:var(--mu);font-size:14px" id="idn">Disconnected</div>
+    </div>
+    <div class="row">
+      <span class="pill off" id="pState">OFF</span>
+      <span class="pill" id="pMode">CC</span>
+      <span class="pill" id="pSense">2W</span>
+      <span class="pill" id="pFail">BT-FS:?</span>
+      <span class="pill" id="pErr">ERR:0</span>
+      <button class="estop" id="bEstop" title="Emergency Load OFF">⏻ LOAD OFF</button>
+      <button class="onbtn" id="bOn">LOAD ON</button>
+    </div>
+  </div>
+
+  <div class="bar" id="connBar">
+    <div class="row" style="flex:1">
+      <select id="tSel" aria-label="Transport">
+        <option value="ble">Web Bluetooth (EL15_BLE)</option>
+        <option value="serial">Web Serial (USB-C 115200)</option>
+        <option value="ws">WebSocket (ws_bridge.py)</option>
+      </select>
+      <input id="wsUrl" type="text" value="ws://127.0.0.1:8080" style="width:210px" class="hide" aria-label="WebSocket URL">
+      <button class="pri" id="bConn">Connect</button>
+      <button id="bDisc" disabled>Disconnect</button>
+    </div>
+    <div id="beacioNote" class="hide" style="font-size:14px;color:#fde68a">
+      Safari Web Bluetooth: install <a href="https://beacio.com/setup" target="_blank" rel="noreferrer">beacio.com/setup</a>
+    </div>
+  </div>
+
+  <div id="faultBan" class="banner fault">
+    <span id="faultTxt">⚠ PROTECTION TRIPPED — LOAD FORCED OFF</span>
+    <button id="bClrFlt" class="warn">Clear Fault</button>
+  </div>
+  <div id="btWarn" class="banner btwarn">
+    <span>⚠ BT Disconnect Failsafe is OFF — Load will stay ON if BLE link drops!</span>
+    <button id="bEnFail" class="warn">Enable Failsafe</button>
+  </div>
+
+  <div class="card">
+    <div class="hero mono">
+      <div class="kpi kv"><div class="l">Voltage</div><div class="v" id="mV">0.000 V</div></div>
+      <div class="kpi ki"><div class="l">Current</div><div class="v" id="mI">0.0000 A</div></div>
+      <div class="kpi kp"><div class="l">Power</div><div class="v" id="mP">0.00 W</div></div>
+      <div class="kpi kr"><div class="l">Resistance</div><div class="v" id="mR">--- Ω</div></div>
+      <div class="kpi kt"><div class="l">Heatsink</div><div class="v" id="mT">--.- °C</div></div>
+    </div>
+    <div class="subm mono">
+      <span>Ah: <b id="mAh">0.0000</b></span>
+      <span>Wh: <b id="mWh">0.0000</b></span>
+      <span>Time: <b id="mEt">00:00:00</b></span>
+      <span>Fan: <b id="mFan">0</b></span>
+      <span>Timer: <b id="mTim">0.00 s</b></span>
+      <span id="mListSt"></span>
+    </div>
+  </div>
+
+  <div class="row" role="tablist">
+    <button class="tab act" data-tab="mode">Load / Modes</button>
+    <button class="tab" data-tab="list">LIST / Timer</button>
+    <button class="tab" data-tab="prot">Protections &amp; Setup</button>
+    <button class="tab" data-tab="plot">Plot &amp; Trace</button>
+    <button class="tab" data-tab="raw">SCPI Console</button>
+  </div>
+
+  <div class="pane act card" id="pane-mode">
+    <div class="grid2">
+      <div class="col" style="background:var(--card2);padding:12px;border-radius:10px;border:1px solid var(--bd)">
+        <b>Fixed Mode (CC / CV / CR / CP)</b>
+        <div class="row">
+          <label>Function
+            <select id="fSel">
+              <option value="CURR">CC (Current A)</option>
+              <option value="VOLT">CV (Voltage V)</option>
+              <option value="RES">CR (Resistance Ω)</option>
+              <option value="POW">CP (Power W)</option>
+            </select>
+          </label>
+          <label>Setpoint <input id="fVal" type="number" step="0.01" value="0.50"></label>
+          <button class="pri" id="bFixApply" style="margin-top:18px">Apply Fixed</button>
+        </div>
+      </div>
+      <div class="col" style="background:var(--card2);padding:12px;border-radius:10px;border:1px solid var(--bd)">
+        <b>Battery Discharge (BATT)</b>
+        <div class="row">
+          <label>Current (A) <input id="bCurr" type="number" step="0.05" value="1.00"></label>
+          <label>Cutoff (V) <input id="bCut" type="number" step="0.05" value="3.00"></label>
+          <button class="pri" id="bBattApply" style="margin-top:18px">Apply BATT</button>
+        </div>
+      </div>
+      <div class="col" style="background:var(--card2);padding:12px;border-radius:10px;border:1px solid var(--bd)">
+        <b>Internal Resistance (DCR)</b>
+        <div class="row">
+          <label>I1 Low (A) <input id="dI1" type="number" step="0.05" value="0.50"></label>
+          <label>I2 High (A) <input id="dI2" type="number" step="0.05" value="2.00"></label>
+          <button class="pri" id="bDcrApply" style="margin-top:18px">Apply DCR</button>
+          <button id="bDcrRead" style="margin-top:18px">Read DCR</button>
+        </div>
+        <div class="mono" id="dcrOut" style="color:var(--cy)">DCR: ---</div>
+      </div>
+      <div class="col" style="background:var(--card2);padding:12px;border-radius:10px;border:1px solid var(--bd)">
+        <b>Transient Pulse (TRAN)</b>
+        <div class="row">
+          <label>Type
+            <select id="trMode"><option value="CONT">CONT</option><option value="PULS">PULS</option><option value="TOGG">TOGG</option></select>
+          </label>
+          <label>Lvl A (A) <input id="trA" type="number" step="0.05" value="0.50"></label>
+          <label>Lvl B (A) <input id="trB" type="number" step="0.05" value="2.00"></label>
+        </div>
+        <div class="row">
+          <label>Freq (Hz) <input id="trF" type="number" step="0.1" value="10"></label>
+          <label>Duty (%) <input id="trD" type="number" step="1" value="50"></label>
+          <label>PW (s) <input id="trW" type="number" step="0.005" value="0.05"></label>
+        </div>
+        <div class="row">
+          <button class="pri" id="bTranApply">Apply TRAN</button>
+          <button class="warn" id="bTranTrig">Trigger (*TRG)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane card" id="pane-list">
+    <div class="row">
+      <label>Steps (1–16) <input id="lCnt" type="number" min="1" max="16" value="3" style="width:90px"></label>
+      <label>Repeats (0=INF) <input id="lRep" type="number" min="0" max="9999" value="1" style="width:110px"></label>
+      <label>Auto-Stop Timer (s, 0=OFF) <input id="sTim" type="number" min="0" max="86400" value="0" style="width:130px"></label>
+      <button id="bListPull" style="margin-top:18px">Read Device</button>
+      <button class="pri" id="bListPush" style="margin-top:18px">Apply LIST + Timer</button>
+    </div>
+    <div id="listConflict" class="mono" style="color:var(--rd);font-weight:700"></div>
+    <div style="overflow-x:auto">
+      <table><thead><tr><th>#</th><th>Mode</th><th>Level</th><th>Dwell (s)</th></tr></thead><tbody id="lBody"></tbody></table>
+    </div>
+  </div>
+
+  <div class="pane card" id="pane-prot">
+    <div class="row">
+      <label>OVP (V) <input id="pOvp" type="number" step="0.5" value="62.0"></label>
+      <label>OCP (A) <input id="pOcp" type="number" step="0.1" value="12.5"></label>
+      <label>OPP (W) <input id="pOpp" type="number" step="1" value="153"></label>
+      <label>OTP (°C) <input id="pOtp" type="number" step="1" value="85"></label>
+      <label>UVP (V, 0=OFF) <input id="pUvp" type="number" step="0.1" value="0"></label>
+      <button class="pri" id="bProtApply" style="margin-top:18px">Apply Limits</button>
+    </div>
+    <div class="row">
+      <label>Kelvin Sense
+        <select id="sSense"><option value="INT">2-Wire (INT)</option><option value="EXT">4-Wire XT30 (EXT)</option></select>
+      </label>
+      <label>BT Link Failsafe
+        <select id="sFail"><option value="1">LOAD OFF on drop (Safe)</option><option value="0">HOLD on drop</option></select>
+      </label>
+      <button id="bSysApply" style="margin-top:18px">Apply Sense / Failsafe</button>
+      <button id="bSync" style="margin-top:18px">Sync From Device</button>
+    </div>
+    <div class="row">
+      <label>Profile Slot (0–7) <select id="prSlot"><option value="0">P0</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option><option value="5">P5</option><option value="6">P6</option><option value="7">P7</option></select></label>
+      <label>Name <input id="prName" type="text" maxlength="14" placeholder="LiIon 3S" style="width:160px"></label>
+      <button id="bPrLoad" style="margin-top:18px">Load Profile</button>
+      <button id="bPrSave" style="margin-top:18px">Save Profile</button>
+      <button id="bPrList" style="margin-top:18px">List Profiles</button>
+    </div>
+    <div class="mono" id="prOut" style="color:var(--mu);font-size:14px"></div>
+  </div>
+
+  <div class="pane card" id="pane-plot">
+    <div class="row">
+      <label>Window
+        <select id="plWin"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="300">300 s</option></select>
+      </label>
+      <button id="bPlClr" style="margin-top:18px">Clear Live</button>
+      <button class="pri" id="bTr1" style="margin-top:18px">Fetch T1 (200 Hz)</button>
+      <button class="pri" id="bTr2" style="margin-top:18px">Fetch T2 (10 Hz)</button>
+      <button id="bCsv" style="margin-top:18px">Export CSV</button>
+      <span class="mono" id="trStat" style="margin-top:18px;color:var(--mu)">Live rolling chart</span>
+    </div>
+    <canvas id="cv" width="960" height="260"></canvas>
+  </div>
+
+  <div class="pane card" id="pane-raw">
+    <div class="row">
+      <input id="rawCmd" type="text" placeholder="SCPI command (e.g. *IDN?, MEAS:VOLT?, SYST:ERR?)" style="flex:1">
+      <button class="pri" id="bRawSend">Send</button>
+      <button id="bLogClr">Clear</button>
+    </div>
+    <div class="row">
+      <button data-scpi="*IDN?">*IDN?</button>
+      <button data-scpi="SYST:ERR?">SYST:ERR?</button>
+      <button data-scpi="STAT:QUES:COND?">QUES?</button>
+      <button data-scpi="SYST:HELP:TOP?">HELP:TOP?</button>
+      <button data-scpi="TRAC:POIN?">TRAC:POIN?</button>
+      <button data-scpi="*RST" class="warn">*RST</button>
+    </div>
+    <div id="log" class="mono"></div>
+  </div>
+</div>
+
+<div class="modal" id="onModal" role="dialog" aria-modal="true">
+  <div class="mbox">
+    <h2>⚠ Confirm LOAD ON</h2>
+    <div class="mono" id="onSum" style="font-size:16px;line-height:1.6"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button id="bOnCancel">Cancel</button>
+      <button class="onbtn" id="bOnConfirm">Confirm LOAD ON</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const IN_IFRAME = window.parent && window.parent !== window;
+const FFF0 = 0xfff0, FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
+const FLTS = [[1,'OVP'],[2,'OCP'],[4,'OPP'],[8,'OTP'],[16,'UVP'],[32,'REV'],[64,'EXT'],[128,'NTC']];
+let trKind = 'none', connected = false, loadOn = false, btFail = 1, activeMode = 'FIX', activeFunc = 'CURR';
+let bleDev = null, bleTx = null, bleRx = null, serPort = null, serWr = null, serRd = null, ws = null;
+let rxBuf = '', q = [], busy = false, curJob = null, pollTmr = null, msgSeq = 0;
+const pmWait = new Map();
+const livePts = []; let tracePts = null;
+
+function log(s) {
+  const el = $('log');
+  el.textContent += s + '\n';
+  if (el.textContent.length > 18000) el.textContent = el.textContent.slice(-14000);
+  el.scrollTop = el.scrollHeight;
+}
+function fmtI(a) { return (Math.abs(a) < 10 ? a.toFixed(4) : a.toFixed(3)) + ' A'; }
+function fmtV(v) { return (Math.abs(v) < 10 ? v.toFixed(4) : v.toFixed(3)) + ' V'; }
+function fmtT(s) {
+  const n = Math.max(0, Math.floor(s));
+  const h = String(Math.floor(n / 3600)).padStart(2, '0');
+  const m = String(Math.floor((n % 3600) / 60)).padStart(2, '0');
+  const k = String(n % 60).padStart(2, '0');
+  return `${h}:${m}:${k}`;
+}
+function setConnUI(ok, info) {
+  connected = ok;
+  $('bDisc').disabled = !ok;
+  $('bConn').disabled = ok;
+  if (!ok) {
+    $('idn').textContent = info || 'Disconnected';
+    $('pState').textContent = 'OFF'; $('pState').className = 'pill off';
+    $('btWarn').classList.remove('show');
+    if (pollTmr) { clearInterval(pollTmr); pollTmr = null; }
+  } else if (info) $('idn').textContent = info;
+}
+
+// --- Serialized SCPI Queue with Priority Emergency OFF ---
+function abortQueue(reason) {
+  if (curJob) { clearTimeout(curJob.t); curJob.rej(new Error(reason)); curJob = null; }
+  while (q.length) { const j = q.shift(); j.rej(new Error(reason)); }
+  busy = false;
+}
+function onRxText(txt) {
+  rxBuf += txt;
+  let nl;
+  while ((nl = rxBuf.indexOf('\n')) >= 0) {
+    const line = rxBuf.slice(0, nl).replace(/\r$/, '');
+    rxBuf = rxBuf.slice(nl + 1);
+    if (!line) continue;
+    log('← ' + line);
+    if (curJob && curJob.expect) {
+      const j = curJob; curJob = null; clearTimeout(j.t);
+      j.res(line);
+      busy = false;
+      pump();
+    }
+  }
+}
+async function rawWrite(cmd) {
+  const bytes = new TextEncoder().encode(cmd + '\n');
+  if (trKind === 'ble' && bleTx) {
+    const useResp = !bleTx.properties.writeWithoutResponse;
+    for (let i = 0; i < bytes.length; i += 20) {
+      const slice = bytes.subarray(i, i + 20);
+      if (useResp) await bleTx.writeValueWithResponse(slice);
+      else await bleTx.writeValueWithoutResponse(slice);
+    }
+  } else if (trKind === 'serial' && serWr) {
+    await serWr.write(bytes);
+  } else if (trKind === 'ws' && ws && ws.readyState === 1) {
+    ws.send(cmd);
+  } else throw new Error('Not connected');
+}
+async function pump() {
+  if (busy || !q.length) return;
+  if (!connected) { abortQueue('Disconnected'); return; }
+  const job = q.shift();
+  busy = true;
+  log('→ ' + job.cmd);
+  if (IN_IFRAME) {
+    const id = ++msgSeq;
+    pmWait.set(id, job);
+    job.t = setTimeout(() => { pmWait.delete(id); busy = false; job.rej(new Error('Timeout')); pump(); }, job.ms);
+    window.parent.postMessage({ el15: 1, type: job.prio ? 'estop' : 'scpi', id, cmd: job.cmd, expect: job.expect }, '*');
+    return;
+  }
+  curJob = job;
+  try {
+    await rawWrite(job.cmd);
+    if (!job.expect) {
+      curJob = null; busy = false; job.res(''); setTimeout(pump, 5);
+    } else {
+      job.t = setTimeout(() => { if (curJob === job) { curJob = null; busy = false; job.rej(new Error('Timeout')); pump(); } }, job.ms);
+    }
+  } catch (e) {
+    if (curJob === job) curJob = null;
+    busy = false; job.rej(e); pump();
+  }
+}
+function execScpi(cmd, expect, prio = false, ms = 2000) {
+  return new Promise((res, rej) => {
+    const j = { cmd, expect, prio, ms, res, rej, t: null };
+    if (prio) q.unshift(j); else q.push(j);
+    pump();
+  });
+}
+const send = cmd => execScpi(cmd, false);
+const query = (cmd, ms = 2000) => execScpi(cmd, true, false, ms);
+
+// P1 Emergency OFF — jumps ahead of queue, zero confirmation delay
+function emergencyOff() {
+  if (!connected) return;
+  if (IN_IFRAME) window.parent.postMessage({ el15: 1, type: 'estop', id: ++msgSeq, cmd: 'INP OFF', expect: false }, '*');
+  else execScpi('INP OFF', false, true, 1500).catch(() => {});
+  loadOn = false;
+  $('pState').textContent = 'OFF'; $('pState').className = 'pill off';
+}
+
+// --- Direct Standalone Transports ---
+function onBleNotify(ev) {
+  onRxText(new TextDecoder().decode(ev.target.value));
+}
+async function connectBleSync() {
+  if (!navigator.bluetooth) { $('beacioNote').classList.remove('hide'); log('Web Bluetooth unavailable'); return; }
+  // CRITICAL for Safari / beacio: requestDevice MUST be first call inside click handler (no prior await)
+  const devPromise = navigator.bluetooth.requestDevice({
+    filters: [{ services: [FFF0] }, { namePrefix: 'EL15' }],
+    optionalServices: [FFF0]
+  });
+  try {
+    bleDev = await devPromise;
+    bleDev.addEventListener('gattserverdisconnected', () => disconnect('BLE disconnected'));
+    const srv = await bleDev.gatt.connect();
+    const svc = await srv.getPrimaryService(FFF0);
+    const chars = await svc.getCharacteristics();
+    bleRx = chars.find(c => c.uuid.toLowerCase() === FFF1 && c.properties.notify) || chars.find(c => c.properties.notify);
+    bleTx = chars.find(c => c.uuid.toLowerCase() === FFF3 && (c.properties.writeWithoutResponse || c.properties.write))
+         || chars.find(c => c.uuid.toLowerCase() === FFF1 && (c.properties.writeWithoutResponse || c.properties.write))
+         || chars.find(c => c.properties.writeWithoutResponse || c.properties.write);
+    if (!bleRx || !bleTx) throw new Error('Missing FFF0 notify/write characteristics');
+    // Attach listener BEFORE startNotifications()
+    bleRx.addEventListener('characteristicvaluechanged', onBleNotify);
+    await bleRx.startNotifications();
+    trKind = 'ble';
+    setConnUI(true, 'Connected BLE: ' + (bleDev.name || 'EL15'));
+    await postConnect();
+  } catch (e) { log('BLE error: ' + e.message); disconnect(); }
+}
+async function connectSerial() {
+  if (!navigator.serial) { log('Web Serial unavailable (use Chrome/Edge desktop)'); return; }
+  try {
+    serPort = await navigator.serial.requestPort();
+    await serPort.open({ baudRate: 115200 });
+    serWr = serPort.writable.getWriter();
+    const dec = new TextDecoderStream();
+    serPort.readable.pipeTo(dec.writable).catch(() => {});
+    serRd = dec.readable.getReader();
+    trKind = 'serial';
+    setConnUI(true, 'Connected USB-CDC');
+    (async () => {
+      try {
+        while (serRd) {
+          const { value, done } = await serRd.read();
+          if (done) break;
+          if (value) onRxText(value);
+        }
+      } catch (_) {}
+      if (trKind === 'serial') disconnect('Serial closed');
+    })();
+    await postConnect();
+  } catch (e) { log('Serial error: ' + e.message); disconnect(); }
+}
+function connectWs() {
+  const url = $('wsUrl').value.trim() || 'ws://127.0.0.1:8080';
+  ws = new WebSocket(url);
+  ws.onopen = async () => { trKind = 'ws'; setConnUI(true, 'Connected ' + url); await postConnect(); };
+  ws.onmessage = ev => onRxText(String(ev.data).endsWith('\n') ? ev.data : (ev.data + '\n'));
+  ws.onerror = () => log('WebSocket error');
+  ws.onclose = () => { if (trKind === 'ws') disconnect('WS closed'); };
+}
+async function disconnect(msg) {
+  abortQueue(msg || 'Disconnected');
+  if (IN_IFRAME) { window.parent.postMessage({ el15: 1, type: 'disconnect' }, '*'); setConnUI(false, msg); return; }
+  try { if (bleRx) { bleRx.removeEventListener('characteristicvaluechanged', onBleNotify); await bleRx.stopNotifications().catch(() => {}); } } catch (_) {}
+  try { if (bleDev && bleDev.gatt && bleDev.gatt.connected) bleDev.gatt.disconnect(); } catch (_) {}
+  try { if (serRd) { await serRd.cancel(); serRd.releaseLock(); } } catch (_) {}
+  try { if (serWr) { serWr.releaseLock(); } } catch (_) {}
+  try { if (serPort) await serPort.close(); } catch (_) {}
+  try { if (ws) ws.close(); } catch (_) {}
+  bleDev = bleTx = bleRx = serPort = serWr = serRd = ws = null;
+  trKind = 'none'; rxBuf = '';
+  setConnUI(false, msg || 'Disconnected');
+}
+
+// --- Post-Connect Sync & Telemetry Polling ---
+async function syncConfig() {
+  try {
+    const idn = await query('*IDN?'); $('idn').textContent = idn;
+    activeMode = await query('FUNC:MODE?');
+    activeFunc = await query('FUNC?');
+    $('fSel').value = activeFunc;
+    $('pMode').textContent = activeMode === 'FIX' ? activeFunc : activeMode;
+    $('pOvp').value = parseFloat(await query('VOLT:PROT?')) || 62;
+    $('pOcp').value = parseFloat(await query('CURR:PROT?')) || 12.5;
+    $('pOpp').value = parseFloat(await query('POW:PROT?')) || 153;
+    $('pOtp').value = parseFloat(await query('SYST:TEMP:PROT?')) || 85;
+    $('pUvp').value = parseFloat(await query('VOLT:OFF?')) || 0;
+    const sns = await query('VOLT:SENS?');
+    $('sSense').value = sns; $('pSense').textContent = sns === 'EXT' ? '4W' : '2W';
+    btFail = (await query('SYST:COMM:BT:FAIL?')) === '1' ? 1 : 0;
+    $('sFail').value = String(btFail);
+    updateBtFailUI();
+    await pullList();
+  } catch (e) { log('Sync err: ' + e.message); }
+}
+function updateBtFailUI() {
+  $('pFail').textContent = btFail ? 'BT-FS:ON' : 'BT-FS:OFF';
+  $('pFail').className = btFail ? 'pill' : 'pill warn';
+  const isBle = trKind === 'ble';
+  $('btWarn').classList.toggle('show', connected && isBle && !btFail);
+}
+async function postConnect() {
+  await syncConfig();
+  if (pollTmr) clearInterval(pollTmr);
+  pollTmr = setInterval(pollTick, 1000);
+  pollTick();
+}
+let polling = false;
+async function pollTick() {
+  if (!connected || polling || q.length > 2) return;
+  polling = true;
+  try {
+    const v = parseFloat(await query('MEAS:VOLT?')) || 0;
+    const i = parseFloat(await query('MEAS:CURR?')) || 0;
+    const p = parseFloat(await query('MEAS:POW?')) || 0;
+    const t = parseFloat(await query('SYST:MEAS:TEMP?')) || 0;
+    const ah = parseFloat(await query('MEAS:AHO?')) || 0;
+    const wh = parseFloat(await query('MEAS:WHO?')) || 0;
+    const et = parseFloat(await query('MEAS:ETIM?')) || 0;
+    const on = (await query('INP?')) === '1';
+    const trip = (await query('INP:PROT:TRIP?')) === '1';
+    const fan = await query('SYST:FAN:SPE?');
+    const rem = await query('SOUR:TIM:REM?');
+    $('mV').textContent = fmtV(v);
+    $('mI').textContent = fmtI(i);
+    $('mP').textContent = p.toFixed(2) + ' W';
+    $('mR').textContent = i > 0.002 ? (v / i).toFixed(3) + ' Ω' : '--- Ω';
+    $('mT').textContent = t.toFixed(1) + ' °C';
+    $('mAh').textContent = ah.toFixed(4);
+    $('mWh').textContent = wh.toFixed(4);
+    $('mEt').textContent = fmtT(et);
+    $('mFan').textContent = fan;
+    $('mTim').textContent = rem + ' s';
+    loadOn = on;
+    $('pState').textContent = trip ? 'FAULT' : (on ? 'ON' : 'OFF');
+    $('pState').className = 'pill ' + (trip ? 'bad' : (on ? 'on' : 'off'));
+    if (trip) {
+      const qm = parseInt(await query('STAT:QUES:COND?'), 10) || 0;
+      const names = FLTS.filter(([b]) => qm & b).map(([, n]) => n).join(', ') || 'FAULT';
+      $('faultTxt').textContent = `⚠ PROTECTION TRIPPED (${names}) — LOAD FORCED OFF`;
+    }
+    $('faultBan').classList.toggle('show', trip);
+    if (activeMode === 'LIST') {
+      const ls = await query('LIST:STAT?');
+      $('mListSt').textContent = 'LIST: ' + ls;
+    } else $('mListSt').textContent = '';
+    const err = await query('SYST:ERR?');
+    const ec = parseInt(err, 10) || 0;
+    $('pErr').textContent = ec ? ('ERR:' + ec) : 'ERR:0';
+    $('pErr').className = ec ? 'pill bad' : 'pill';
+    livePts.push({ t: Date.now() / 1000, v, i, p });
+    const cut = Date.now() / 1000 - 305;
+    while (livePts.length > 600 || (livePts.length && livePts[0].t < cut)) livePts.shift();
+    if (!tracePts) drawPlot();
+  } catch (_) {}
+  polling = false;
+}
+
+// --- LIST Table & Pre-Flight Conflict Check ---
+function renderListRows(n, rows) {
+  const tb = $('lBody');
+  const prev = rows || Array.from(tb.querySelectorAll('tr')).map(r => [r.querySelector('.lf').value, r.querySelector('.lv').value, r.querySelector('.ld').value]);
+  tb.innerHTML = '';
+  for (let k = 0; k < n; k++) {
+    const [fn, lv, dw] = prev[k] || ['CURR', '0.500', '2.0'];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="mono">${k + 1}</td>
+      <td><select class="lf"><option value="CURR">CC (A)</option><option value="VOLT">CV (V)</option><option value="RES">CR (Ω)</option><option value="POW">CP (W)</option></select></td>
+      <td><input class="lv" type="number" step="0.01" value="${lv}"></td>
+      <td><input class="ld" type="number" step="0.05" min="0.05" max="86400" value="${dw}"></td>`;
+    tr.querySelector('.lf').value = fn;
+    tb.appendChild(tr);
+  }
+  checkListConflicts();
+}
+function checkListConflicts() {
+  const ovp = parseFloat($('pOvp').value) || 62, ocp = parseFloat($('pOcp').value) || 12.5, opp = parseFloat($('pOpp').value) || 153;
+  const bad = [];
+  $('lBody').querySelectorAll('tr').forEach((r, idx) => {
+    const fn = r.querySelector('.lf').value, lv = parseFloat(r.querySelector('.lv').value);
+    if (fn === 'CURR' && lv > ocp) bad.push(`S${idx + 1} > OCP`);
+    if (fn === 'VOLT' && lv > ovp) bad.push(`S${idx + 1} > OVP`);
+    if (fn === 'POW' && lv > opp) bad.push(`S${idx + 1} > OPP`);
+  });
+  $('listConflict').textContent = bad.length ? ('⚠ Pre-flight OxP conflict: ' + bad.join(', ')) : '';
+  return bad.length === 0;
+}
+async function pullList() {
+  const n = Math.max(1, Math.min(16, parseInt(await query('LIST:COUN?'), 10) || 2));
+  const rep = parseInt(await query('LIST:REP?'), 10) || 1;
+  const tim = parseInt(await query('SOUR:TIM?'), 10) || 0;
+  $('lCnt').value = n; $('lRep').value = rep; $('sTim').value = tim;
+  const rows = [];
+  for (let k = 1; k <= n; k++) {
+    const parts = (await query(`LIST:STEP? ${k}`)).split(',');
+    rows.push([parts[1] || 'CURR', parts[2] || '0.500', parts[3] || '2.0']);
+  }
+  renderListRows(n, rows);
+}
+
+// --- Canvas Plot & Trace Fetch / CSV Export ---
+function drawPlot() {
+  const cv = $('cv'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.fillStyle = '#070a0e'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = 1; g < 4; g++) { const y = (H * g) / 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  const pts = tracePts || (() => {
+    const win = parseInt($('plWin').value, 10) || 60, now = Date.now() / 1000;
+    return livePts.filter(p => p.t >= now - win);
+  })();
+  if (pts.length < 2) {
+    ctx.fillStyle = '#64748b'; ctx.font = '16px monospace'; ctx.fillText('Waiting for samples...', 16, 32); return;
+  }
+  const plotSer = (key, col, pad) => {
+    let mn = Infinity, mx = -Infinity;
+    for (const p of pts) { if (p[key] < mn) mn = p[key]; if (p[key] > mx) mx = p[key]; }
+    if (mx - mn < 1e-3) { mn -= 0.5; mx += 0.5; }
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath();
+    pts.forEach((p, idx) => {
+      const x = (idx / (pts.length - 1)) * (W - 20) + 10;
+      const y = H - 22 - ((p[key] - mn) / (mx - mn)) * (H - 44);
+      idx ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+    ctx.fillStyle = col; ctx.font = 'bold 14px monospace';
+    ctx.fillText(`${key.toUpperCase()}: ${mn.toFixed(2)}..${mx.toFixed(2)}`, 12 + pad, 18);
+  };
+  plotSer('v', '#facc15', 0);
+  plotSer('i', '#38bdf8', 210);
+  plotSer('p', '#22c55e', 420);
+}
+async function fetchTrace(tier) {
+  if (!connected) return;
+  $('trStat').textContent = `Freezing & fetching T${tier}...`;
+  try {
+    await send('TRAC:FREE 1');
+    const tot = parseInt(await query(`TRAC:POIN? ${tier}`), 10) || 0;
+    const step = tier === 1 ? 32 : 16, dt = tier === 1 ? 0.005 : 0.1;
+    const out = [];
+    for (let st = 0; st < tot; st += step) {
+      const r = await query(`TRAC:DATA? ${tier},${st},${step}`, 4000);
+      const body = r.split('|')[1] || '';
+      if (!body) break;
+      for (const rec of body.split(';')) {
+        const f = rec.split(',').map(Number);
+        const v = tier === 1 ? f[0] : f[2], i = tier === 1 ? f[1] : f[5];
+        out.push({ t: out.length * dt, v: v || 0, i: i || 0, p: (v || 0) * (i || 0) });
+      }
+      $('trStat').textContent = `T${tier}: ${out.length}/${tot}`;
+    }
+    await send('TRAC:FREE 0');
+    tracePts = out;
+    $('trStat').textContent = `T${tier} snapshot: ${out.length} pts`;
+    drawPlot();
+  } catch (e) {
+    await send('TRAC:FREE 0').catch(() => {});
+    $('trStat').textContent = 'Trace err: ' + e.message;
+  }
+}
+
+// --- Event Wiring ---
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('act'));
+  document.querySelectorAll('.pane').forEach(x => x.classList.remove('act'));
+  b.classList.add('act'); $('pane-' + b.dataset.tab).classList.add('act');
+  if (b.dataset.tab === 'plot') drawPlot();
+});
+$('tSel').onchange = () => {
+  const v = $('tSel').value;
+  $('wsUrl').classList.toggle('hide', v !== 'ws');
+  $('beacioNote').classList.toggle('hide', v !== 'ble' || !!navigator.bluetooth);
+};
+$('bConn').onclick = () => {
+  const v = $('tSel').value;
+  if (v === 'ble') connectBleSync();
+  else if (v === 'serial') connectSerial();
+  else connectWs();
+};
+$('bDisc').onclick = () => disconnect('Disconnected');
+$('bEstop').onclick = emergencyOff;
+$('bOn').onclick = () => {
+  if (!connected) return;
+  const m = $('pMode').textContent, ovp = $('pOvp').value, ocp = $('pOcp').value, opp = $('pOpp').value;
+  let det = `Setpoint: ${$('fVal').value} (${$('fSel').value})`;
+  if (activeMode === 'BATT') det = `BATT: ${$('bCurr').value} A · Cutoff ${$('bCut').value} V`;
+  else if (activeMode === 'DCR') det = `DCR: I1 ${$('dI1').value} A / I2 ${$('dI2').value} A`;
+  else if (activeMode === 'TRAN') det = `TRAN ${$('trMode').value}: ${$('trA').value} A ↔ ${$('trB').value} A`;
+  else if (activeMode === 'LIST') det = `LIST: ${$('lCnt').value} steps · Rep ${$('lRep').value} · Tim ${$('sTim').value} s`;
+  $('onSum').textContent = `Mode: ${m}\n${det}\nLimits: OVP ${ovp}V · OCP ${ocp}A · OPP ${opp}W`;
+  $('onModal').classList.add('show');
+};
+$('bOnCancel').onclick = () => $('onModal').classList.remove('show');
+$('bOnConfirm').onclick = async () => {
+  $('onModal').classList.remove('show');
+  await send('INP ON').catch(() => {});
+};
+$('bClrFlt').onclick = () => send('INP:PROT:CLE').catch(() => {});
+$('bEnFail').onclick = async () => { await send('SYST:COMM:BT:FAIL 1'); btFail = 1; $('sFail').value = '1'; updateBtFailUI(); };
+$('bFixApply').onclick = async () => {
+  const fn = $('fSel').value, val = $('fVal').value;
+  await send('FUNC:MODE FIX'); await send('FUNC ' + fn); await send(fn + ' ' + val);
+  activeMode = 'FIX'; activeFunc = fn; $('pMode').textContent = fn;
+};
+$('bBattApply').onclick = async () => {
+  await send('FUNC:MODE BATT'); await send('BATT:LEV ' + $('bCurr').value); await send('BATT:CUT ' + $('bCut').value);
+  activeMode = 'BATT'; $('pMode').textContent = 'BATT';
+};
+$('bDcrApply').onclick = async () => {
+  await send('FUNC:MODE DCR'); await send('DCR:I1 ' + $('dI1').value); await send('DCR:I2 ' + $('dI2').value);
+  activeMode = 'DCR'; $('pMode').textContent = 'DCR';
+};
+$('bDcrRead').onclick = async () => { $('dcrOut').textContent = 'DCR: ' + await query('MEAS:DCR?') + ' Ω'; };
+$('bTranApply').onclick = async () => {
+  await send('FUNC:MODE TRAN');
+  await send('TRAN:MODE ' + $('trMode').value);
+  await send('TRAN:ALEV ' + $('trA').value);
+  await send('TRAN:BLEV ' + $('trB').value);
+  await send('TRAN:FREQ ' + $('trF').value);
+  await send('TRAN:DCYC ' + $('trD').value);
+  await send('TRAN:PWID ' + $('trW').value);
+  activeMode = 'TRAN'; $('pMode').textContent = 'TRAN';
+};
+$('bTranTrig').onclick = () => send('*TRG').catch(() => {});
+$('lCnt').onchange = () => renderListRows(Math.max(1, Math.min(16, parseInt($('lCnt').value, 10) || 1)));
+$('lBody').onchange = checkListConflicts;
+$('bListPull').onclick = pullList;
+$('bListPush').onclick = async () => {
+  checkListConflicts();
+  const rows = Array.from($('lBody').querySelectorAll('tr'));
+  await send('FUNC:MODE LIST');
+  await send('LIST:COUN ' + rows.length);
+  await send('LIST:REP ' + (parseInt($('lRep').value, 10) || 0));
+  for (let i = 0; i < rows.length; i++) {
+    const fn = rows[i].querySelector('.lf').value, lv = rows[i].querySelector('.lv').value, dw = rows[i].querySelector('.ld').value;
+    await send(`LIST:STEP ${i + 1},${fn},${lv},${dw}`);
+  }
+  await send('SOUR:TIM ' + (parseInt($('sTim').value, 10) || 0));
+  activeMode = 'LIST'; $('pMode').textContent = 'LIST';
+};
+$('bProtApply').onclick = async () => {
+  await send('VOLT:PROT ' + $('pOvp').value);
+  await send('CURR:PROT ' + $('pOcp').value);
+  await send('POW:PROT ' + $('pOpp').value);
+  await send('SYST:TEMP:PROT ' + $('pOtp').value);
+  await send('VOLT:OFF ' + $('pUvp').value);
+  checkListConflicts();
+};
+$('bSysApply').onclick = async () => {
+  const s = $('sSense').value, f = $('sFail').value;
+  await send('VOLT:SENS ' + s); await send('SYST:COMM:BT:FAIL ' + f);
+  $('pSense').textContent = s === 'EXT' ? '4W' : '2W';
+  btFail = f === '1' ? 1 : 0; updateBtFailUI();
+};
+$('bSync').onclick = syncConfig;
+$('bPrLoad').onclick = async () => { await send('PROF:LOAD ' + $('prSlot').value); await syncConfig(); };
+$('bPrSave').onclick = async () => {
+  const nm = $('prName').value.trim();
+  await send(nm ? `PROF:SAV ${$('prSlot').value},"${nm}"` : `PROF:SAV ${$('prSlot').value}`);
+  $('prOut').textContent = await query('PROF:LIST?');
+};
+$('bPrList').onclick = async () => { $('prOut').textContent = await query('PROF:LIST?'); };
+$('bPlClr').onclick = () => { tracePts = null; livePts.length = 0; $('trStat').textContent = 'Live rolling chart'; drawPlot(); };
+$('plWin').onchange = () => { tracePts = null; drawPlot(); };
+$('bTr1').onclick = () => fetchTrace(1);
+$('bTr2').onclick = () => fetchTrace(2);
+$('bCsv').onclick = () => {
+  const pts = tracePts || livePts;
+  const csv = 'time_s,volt_V,curr_A,pow_W\n' + pts.map(p => `${p.t.toFixed(4)},${p.v.toFixed(4)},${p.i.toFixed(4)},${p.p.toFixed(3)}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'el15_trace.csv'; a.click();
+};
+function sendRawCmd(c) {
+  c = c.trim(); if (!c) return;
+  execScpi(c, c.includes('?')).catch(e => log('ERR: ' + e.message));
+}
+$('bRawSend').onclick = () => { sendRawCmd($('rawCmd').value); $('rawCmd').value = ''; };
+$('rawCmd').addEventListener('keydown', e => { if (e.key === 'Enter') $('bRawSend').click(); });
+$('bLogClr').onclick = () => { $('log').textContent = ''; };
+document.querySelectorAll('[data-scpi]').forEach(b => b.onclick = () => sendRawCmd(b.dataset.scpi));
+
+// --- Loader Bridge (Stage W2 iframe postMessage mode) ---
+if (IN_IFRAME) {
+  $('connBar').classList.add('hide');
+  window.addEventListener('message', ev => {
+    const m = ev.data;
+    if (!m || !m.el15) return;
+    if (m.type === 'conn') {
+      trKind = m.transport || 'ble';
+      setConnUI(!!m.connected, m.info);
+      if (m.connected) postConnect();
+    } else if (m.type === 'reply') {
+      const j = pmWait.get(m.id);
+      if (j) {
+        pmWait.delete(m.id); clearTimeout(j.t); busy = false;
+        if (m.err) { log('ERR: ' + m.err); j.rej(new Error(m.err)); }
+        else { if (m.data) log('← ' + m.data); j.res(m.data || ''); }
+        pump();
+      }
+    }
+  });
+  window.parent.postMessage({ el15: 1, type: 'ready' }, '*');
+} else if (!navigator.bluetooth) {
+  $('beacioNote').classList.remove('hide');
+}
+renderListRows(3);
+})();
+</script>
+</body>
+</html>

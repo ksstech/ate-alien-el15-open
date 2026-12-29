@@ -151,8 +151,9 @@ jobs:
         shell: pwsh
         run: |
           python -c "import hid, serial; print('hidapi + pyserial OK')"
-          python -m py_compile tools/atk_tool.py tools/el15_backup.py tools/el15_flash.py tools/el15_ota.py tools/el15_perf_ab.py tools/el15_ui_capture.py web/ws_bridge.py
+          python -m py_compile tools/atk_tool.py tools/el15_backup.py tools/el15_flash.py tools/el15_ota.py tools/el15_perf_ab.py tools/el15_ui_capture.py tools/el15_web_upload.py tools/test_web_e2e.py web/ws_bridge.py
           python tools/el15_backup.py --mock -o build/mock_backup_win
+          python tools/el15_web_upload.py --pack-only build/el15_console.html.gz web/console.html
           python tools/el15_perf_ab.py --help
           python tools/el15_flash.py probe --dry-run
           python tools/el15_flash.py flash build/el15_dumper.atk --dry-run

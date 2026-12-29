@@ -7,6 +7,57 @@
 
 _Static_assert(sizeof(el15_sess_rec_t) == 24U, "Session record must stay 24 bytes");
 _Static_assert(sizeof(el15_evt_rec_t) == 8U, "Event record must stay 8 bytes");
+_Static_assert(sizeof(el15_web_hdr_t) == 12U, "Web bundle header must stay 12 bytes");
+
+static const char kWebTmpPath[] = "/web/app.tmp";
+static const char kWebBinPath[] = "/web/app.gz";
+
+static __attribute__((noinline)) int xOpenSt(el15_storage_t *psSt, lfs_file_t *psF, const char *pcPath, int iFlags)
+{
+    return lfs_file_opencfg(&psSt->sLfs, psF, pcPath, iFlags, &psSt->sFileCfg);
+}
+
+static __attribute__((noinline)) int xReadAt(el15_storage_t *psSt, const char *pcPath, uint32_t u32Off, void *pvOut, uint32_t u32Len)
+{
+    lfs_file_t sFile;
+    if (xOpenSt(psSt, &sFile, pcPath, LFS_O_RDONLY) != LFS_ERR_OK) return -2;
+    if (u32Off > 0U) (void)lfs_file_seek(&psSt->sLfs, &sFile, (lfs_soff_t)u32Off, LFS_SEEK_SET);
+    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, pvOut, u32Len);
+    (void)lfs_file_close(&psSt->sLfs, &sFile);
+    return (int)xR;
+}
+
+static __attribute__((noinline)) int xWriteFile(el15_storage_t *psSt, const char *pcPath, int iFlags, const void *pvData, uint32_t u32Len)
+{
+    lfs_file_t sFile;
+    if (xOpenSt(psSt, &sFile, pcPath, iFlags) != LFS_ERR_OK) return -2;
+    lfs_ssize_t xW = lfs_file_write(&psSt->sLfs, &sFile, pvData, u32Len);
+    int iCl = lfs_file_close(&psSt->sLfs, &sFile);
+    return (xW == (lfs_ssize_t)u32Len && iCl == LFS_ERR_OK) ? 0 : -3;
+}
+
+static __attribute__((noinline)) int xWriteAtomic(el15_storage_t *psSt, const char *pcTmp, const char *pcDst, const void *pvData, uint32_t u32Len)
+{
+    int iRv = xWriteFile(psSt, pcTmp, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, pvData, u32Len);
+    if (iRv != 0) return iRv;
+    return (lfs_rename(&psSt->sLfs, pcTmp, pcDst) == LFS_ERR_OK) ? 0 : -4;
+}
+
+static void vRefreshWebMeta(el15_storage_t *psSt)
+{
+    psSt->u32WebSize  = 0U;
+    psSt->u32WebCrc32 = 0U;
+    struct lfs_info sInfo;
+    el15_web_hdr_t sHdr;
+    if (lfs_stat(&psSt->sLfs, kWebBinPath, &sInfo) != LFS_ERR_OK || sInfo.type != LFS_TYPE_REG) return;
+    if (xReadAt(psSt, kWebBinPath, 0U, &sHdr, sizeof(sHdr)) == (int)sizeof(sHdr) &&
+        sHdr.u32Magic == el15WEB_MAGIC &&
+        sHdr.u32Size >= 1U && sHdr.u32Size <= el15WEB_MAX_BYTES &&
+        sInfo.size == (lfs_size_t)(sizeof(sHdr) + sHdr.u32Size)) {
+        psSt->u32WebSize  = sHdr.u32Size;
+        psSt->u32WebCrc32 = sHdr.u32Crc32;
+    }
+}
 
 uint8_t u8El15Crc8(const void *pvData, size_t xLen)
 {
@@ -77,6 +128,7 @@ int xEl15StorageMount(el15_storage_t *psSt, const el15_blkdev_t *psDev, bool bFo
     psSt->sCfg.read_buffer    = psSt->au8ReadBuf;
     psSt->sCfg.prog_buffer    = psSt->au8ProgBuf;
     psSt->sCfg.lookahead_buffer = psSt->au8LookBuf;
+    psSt->sFileCfg.buffer       = psSt->au8FileBuf;
 
     int iErr = lfs_mount(&psSt->sLfs, &psSt->sCfg);
     if (iErr != LFS_ERR_OK && bFormatOnErr) {
@@ -89,11 +141,12 @@ int xEl15StorageMount(el15_storage_t *psSt, const el15_blkdev_t *psDev, bool bFo
         return iErr;
     }
     psSt->bMounted = true;
-    (void)lfs_mkdir(&psSt->sLfs, "/cfg");
-    (void)lfs_mkdir(&psSt->sLfs, "/log");
-    (void)lfs_mkdir(&psSt->sLfs, "/ota");
+    static const char *const kDirs[4] = { "/cfg", "/log", "/ota", "/web" };
+    for (uint8_t i = 0U; i < 4U; i++) (void)lfs_mkdir(&psSt->sLfs, kDirs[i]);
+    (void)lfs_remove(&psSt->sLfs, kWebTmpPath); // Clean any power-loss orphan web upload
     psSt->u32SessCount = u32FileRecords(psSt, "/log/session.bin", sizeof(el15_sess_rec_t));
     psSt->u32EvtCount  = u32FileRecords(psSt, "/log/events.bin",  sizeof(el15_evt_rec_t));
+    vRefreshWebMeta(psSt);
     return 0;
 }
 
@@ -107,42 +160,16 @@ void vEl15StorageUnmount(el15_storage_t *psSt)
 
 int xEl15StorageSaveProfiles(el15_storage_t *psSt, const el15_prof_store_t *psProf)
 {
-    if (!psSt || !psSt->bMounted || !bEl15ProfVerify(psProf)) {
-        return -1;
-    }
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
+    if (!psSt || !psSt->bMounted || !bEl15ProfVerify(psProf)) return -1;
     // Atomic write-then-rename for power-loss safety (P2)
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/profiles.tmp",
-                         LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sFc) != LFS_ERR_OK) {
-        return -2;
-    }
-    lfs_ssize_t xW = lfs_file_write(&psSt->sLfs, &sFile, psProf, sizeof(*psProf));
-    int iCl = lfs_file_close(&psSt->sLfs, &sFile);
-    if (xW != (lfs_ssize_t)sizeof(*psProf) || iCl != LFS_ERR_OK) {
-        return -3;
-    }
-    return (lfs_rename(&psSt->sLfs, "/cfg/profiles.tmp", "/cfg/profiles.bin") == LFS_ERR_OK) ? 0 : -4;
+    return xWriteAtomic(psSt, "/cfg/profiles.tmp", "/cfg/profiles.bin", psProf, sizeof(*psProf));
 }
 
 int xEl15StorageLoadProfiles(el15_storage_t *psSt, el15_prof_store_t *psProf)
 {
-    if (!psSt || !psSt->bMounted || !psProf) {
-        return -1;
-    }
+    if (!psSt || !psSt->bMounted || !psProf) return -1;
     el15_prof_store_t sTmp;
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/profiles.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) {
-        return -2;
-    }
-    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, &sTmp, sizeof(sTmp));
-    (void)lfs_file_close(&psSt->sLfs, &sFile);
-    if (xR != (lfs_ssize_t)sizeof(sTmp) || !bEl15ProfVerify(&sTmp)) {
+    if (xReadAt(psSt, "/cfg/profiles.bin", 0U, &sTmp, sizeof(sTmp)) != (int)sizeof(sTmp) || !bEl15ProfVerify(&sTmp)) {
         return -3;
     }
     *psProf = sTmp;
@@ -201,50 +228,16 @@ int xEl15StorageSaveSettings(el15_storage_t *psSt, const el15_settings_t *psCfg)
     if (!psSt || !psSt->bMounted || !psCfg) {
         return -1;
     }
-    el15_settings_t sOut;
-    memset(&sOut, 0, sizeof(sOut));
-    sOut.u32Magic         = el15SETTINGS_MAGIC;
-    sOut.u32Reserved      = 0U;
-    sOut.fOvp_V           = psCfg->fOvp_V;
-    sOut.fOcp_A           = psCfg->fOcp_A;
-    sOut.fOpp_W           = psCfg->fOpp_W;
-    sOut.fOtp_degC        = psCfg->fOtp_degC;
-    sOut.fUvp_V           = psCfg->fUvp_V;
-    sOut.fCurr_A          = psCfg->fCurr_A;
-    sOut.fVolt_V          = psCfg->fVolt_V;
-    sOut.fRes_Ohm         = psCfg->fRes_Ohm;
-    sOut.fPow_W           = psCfg->fPow_W;
-    sOut.fBatt_A          = psCfg->fBatt_A;
-    sOut.fBattCut_V       = psCfg->fBattCut_V;
-    sOut.fDcrI1_A         = psCfg->fDcrI1_A;
-    sOut.fDcrI2_A         = psCfg->fDcrI2_A;
-    sOut.u32DimDelay_ms   = psCfg->u32DimDelay_ms;
-    sOut.u32SleepDelay_ms = psCfg->u32SleepDelay_ms;
-    strncpy(sOut.acBleName, psCfg->acBleName, sizeof(sOut.acBleName) - 1U);
-    sOut.u8UvpEnabled     = psCfg->u8UvpEnabled ? 1U : 0U;
-    sOut.u8ActiveLvl      = psCfg->u8ActiveLvl;
-    sOut.u8DimLvl         = psCfg->u8DimLvl;
-    sOut.u8BtEnabled      = psCfg->u8BtEnabled ? 1U : 0U;
-    sOut.u8RemoteSense    = psCfg->u8RemoteSense ? 1U : 0U;
-    sOut.u8BuzzerLvl      = psCfg->u8BuzzerLvl;
-    sOut.u8BootMode       = psCfg->u8BootMode;
-    sOut.u8BtFailsafeOff  = psCfg->u8BtFailsafeOff ? 1U : 0U;
-    sOut.u32Crc32         = el15_crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
-
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/settings.tmp",
-                         LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sFc) != LFS_ERR_OK) {
-        return -2;
-    }
-    lfs_ssize_t xW = lfs_file_write(&psSt->sLfs, &sFile, &sOut, sizeof(sOut));
-    int iCl = lfs_file_close(&psSt->sLfs, &sFile);
-    if (xW != (lfs_ssize_t)sizeof(sOut) || iCl != LFS_ERR_OK) {
-        return -3;
-    }
-    return (lfs_rename(&psSt->sLfs, "/cfg/settings.tmp", "/cfg/settings.bin") == LFS_ERR_OK) ? 0 : -4;
+    el15_settings_t sOut = *psCfg;
+    sOut.u32Magic        = el15SETTINGS_MAGIC;
+    sOut.u32Reserved     = 0U;
+    sOut.acBleName[sizeof(sOut.acBleName) - 1U] = '\0';
+    sOut.u8UvpEnabled    = sOut.u8UvpEnabled    ? 1U : 0U;
+    sOut.u8BtEnabled     = sOut.u8BtEnabled     ? 1U : 0U;
+    sOut.u8RemoteSense   = sOut.u8RemoteSense   ? 1U : 0U;
+    sOut.u8BtFailsafeOff = sOut.u8BtFailsafeOff ? 1U : 0U;
+    sOut.u32Crc32        = el15_crc32(&sOut, offsetof(el15_settings_t, u32Crc32));
+    return xWriteAtomic(psSt, "/cfg/settings.tmp", "/cfg/settings.bin", &sOut, sizeof(sOut));
 }
 
 int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
@@ -258,15 +251,8 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
     } uBuf;
     memset(&uBuf, 0, sizeof(uBuf));
 
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/cfg/settings.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) {
-        return -2;
-    }
-    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, &uBuf, sizeof(uBuf));
-    (void)lfs_file_close(&psSt->sLfs, &sFile);
+    int xR = xReadAt(psSt, "/cfg/settings.bin", 0U, &uBuf, sizeof(uBuf));
+    if (xR < 0) return -2;
 
     if (xR == (lfs_ssize_t)sizeof(el15_settings_t) && uBuf.sV3.u32Magic == el15SETTINGS_MAGIC) {
         if (el15_crc32(&uBuf.sV3, offsetof(el15_settings_t, u32Crc32)) != uBuf.sV3.u32Crc32) {
@@ -280,34 +266,20 @@ int xEl15StorageLoadSettings(el15_storage_t *psSt, el15_settings_t *psCfg)
         if (el15_crc32(&uBuf.sV2, offsetof(el15_settings_v2_t, u32Crc32)) != uBuf.sV2.u32Crc32) {
             return -4;
         }
+        _Static_assert(offsetof(el15_settings_t, fDcrI2_A) - offsetof(el15_settings_t, fOvp_V) == 12U * sizeof(float), "ELS3 float block");
+        _Static_assert((offsetof(el15_settings_t, u32Crc32) - offsetof(el15_settings_t, u32DimDelay_ms)) ==
+                       (offsetof(el15_settings_v2_t, u32Crc32) - offsetof(el15_settings_v2_t, u32DimDelay_ms)), "ELS2/ELS3 tail layout");
         el15_settings_t sMig;
         memset(&sMig, 0, sizeof(sMig));
-        sMig.u32Magic         = el15SETTINGS_MAGIC;
-        sMig.fOvp_V           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[0]);
-        sMig.fOcp_A           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[1]);
-        sMig.fOpp_W           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[2]);
-        sMig.fOtp_degC        = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[3]);
-        sMig.fUvp_V           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[4]);
-        sMig.fCurr_A          = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[5]);
-        sMig.fVolt_V          = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[6]);
-        sMig.fRes_Ohm         = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[7]);
-        sMig.fPow_W           = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[8]);
-        sMig.fBatt_A          = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[9]);
-        sMig.fBattCut_V       = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[10]);
-        sMig.fDcrI1_A         = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[11]);
-        sMig.fDcrI2_A         = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[12]);
-        sMig.u32DimDelay_ms   = uBuf.sV2.u32DimDelay_ms;
-        sMig.u32SleepDelay_ms = uBuf.sV2.u32SleepDelay_ms;
-        strncpy(sMig.acBleName, uBuf.sV2.acBleName, sizeof(sMig.acBleName) - 1U);
-        sMig.u8UvpEnabled     = uBuf.sV2.u8UvpEnabled;
-        sMig.u8ActiveLvl      = uBuf.sV2.u8ActiveLvl;
-        sMig.u8DimLvl         = uBuf.sV2.u8DimLvl;
-        sMig.u8BtEnabled      = uBuf.sV2.u8BtEnabled;
-        sMig.u8RemoteSense    = uBuf.sV2.u8RemoteSense;
-        sMig.u8BuzzerLvl      = uBuf.sV2.u8BuzzerLvl;
-        sMig.u8BootMode       = uBuf.sV2.u8BootMode;
-        sMig.u8BtFailsafeOff  = uBuf.sV2.u8BtFailsafeOff;
-        sMig.u32Crc32         = el15_crc32(&sMig, offsetof(el15_settings_t, u32Crc32));
+        sMig.u32Magic = el15SETTINGS_MAGIC;
+        float *pfDst = &sMig.fOvp_V;
+        for (uint8_t i = 0U; i < 13U; i++) {
+            pfDst[i] = fIeee754DoubleBitsToFloat(uBuf.sV2.au64Dbl[i]);
+        }
+        memcpy(&sMig.u32DimDelay_ms, &uBuf.sV2.u32DimDelay_ms,
+               offsetof(el15_settings_t, u32Crc32) - offsetof(el15_settings_t, u32DimDelay_ms));
+        sMig.acBleName[sizeof(sMig.acBleName) - 1U] = '\0';
+        sMig.u32Crc32 = el15_crc32(&sMig, offsetof(el15_settings_t, u32Crc32));
         *psCfg = sMig;
         return 0;
     }
@@ -336,11 +308,8 @@ int xEl15StorageAppendSessionBatch(el15_storage_t *psSt, const el15_sess_rec_t *
         if (u32Chunk > u32Space) u32Chunk = u32Space;
 
         lfs_file_t sFile;
-        struct lfs_file_config sFc;
-        memset(&sFc, 0, sizeof(sFc));
-        sFc.buffer = psSt->au8FileBuf;
-        if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/session.bin",
-                             LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &sFc) != LFS_ERR_OK) {
+        if (xOpenSt(psSt, &sFile, "/log/session.bin",
+                    LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND) != LFS_ERR_OK) {
             psSt->u32SessCount = u32FileRecords(psSt, "/log/session.bin", sizeof(el15_sess_rec_t));
             return -2;
         }
@@ -373,26 +342,23 @@ int xEl15StorageAppendSession(el15_storage_t *psSt, el15_sess_rec_t sRec)
 int xEl15StorageReadSession(el15_storage_t *psSt, uint32_t u32Idx, el15_sess_rec_t *psOut)
 {
     if (!psSt || !psSt->bMounted || !psOut || u32Idx >= psSt->u32SessCount) return -1;
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/session.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) return -2;
-    (void)lfs_file_seek(&psSt->sLfs, &sFile, (lfs_soff_t)(u32Idx * sizeof(el15_sess_rec_t)), LFS_SEEK_SET);
-    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, psOut, sizeof(*psOut));
-    (void)lfs_file_close(&psSt->sLfs, &sFile);
-    if (xR != (lfs_ssize_t)sizeof(*psOut)) return -3;
+    if (xReadAt(psSt, "/log/session.bin", u32Idx * (uint32_t)sizeof(el15_sess_rec_t), psOut, sizeof(*psOut)) != (int)sizeof(*psOut)) return -3;
     if (u8El15Crc8(psOut, offsetof(el15_sess_rec_t, u8Crc8)) != psOut->u8Crc8) return -4;
+    return 0;
+}
+
+static __attribute__((noinline)) int xClearLogPair(el15_storage_t *psSt, const char *pcBin, const char *pcOld, uint32_t *pu32Cnt)
+{
+    if (!psSt || !psSt->bMounted) return -1;
+    (void)lfs_remove(&psSt->sLfs, pcBin);
+    (void)lfs_remove(&psSt->sLfs, pcOld);
+    *pu32Cnt = 0U;
     return 0;
 }
 
 int xEl15StorageClearSession(el15_storage_t *psSt)
 {
-    if (!psSt || !psSt->bMounted) return -1;
-    (void)lfs_remove(&psSt->sLfs, "/log/session.bin");
-    (void)lfs_remove(&psSt->sLfs, "/log/session.old");
-    psSt->u32SessCount = 0U;
-    return 0;
+    return xClearLogPair(psSt, "/log/session.bin", "/log/session.old", &psSt->u32SessCount);
 }
 
 int xEl15StorageAppendEvent(el15_storage_t *psSt, uint32_t u32Time_ms, int16_t i16Code, uint16_t u16FaultMask)
@@ -403,15 +369,7 @@ int xEl15StorageAppendEvent(el15_storage_t *psSt, uint32_t u32Time_ms, int16_t i
         psSt->u32EvtCount = 0U;
     }
     el15_evt_rec_t sEv = { u32Time_ms, i16Code, u16FaultMask };
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/events.bin",
-                         LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &sFc) != LFS_ERR_OK) return -2;
-    lfs_ssize_t xW = lfs_file_write(&psSt->sLfs, &sFile, &sEv, sizeof(sEv));
-    int iCl = lfs_file_close(&psSt->sLfs, &sFile);
-    if (xW != (lfs_ssize_t)sizeof(sEv) || iCl != LFS_ERR_OK) return -3;
+    if (xWriteFile(psSt, "/log/events.bin", LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &sEv, sizeof(sEv)) != 0) return -3;
     psSt->u32EvtCount++;
     return 0;
 }
@@ -419,22 +377,105 @@ int xEl15StorageAppendEvent(el15_storage_t *psSt, uint32_t u32Time_ms, int16_t i
 int xEl15StorageReadEvent(el15_storage_t *psSt, uint32_t u32Idx, el15_evt_rec_t *psOut)
 {
     if (!psSt || !psSt->bMounted || !psOut || u32Idx >= psSt->u32EvtCount) return -1;
-    lfs_file_t sFile;
-    struct lfs_file_config sFc;
-    memset(&sFc, 0, sizeof(sFc));
-    sFc.buffer = psSt->au8FileBuf;
-    if (lfs_file_opencfg(&psSt->sLfs, &sFile, "/log/events.bin", LFS_O_RDONLY, &sFc) != LFS_ERR_OK) return -2;
-    (void)lfs_file_seek(&psSt->sLfs, &sFile, (lfs_soff_t)(u32Idx * sizeof(el15_evt_rec_t)), LFS_SEEK_SET);
-    lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, psOut, sizeof(*psOut));
-    (void)lfs_file_close(&psSt->sLfs, &sFile);
-    return (xR == (lfs_ssize_t)sizeof(*psOut)) ? 0 : -3;
+    return (xReadAt(psSt, "/log/events.bin", u32Idx * (uint32_t)sizeof(el15_evt_rec_t), psOut, sizeof(*psOut)) == (int)sizeof(*psOut)) ? 0 : -3;
 }
 
 int xEl15StorageClearEvents(el15_storage_t *psSt)
 {
-    if (!psSt || !psSt->bMounted) return -1;
-    (void)lfs_remove(&psSt->sLfs, "/log/events.bin");
-    (void)lfs_remove(&psSt->sLfs, "/log/events.old");
-    psSt->u32EvtCount = 0U;
+    return xClearLogPair(psSt, "/log/events.bin", "/log/events.old", &psSt->u32EvtCount);
+}
+
+void vEl15StorageWebAbort(el15_storage_t *psSt)
+{
+    if (!psSt) return;
+    if (psSt->bMounted) {
+        (void)lfs_remove(&psSt->sLfs, kWebTmpPath);
+    }
+    psSt->bWebStaging = false;
+    psSt->u32WebGot   = 0U;
+}
+
+int xEl15StorageWebBegin(el15_storage_t *psSt, uint32_t u32Size, uint32_t u32Crc32)
+{
+    if (!psSt || !psSt->bMounted || u32Size > el15WEB_MAX_BYTES) return -1;
+    vEl15StorageWebAbort(psSt);
+    if (u32Size == 0U) {
+        if (u32Crc32 != 0U) return -2;
+        (void)lfs_remove(&psSt->sLfs, kWebBinPath);
+        psSt->u32WebSize  = 0U;
+        psSt->u32WebCrc32 = 0U;
+        return 0;
+    }
+    el15_web_hdr_t sHdr = { el15WEB_MAGIC, u32Size, u32Crc32 };
+    if (xWriteFile(psSt, kWebTmpPath, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sHdr, sizeof(sHdr)) != 0) {
+        vEl15StorageWebAbort(psSt);
+        return -4;
+    }
+    psSt->u32WebExpSize = u32Size;
+    psSt->u32WebExpCrc  = u32Crc32;
+    psSt->u32WebGot     = 0U;
+    psSt->bWebStaging   = true;
     return 0;
+}
+
+int xEl15StorageWebWrite(el15_storage_t *psSt, const uint8_t *pu8Data, uint32_t u32Len)
+{
+    if (!psSt || !psSt->bMounted || !psSt->bWebStaging || !pu8Data || u32Len == 0U) return -1;
+    if (u32Len > (psSt->u32WebExpSize - psSt->u32WebGot) ||
+        xWriteFile(psSt, kWebTmpPath, LFS_O_WRONLY | LFS_O_APPEND, pu8Data, u32Len) != 0) {
+        vEl15StorageWebAbort(psSt);
+        return -4;
+    }
+    psSt->u32WebGot += u32Len;
+    return 0;
+}
+
+int xEl15StorageWebFinish(el15_storage_t *psSt)
+{
+    if (!psSt || !psSt->bMounted || !psSt->bWebStaging) return -1;
+    if (psSt->u32WebGot != psSt->u32WebExpSize) {
+        vEl15StorageWebAbort(psSt);
+        return -2;
+    }
+    lfs_file_t sFile;
+    if (xOpenSt(psSt, &sFile, kWebTmpPath, LFS_O_RDONLY) != LFS_ERR_OK) {
+        vEl15StorageWebAbort(psSt);
+        return -3;
+    }
+    (void)lfs_file_seek(&psSt->sLfs, &sFile, (lfs_soff_t)sizeof(el15_web_hdr_t), LFS_SEEK_SET);
+    uint8_t  au8Buf[128];
+    uint32_t u32Total = 0U;
+    uint32_t u32Crc   = 0xFFFFFFFFUL;
+    for (;;) {
+        lfs_ssize_t xR = lfs_file_read(&psSt->sLfs, &sFile, au8Buf, sizeof(au8Buf));
+        if (xR <= 0) {
+            if (xR < 0) u32Total = 0U;
+            break;
+        }
+        u32Crc    = el15_crc32_step(u32Crc, au8Buf, (size_t)xR);
+        u32Total += (uint32_t)xR;
+    }
+    (void)lfs_file_close(&psSt->sLfs, &sFile);
+    if (u32Total != psSt->u32WebExpSize || (~u32Crc) != psSt->u32WebExpCrc ||
+        lfs_rename(&psSt->sLfs, kWebTmpPath, kWebBinPath) != LFS_ERR_OK) {
+        vEl15StorageWebAbort(psSt);
+        return -4;
+    }
+    psSt->u32WebSize  = psSt->u32WebExpSize;
+    psSt->u32WebCrc32 = psSt->u32WebExpCrc;
+    psSt->bWebStaging = false;
+    return 0;
+}
+
+int xEl15StorageWebRead(el15_storage_t *psSt, uint32_t u32Off, uint8_t *pu8Out, uint32_t u32Len)
+{
+    if (!psSt || !psSt->bMounted || !pu8Out || u32Len == 0U ||
+        psSt->u32WebSize == 0U || u32Off >= psSt->u32WebSize) {
+        return -1;
+    }
+    uint32_t u32Avail = psSt->u32WebSize - u32Off;
+    if (u32Len > u32Avail) u32Len = u32Avail;
+    if (u32Len > el15WEB_READ_MAX) u32Len = el15WEB_READ_MAX;
+    int iR = xReadAt(psSt, kWebBinPath, (uint32_t)sizeof(el15_web_hdr_t) + u32Off, pu8Out, u32Len);
+    return (iR == (int)u32Len) ? iR : -3;
 }
