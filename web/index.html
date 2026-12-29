@@ -60,7 +60,7 @@ a{color:var(--cy)}
 const $ = id => document.getElementById(id);
 const FFF0 = 0xfff0, FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
 // P1 BLE command blocklist enforced per semicolon-delimited segment before wire TX
-const BLE_BLOCK = /^\s*:?(?:SYST(?:EM)?:(?:DIAG|OTA|DFU|WEB:(?:BEG|DAT|FIN|CLE))|DIAG(?:NOSTIC)?\b)/i;
+const BLE_BLOCK = /^\s*:?(?:SYST(?:EM)?:)?(?:DIAG|OTA|DFU|WEB:(?:BEG|DAT|FIN|CLE))/i;
 const isBleBlocked = cmd => String(cmd || '').split(';').some(seg => BLE_BLOCK.test(seg));
 let tr = 'none', ok = false, bleDev = null, bleTx = null, bleRx = null, sPort = null, sWr = null, sRd = null, ws = null;
 let rxBuf = '', q = [], busy = false, cur = null, childReady = false, connInfo = '';
@@ -140,6 +140,20 @@ function postChild(msg) {
   const fr = $('app');
   if (fr.contentWindow) fr.contentWindow.postMessage({ el15: 1, ...msg }, '*');
 }
+async function emergencyOff(replyId) {
+  if (!ok) return;
+  abortQ('Emergency OFF');
+  busy = true;
+  let err = null;
+  for (let k = 0; k < 2; k++) {
+    try { await wireWrite('INP OFF'); err = null; break; }
+    catch (e) { err = e; if (!k) await new Promise(r => setTimeout(r, 30)); }
+  }
+  busy = false;
+  postChild({ type: 'estopped' });
+  if (replyId != null) postChild(err ? { type: 'reply', id: replyId, err: err.message } : { type: 'reply', id: replyId, data: '' });
+  pump();
+}
 function mountConsole(htmlOrNull) {
   $('prog').style.display = 'none';
   $('welcome').style.display = 'none';
@@ -181,8 +195,10 @@ async function loadBundle() {
     while (off < size) {
       const want = Math.min(256, size - off);
       const hex = await scpi(`SYST:WEB:READ? ${off},${want}`, true, false, 3000);
-      const chunk = hexToBytes(hex.trim());
-      if (!chunk.length) throw new Error('Empty chunk');
+      const hx = hex.trim();
+      if (!hx || (hx.length & 1) || !/^[0-9a-fA-F]+$/.test(hx)) throw new Error('Bad hex');
+      const chunk = hexToBytes(hx);
+      if (off + chunk.length > size) throw new Error('Chunk overrun');
       buf.set(chunk, off);
       off += chunk.length;
       const pct = Math.round((off * 100) / size);
@@ -274,7 +290,7 @@ $('bConn').onclick = () => {
   }
 };
 $('bDisc').onclick = () => disconnect('Disconnected');
-$('bEstop').onclick = () => { if (ok) scpi('INP OFF', false, true, 1500).catch(() => {}); };
+$('bEstop').onclick = () => emergencyOff(null);
 
 window.addEventListener('message', async ev => {
   const fr = $('app');
@@ -287,7 +303,7 @@ window.addEventListener('message', async ev => {
   } else if (m.type === 'disconnect') {
     disconnect('Disconnected');
   } else if (m.type === 'estop') {
-    if (ok) scpi('INP OFF', false, true, 1500).then(() => postChild({ type: 'reply', id: m.id, data: '' })).catch(e => postChild({ type: 'reply', id: m.id, err: e.message }));
+    emergencyOff(m.id);
   } else if (m.type === 'scpi') {
     const cmd = String(m.cmd || '');
     if (tr === 'ble' && isBleBlocked(cmd)) {

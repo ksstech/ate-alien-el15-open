@@ -2876,6 +2876,26 @@ static void test_web_bundle_hosting(void)
     assert(!sSt.bWebStaging && sSt.u32WebSize == sizeof(au8Payload) && sSt.u32WebCrc32 == u32Crc);
     assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
 
+    // 6b. W-F5: SYST:DIAG OFF and 5-min DIAG timeout both clean orphan /web/app.tmp & reset bWebStaging
+    exec_scpi_ch(0, "SYST:WEB:BEG 32,\"11223344\"");
+    exec_scpi_ch(0, "SYST:WEB:DATA \"AABBCCDD\"");
+    assert(sSt.bWebStaging && lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) == LFS_ERR_OK);
+    exec_scpi_ch(0, "SYST:DIAG OFF");
+    assert(!sSt.bWebStaging && lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) != LFS_ERR_OK);
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
+
+    exec_scpi_ch(0, "SYST:DIAG ON");
+    vEl15ScpiTick(5000U);
+    exec_scpi_ch(0, "SYST:WEB:BEG 32,\"11223344\"");
+    exec_scpi_ch(0, "SYST:WEB:DATA \"AABBCCDD\"");
+    assert(sSt.bWebStaging && lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) == LFS_ERR_OK);
+    vEl15ScpiTick(6000U);
+    vEl15ScpiTick(306000U);
+    assert(!g_ctrl.diag_unlocked && !sSt.bWebStaging);
+    assert(lfs_stat(&sSt.sLfs, "/web/app.tmp", &sInf) != LFS_ERR_OK);
+    assert(strcmp(exec_scpi_ch(0, "SYST:WEB:INFO?"), acExpInfo) == 0);
+    exec_scpi_ch(0, "SYST:DIAG ON");
+
     // 7. Clear via SYST:WEB:BEG 0,"0"
     exec_scpi_ch(0, "SYST:WEB:BEG 0,\"0\"");
     assert(xScpiErrPop(0, &iCode, acMsg, sizeof(acMsg)) == 0);

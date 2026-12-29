@@ -388,7 +388,7 @@ int xEl15StorageClearEvents(el15_storage_t *psSt)
 void vEl15StorageWebAbort(el15_storage_t *psSt)
 {
     if (!psSt) return;
-    if (psSt->bMounted) {
+    if (psSt->bMounted && psSt->bWebStaging) {
         (void)lfs_remove(&psSt->sLfs, kWebTmpPath);
     }
     psSt->bWebStaging = false;
@@ -407,6 +407,7 @@ int xEl15StorageWebBegin(el15_storage_t *psSt, uint32_t u32Size, uint32_t u32Crc
         return 0;
     }
     el15_web_hdr_t sHdr = { el15WEB_MAGIC, u32Size, u32Crc32 };
+    psSt->bWebStaging = true;
     if (xWriteFile(psSt, kWebTmpPath, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &sHdr, sizeof(sHdr)) != 0) {
         vEl15StorageWebAbort(psSt);
         return -4;
@@ -414,7 +415,6 @@ int xEl15StorageWebBegin(el15_storage_t *psSt, uint32_t u32Size, uint32_t u32Crc
     psSt->u32WebExpSize = u32Size;
     psSt->u32WebExpCrc  = u32Crc32;
     psSt->u32WebGot     = 0U;
-    psSt->bWebStaging   = true;
     return 0;
 }
 

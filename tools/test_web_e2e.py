@@ -51,8 +51,52 @@ def static_web_checks() -> tuple[bytes, int]:
     for forbidden in ("SYST:OTA", "SYST:DFU", "SYST:WEB:BEG", "SYST:WEB:DATA", "SYST:WEB:FIN"):
         assert forbidden not in console_txt, f"console.html must not contain {forbidden}"
 
-    # P1: index.html must enforce BLE blocklist across semicolon-separated segments
+    # W-F1: Verify console.html FLTS bitmask matches core/el15_safety.h verbatim
+    safety_txt = open(os.path.join(ROOT, "core", "el15_safety.h"), "r", encoding="utf-8").read()
+    hdr_flts = [
+        (1 << int(bit), name)
+        for name, bit in re.findall(r"EL15_FLT_([A-Z0-9_]+)\s*=\s*\(1U\s*<<\s*(\d+)\)", safety_txt)
+    ]
+    assert len(hdr_flts) == 10, f"Expected 10 EL15_FLT_* bits, found {len(hdr_flts)}"
+    m_flts = re.search(r"const\s+FLTS\s*=\s*\[([^\n]+)\];", console_txt)
+    assert m_flts, "console.html: FLTS table not found"
+    js_flts = [(int(b), n) for b, n in re.findall(r"\[(\d+),\s*'([A-Z0-9_]+)'\]", m_flts.group(1))]
+    assert js_flts == hdr_flts, f"FLTS mismatch: console={js_flts} vs safety.h={hdr_flts}"
+
+    # W-F4: Verify BLE_BLOCK regex blocks direct, semicolon-smuggled, and relative-chain commands
     assert "BLE_BLOCK" in index_txt and "split(';')" in index_txt
+    m_blk = re.search(r"const\s+BLE_BLOCK\s*=\s*/(.+)/i;", index_txt)
+    assert m_blk, "index.html: BLE_BLOCK regex not found"
+    ble_re = re.compile(m_blk.group(1), re.IGNORECASE)
+    is_blocked = lambda cmd: any(ble_re.search(seg) for seg in cmd.split(";"))
+    for bad_cmd in (
+        "SYST:DIAG ON",
+        "SYST:OTA:BEG 1024,\"0\"",
+        "SYST:DFU",
+        "SYST:WEB:BEG 16,\"12345678\"",
+        "MEAS:VOLT?;SYST:DFU",
+        "SYST:ERR?;WEB:BEG 16,\"12345678\"",
+        "SYST:ERR?;OTA:BEG 1024,\"0\"",
+        "SYST:ERR?;DFU",
+        "SYST:ERR?;DIAG ON",
+        "DIAG:HW?",
+    ):
+        assert is_blocked(bad_cmd), f"BLE_BLOCK failed to block {bad_cmd!r}"
+    for ok_cmd in (
+        "*IDN?",
+        "INP OFF",
+        "SYST:WEB:INFO?",
+        "SYST:WEB:READ? 0,256",
+        "SYST:COMM:BT:FAIL?",
+        "SYST:ERR?;WEB:INFO?",
+        "DATA:LOG:COUN?",
+    ):
+        assert not is_blocked(ok_cmd), f"BLE_BLOCK falsely blocked {ok_cmd!r}"
+
+    # W-F5: Verify loader hex/overrun validation and profile name sanitization
+    assert "Bad hex" in index_txt and "Chunk overrun" in index_txt
+    assert "replace(/[\"\\r\\n;]/g" in console_txt
+
     assert 'sandbox="allow-scripts' in index_txt
     assert "DecompressionStream" in index_txt
     assert "serviceWorker" in index_txt

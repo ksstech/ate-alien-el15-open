@@ -136,11 +136,18 @@ void vEl15ScpiClearOtaCommitReq(void)
     s_sEnv.bOtaCommitReq = false;
 }
 
+static __attribute__((noinline)) void vDiagLockCleanup(void)
+{
+    s_bDiagPrev             = false;
+    s_bDiagActivity         = false;
+    s_sEnv.i8FanPwmOverride = -1;
+    vEl15StorageWebAbort(s_sEnv.psStorage);
+}
+
 void vEl15ScpiTick(uint32_t u32Now_ms)
 {
     if (!s_ctrl || !s_ctrl->diag_unlocked) {
-        s_bDiagPrev     = false;
-        s_bDiagActivity = false;
+        if (s_bDiagPrev) vDiagLockCleanup();
         return;
     }
     if (!s_bDiagPrev || s_bDiagActivity) {
@@ -148,9 +155,8 @@ void vEl15ScpiTick(uint32_t u32Now_ms)
         s_bDiagActivity  = false;
         s_u32DiagLast_ms = u32Now_ms;
     } else if ((uint32_t)(u32Now_ms - s_u32DiagLast_ms) >= el15DIAG_TIMEOUT_MS) {
-        s_ctrl->diag_unlocked   = false;
-        s_bDiagPrev             = false;
-        s_sEnv.i8FanPwmOverride = -1;
+        s_ctrl->diag_unlocked = false;
+        vDiagLockCleanup();
     }
 }
 
@@ -173,9 +179,7 @@ static void cb_rst(void)
     if (s_ctrl) {
         el15_ctrl_reset(s_ctrl);
     }
-    if (s_sEnv.psStorage) {
-        vEl15StorageWebAbort(s_sEnv.psStorage);
-    }
+    vEl15StorageWebAbort(s_sEnv.psStorage);
     s_i8LockOwner           = -1;
     s_sEnv.i8FanPwmOverride = -1;
     s_sEnv.bOtaCommitReq    = false;
@@ -644,9 +648,7 @@ static int cmd_diag_set(scpi_t *c, const scpi_val_t *v, int n)
     if (s_ctrl->diag_unlocked) {
         s_bDiagActivity = true;
     } else {
-        s_bDiagPrev             = false;
-        s_bDiagActivity         = false;
-        s_sEnv.i8FanPwmOverride = -1;
+        vDiagLockCleanup();
     }
     return 0;
 }

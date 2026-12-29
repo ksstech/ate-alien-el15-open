@@ -273,8 +273,10 @@ a{color:var(--cy)}
 const $ = id => document.getElementById(id);
 const IN_IFRAME = window.parent && window.parent !== window;
 const FFF0 = 0xfff0, FFF1 = '0000fff1-0000-1000-8000-00805f9b34fb', FFF3 = '0000fff3-0000-1000-8000-00805f9b34fb';
-const FLTS = [[1,'OVP'],[2,'OCP'],[4,'OPP'],[8,'OTP'],[16,'UVP'],[32,'REV'],[64,'EXT'],[128,'NTC']];
-let trKind = 'none', connected = false, loadOn = false, btFail = 1, activeMode = 'FIX', activeFunc = 'CURR';
+const FLTS = [[1,'OVP'],[2,'OCP'],[8,'OPP'],[16,'OTP'],[512,'UVP'],[1024,'REV'],[2048,'LEAK'],[4096,'SUP_UV'],[8192,'NTC'],[16384,'EXT_IC']];
+const UNITS = { CURR: 'A', VOLT: 'V', RES: 'Ω', POW: 'W' };
+const fixVals = { CURR: 0.5, VOLT: 60, RES: 7500, POW: 0 };
+let trKind = 'none', connected = false, loadOn = false, btFail = 1, activeMode = 'FIX', activeFunc = 'CURR', onModalSeq = 0;
 let bleDev = null, bleTx = null, bleRx = null, serPort = null, serWr = null, serRd = null, ws = null;
 let rxBuf = '', q = [], busy = false, curJob = null, pollTmr = null, msgSeq = 0;
 const pmWait = new Map();
@@ -307,9 +309,11 @@ function setConnUI(ok, info) {
   } else if (info) $('idn').textContent = info;
 }
 
-// --- Serialized SCPI Queue with Priority Emergency OFF ---
+// --- Serialized SCPI Queue with Preemptive Emergency OFF ---
 function abortQueue(reason) {
   if (curJob) { clearTimeout(curJob.t); curJob.rej(new Error(reason)); curJob = null; }
+  for (const [, j] of pmWait) { clearTimeout(j.t); j.rej(new Error(reason)); }
+  pmWait.clear();
   while (q.length) { const j = q.shift(); j.rej(new Error(reason)); }
   busy = false;
 }
@@ -380,13 +384,29 @@ function execScpi(cmd, expect, prio = false, ms = 2000) {
 const send = cmd => execScpi(cmd, false);
 const query = (cmd, ms = 2000) => execScpi(cmd, true, false, ms);
 
-// P1 Emergency OFF — jumps ahead of queue, zero confirmation delay
+// P1 Emergency OFF — immediately preempts in-flight queries and transmits on wire with zero wait
 function emergencyOff() {
-  if (!connected) return;
-  if (IN_IFRAME) window.parent.postMessage({ el15: 1, type: 'estop', id: ++msgSeq, cmd: 'INP OFF', expect: false }, '*');
-  else execScpi('INP OFF', false, true, 1500).catch(() => {});
+  onModalSeq++;
+  $('onModal').classList.remove('show');
   loadOn = false;
   $('pState').textContent = 'OFF'; $('pState').className = 'pill off';
+  if (!connected) return;
+  abortQueue('Emergency OFF');
+  if (IN_IFRAME) {
+    log('→ INP OFF [ESTOP]');
+    window.parent.postMessage({ el15: 1, type: 'estop', id: ++msgSeq, cmd: 'INP OFF', expect: false }, '*');
+    return;
+  }
+  busy = true;
+  (async () => {
+    log('→ INP OFF [ESTOP]');
+    for (let k = 0; k < 2; k++) {
+      try { await rawWrite('INP OFF'); break; }
+      catch (e) { if (!k) await new Promise(r => setTimeout(r, 30)); else log('ESTOP err: ' + e.message); }
+    }
+    busy = false;
+    pump();
+  })();
 }
 
 // --- Direct Standalone Transports ---
@@ -469,18 +489,33 @@ async function disconnect(msg) {
 async function syncConfig() {
   try {
     const idn = await query('*IDN?'); $('idn').textContent = idn;
-    activeMode = await query('FUNC:MODE?');
-    activeFunc = await query('FUNC?');
+    activeMode = (await query('FUNC:MODE?')).trim();
+    activeFunc = (await query('FUNC?')).trim();
     $('fSel').value = activeFunc;
     $('pMode').textContent = activeMode === 'FIX' ? activeFunc : activeMode;
+    for (const fn of ['CURR', 'VOLT', 'RES', 'POW']) {
+      const v = parseFloat(await query(fn + '?'));
+      if (Number.isFinite(v)) fixVals[fn] = v;
+    }
+    $('fVal').value = fixVals[activeFunc] ?? 0;
+    $('bCurr').value = parseFloat(await query('BATT:LEV?')) || 0;
+    $('bCut').value = parseFloat(await query('BATT:CUT?')) || 0;
+    $('dI1').value = parseFloat(await query('DCR:I1?')) || 0;
+    $('dI2').value = parseFloat(await query('DCR:I2?')) || 0;
+    $('trMode').value = (await query('TRAN:MODE?')).trim() || 'CONT';
+    $('trA').value = parseFloat(await query('TRAN:ALEV?')) || 0;
+    $('trB').value = parseFloat(await query('TRAN:BLEV?')) || 0;
+    $('trF').value = parseFloat(await query('TRAN:FREQ?')) || 0;
+    $('trD').value = parseFloat(await query('TRAN:DCYC?')) || 0;
+    $('trW').value = parseFloat(await query('TRAN:PWID?')) || 0;
     $('pOvp').value = parseFloat(await query('VOLT:PROT?')) || 62;
     $('pOcp').value = parseFloat(await query('CURR:PROT?')) || 12.5;
     $('pOpp').value = parseFloat(await query('POW:PROT?')) || 153;
     $('pOtp').value = parseFloat(await query('SYST:TEMP:PROT?')) || 85;
     $('pUvp').value = parseFloat(await query('VOLT:OFF?')) || 0;
-    const sns = await query('VOLT:SENS?');
+    const sns = (await query('VOLT:SENS?')).trim();
     $('sSense').value = sns; $('pSense').textContent = sns === 'EXT' ? '4W' : '2W';
-    btFail = (await query('SYST:COMM:BT:FAIL?')) === '1' ? 1 : 0;
+    btFail = (await query('SYST:COMM:BT:FAIL?')).trim() === '1' ? 1 : 0;
     $('sFail').value = String(btFail);
     updateBtFailUI();
     await pullList();
@@ -669,21 +704,61 @@ $('bConn').onclick = () => {
   else if (v === 'serial') connectSerial();
   else connectWs();
 };
+$('fSel').onchange = () => { const fn = $('fSel').value; if (fixVals[fn] != null) $('fVal').value = fixVals[fn]; };
 $('bDisc').onclick = () => disconnect('Disconnected');
 $('bEstop').onclick = emergencyOff;
-$('bOn').onclick = () => {
+$('bOn').onclick = async () => {
   if (!connected) return;
-  const m = $('pMode').textContent, ovp = $('pOvp').value, ocp = $('pOcp').value, opp = $('pOpp').value;
-  let det = `Setpoint: ${$('fVal').value} (${$('fSel').value})`;
-  if (activeMode === 'BATT') det = `BATT: ${$('bCurr').value} A · Cutoff ${$('bCut').value} V`;
-  else if (activeMode === 'DCR') det = `DCR: I1 ${$('dI1').value} A / I2 ${$('dI2').value} A`;
-  else if (activeMode === 'TRAN') det = `TRAN ${$('trMode').value}: ${$('trA').value} A ↔ ${$('trB').value} A`;
-  else if (activeMode === 'LIST') det = `LIST: ${$('lCnt').value} steps · Rep ${$('lRep').value} · Tim ${$('sTim').value} s`;
-  $('onSum').textContent = `Mode: ${m}\n${det}\nLimits: OVP ${ovp}V · OCP ${ocp}A · OPP ${opp}W`;
+  const tok = ++onModalSeq;
+  $('bOnConfirm').disabled = true;
+  $('onSum').textContent = 'Reading live settings from EL15...';
   $('onModal').classList.add('show');
+  try {
+    const md = (await query('FUNC:MODE?')).trim();
+    const fn = (await query('FUNC?')).trim();
+    const ovp = (await query('VOLT:PROT?')).trim();
+    const ocp = (await query('CURR:PROT?')).trim();
+    const opp = (await query('POW:PROT?')).trim();
+    let det = '';
+    if (md === 'FIX') {
+      const sp = (await query(fn + '?')).trim();
+      const v = parseFloat(sp);
+      if (Number.isFinite(v)) fixVals[fn] = v;
+      $('fSel').value = fn; $('fVal').value = sp;
+      det = `Setpoint: ${sp} ${UNITS[fn] || ''} (${fn})`;
+    } else if (md === 'BATT') {
+      const lev = (await query('BATT:LEV?')).trim(), cut = (await query('BATT:CUT?')).trim();
+      $('bCurr').value = lev; $('bCut').value = cut;
+      det = `BATT: ${lev} A · Cutoff ${cut} V`;
+    } else if (md === 'DCR') {
+      const i1 = (await query('DCR:I1?')).trim(), i2 = (await query('DCR:I2?')).trim();
+      $('dI1').value = i1; $('dI2').value = i2;
+      det = `DCR: I1 ${i1} A / I2 ${i2} A`;
+    } else if (md === 'TRAN') {
+      const tm = (await query('TRAN:MODE?')).trim(), aL = (await query('TRAN:ALEV?')).trim(), bL = (await query('TRAN:BLEV?')).trim();
+      const fr = (await query('TRAN:FREQ?')).trim(), dc = (await query('TRAN:DCYC?')).trim(), pw = (await query('TRAN:PWID?')).trim();
+      $('trMode').value = tm; $('trA').value = aL; $('trB').value = bL; $('trF').value = fr; $('trD').value = dc; $('trW').value = pw;
+      det = `TRAN ${tm}: ${aL} A ↔ ${bL} A (${fr} Hz)`;
+    } else if (md === 'LIST') {
+      const cnt = (await query('LIST:COUN?')).trim(), rep = (await query('LIST:REP?')).trim(), tim = (await query('SOUR:TIM?')).trim();
+      $('lCnt').value = cnt; $('lRep').value = rep; $('sTim').value = tim;
+      det = `LIST: ${cnt} steps · Rep ${rep} · Tim ${tim} s`;
+    }
+    if (tok !== onModalSeq || !$('onModal').classList.contains('show')) return;
+    activeMode = md; activeFunc = fn;
+    $('pMode').textContent = md === 'FIX' ? fn : md;
+    $('pOvp').value = ovp; $('pOcp').value = ocp; $('pOpp').value = opp;
+    $('onSum').textContent = `Mode: ${md === 'FIX' ? fn : md}\n${det}\nLimits: OVP ${ovp}V · OCP ${ocp}A · OPP ${opp}W`;
+    $('bOnConfirm').disabled = false;
+  } catch (e) {
+    if (tok !== onModalSeq) return;
+    $('onSum').textContent = `Error reading live settings: ${e.message}\nCannot confirm LOAD ON.`;
+    $('bOnConfirm').disabled = true;
+  }
 };
-$('bOnCancel').onclick = () => $('onModal').classList.remove('show');
+$('bOnCancel').onclick = () => { onModalSeq++; $('onModal').classList.remove('show'); };
 $('bOnConfirm').onclick = async () => {
+  onModalSeq++;
   $('onModal').classList.remove('show');
   await send('INP ON').catch(() => {});
 };
@@ -692,6 +767,7 @@ $('bEnFail').onclick = async () => { await send('SYST:COMM:BT:FAIL 1'); btFail =
 $('bFixApply').onclick = async () => {
   const fn = $('fSel').value, val = $('fVal').value;
   await send('FUNC:MODE FIX'); await send('FUNC ' + fn); await send(fn + ' ' + val);
+  const num = parseFloat(val); if (Number.isFinite(num)) fixVals[fn] = num;
   activeMode = 'FIX'; activeFunc = fn; $('pMode').textContent = fn;
 };
 $('bBattApply').onclick = async () => {
@@ -747,7 +823,7 @@ $('bSysApply').onclick = async () => {
 $('bSync').onclick = syncConfig;
 $('bPrLoad').onclick = async () => { await send('PROF:LOAD ' + $('prSlot').value); await syncConfig(); };
 $('bPrSave').onclick = async () => {
-  const nm = $('prName').value.trim();
+  const nm = $('prName').value.trim().replace(/["\r\n;]/g, '');
   await send(nm ? `PROF:SAV ${$('prSlot').value},"${nm}"` : `PROF:SAV ${$('prSlot').value}`);
   $('prOut').textContent = await query('PROF:LIST?');
 };
@@ -782,6 +858,13 @@ if (IN_IFRAME) {
       trKind = m.transport || 'ble';
       setConnUI(!!m.connected, m.info);
       if (m.connected) postConnect();
+    } else if (m.type === 'estopped') {
+      onModalSeq++;
+      $('onModal').classList.remove('show');
+      loadOn = false;
+      $('pState').textContent = 'OFF'; $('pState').className = 'pill off';
+      abortQueue('Emergency OFF');
+      log('⚠ EMERGENCY LOAD OFF');
     } else if (m.type === 'reply') {
       const j = pmWait.get(m.id);
       if (j) {
