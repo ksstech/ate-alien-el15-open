@@ -17,7 +17,7 @@
 | Command | Form | Response / Action | Errors |
 |---|---|---|---|
 | `*IDN?` | query | `ALIENTEK,EL15-OPEN,<factory_serial>,<version>-HW<rev>` | — |
-| `*RST` | set | Forces Load OFF (P1), resets mode (`CC`), setpoints (`0 A / 60 V / 7500 Ω / 0 W`), protection defaults, `Ah/Wh/elapsed`, re-locks `SYST:DIAG` (`0`), unlocks panel; preserves error queue, ESR, ESE, SRE, and saved NVS profiles | — |
+| `*RST` | set | Forces Load OFF (P1), resets mode (`CC`), setpoints (`0 A / 60 V / 7500 Ω / 0 W`), volatile `TRAN`/`LIST`/`TIMer` working state, protection defaults, `Ah/Wh/elapsed`, re-locks `SYST:DIAG` (`0`), unlocks panel; preserves error queue, ESR, ESE, SRE, and saved NVS files (`/cfg/settings.bin`, `/cfg/profiles.bin`, `/cfg/seq.bin`) | — |
 | `*CLS` | set | Clears channel error queue, ESR, OPER/QUES event registers, and latched safety faults (if physical fault cleared) | — |
 | `*ESE <0..255>` / `?` | set / query | Standard Event Status Enable register | `-222` |
 | `*ESR?` | query | Standard Event Status Register (read & clear) | — |
@@ -67,19 +67,19 @@
 | `[SOURce:]BATTery:CUToff` | `0.1..60.0 V` (`MIN\|MAX\|DEF` = `0.1\|60\|3.0`) | Set/query battery auto-stop cutoff voltage | `-222` |
 | `[SOURce:]DCR:I1` | `0.05..12.0 A` (`MIN\|MAX\|DEF` = `0.05\|12\|0.5`) | Set/query DCR low pulse step current `I1` | `-222` |
 | `[SOURce:]DCR:I2` | `0.05..12.0 A` (`MIN\|MAX\|DEF` = `0.05\|12\|0.5`) | Set/query DCR high pulse step current `I2` | `-222` |
-| `[SOURce:]TRANsient:MODE <CONT\|PULS\|TOGG>` / `?` | `CONT \| PULS \| TOGG` | Set/query dynamic transient mode (Continuous square wave, Triggered one-shot Pulse, Triggered Toggle; forces Load OFF on change) | `-224` |
-| `[SOURce:]TRANsient:ALEVel` | `0.0..12.0 A` (`MIN\|MAX\|DEF` = `0\|12\|0.1`) | Set/query transient base Level A current (both A and B precompute on the same current bank so `TMR5` ISR never switches `PA1` mid-pulse) | `-222` |
-| `[SOURce:]TRANsient:BLEVel` | `0.0..12.0 A` (`MIN\|MAX\|DEF` = `0\|12\|1.0`) | Set/query transient pulse Level B current (`INP ON` rejected `-221` if `A` or `B > OCP` or `A = B = 0`) | `-222` |
-| `[SOURce:]TRANsient:FREQuency` | `0.1..500.0 Hz` (`MIN\|MAX\|DEF` = `0.1\|500\|10`) | Set/query `CONT` transient repetition frequency (`10 µs` `TMR5` resolution) | `-222` |
-| `[SOURce:]TRANsient:DCYCle` | `1.0..99.0 %` (`MIN\|MAX\|DEF` = `1\|99\|50`) | Set/query `CONT` Level B duty cycle percentage | `-222` |
-| `[SOURce:]TRANsient:PWIDth` | `0.001..10.0 s` (`MIN\|MAX\|DEF` = `0.001\|10\|0.05`) | Set/query `PULSe` Level B pulse width (`1 ms .. 10 s`) | `-222` |
+| `[SOURce:]TRANsient:MODE <CONT\|PULS\|TOGG>` / `?` | `CONT \| PULS \| TOGG` | Set/query dynamic transient mode (Continuous square wave, Triggered one-shot Pulse, Triggered Toggle; forces Load OFF on change; auto-persists to `/cfg/seq.bin` when Load OFF) | `-224` |
+| `[SOURce:]TRANsient:ALEVel` | `0.0..12.0 A` (`MIN\|MAX\|DEF` = `0\|12\|0.1`) | Set/query transient base Level A current (both A and B precompute on the same current bank so `TMR5` ISR never switches `PA1` mid-pulse; auto-persists to `/cfg/seq.bin` when Load OFF) | `-222` |
+| `[SOURce:]TRANsient:BLEVel` | `0.0..12.0 A` (`MIN\|MAX\|DEF` = `0\|12\|1.0`) | Set/query transient pulse Level B current (`INP ON` rejected `-221` if `A` or `B > OCP` or `A = B = 0`; auto-persists to `/cfg/seq.bin` when Load OFF) | `-222` |
+| `[SOURce:]TRANsient:FREQuency` | `0.1..500.0 Hz` (`MIN\|MAX\|DEF` = `0.1\|500\|10`) | Set/query `CONT` transient repetition frequency (`10 µs` `TMR5` resolution; auto-persists to `/cfg/seq.bin` when Load OFF) | `-222` |
+| `[SOURce:]TRANsient:DCYCle` | `1.0..99.0 %` (`MIN\|MAX\|DEF` = `1\|99\|50`) | Set/query `CONT` Level B duty cycle percentage (auto-persists to `/cfg/seq.bin` when Load OFF) | `-222` |
+| `[SOURce:]TRANsient:PWIDth` | `0.001..10.0 s` (`MIN\|MAX\|DEF` = `0.001\|10\|0.05`) | Set/query `PULSe` Level B pulse width (`1 ms .. 10 s`; auto-persists to `/cfg/seq.bin` when Load OFF) | `-222` |
 | `[SOURce:]TRANsient:STATe?` | `OFF \| A \| B` | Query active transient output level | — |
 | `TRIGger[:IMMediate]` | — | Trigger `PULSe` or `TOGGle` transition (`*TRG` alias; rejected `-221` when Load OFF, faulted, non-`TRAN`, or `CONT`) | `-221` |
-| `[SOURce:]TIMer[:LEVel]` | `0..86400 s` (`MIN\|MAX\|DEF` = `0\|86400\|0`) | Set/query timed auto-stop duration (`0` = OFF; works in `FIX`, `BATT`, `TRAN`, `LIST`; rejected `-221` while Load ON; forces Load OFF, wakes LCD, and flushes session log on expiry) | `-221`, `-222` |
+| `[SOURce:]TIMer[:LEVel]` | `0..86400 s` (`MIN\|MAX\|DEF` = `0\|86400\|0`) | Set/query volatile timed auto-stop duration (`0` = OFF; not persisted across reboot; works in `FIX`, `BATT`, `TRAN`, `LIST`; rejected `-221` while Load ON; forces Load OFF, wakes LCD, and flushes session log on expiry) | `-221`, `-222` |
 | `[SOURce:]TIMer:REMaining?` | seconds (`0.00` when OFF) | Query remaining countdown time in seconds | — |
-| `[SOURce:]LIST:COUNt` | `1..16` (def `2`) | Set/query number of active steps in programmable sequence (rejected `-221` while `LIST` running) | `-221`, `-222` |
-| `[SOURce:]LIST:STEP <n>,<func>,<lvl>,<dwell>` / `? <n>` | `n=1..16`, `CURR\|VOLT\|RES\|POW`, `dwell=0.05..86400 s` | Configure or query sequence step `n`; validates hardware bounds per `func`, pre-flights ALL active steps against `OVP`/`OCP`/`OPP` on `INP ON`, rejected `-221` while `LIST` running | `-221`, `-222`, `-224` |
-| `[SOURce:]LIST:REPeat` | `0..9999` (def `1`, `0` = infinite) | Set/query sequence repeat count (`>= 1` auto-stops, wakes LCD, and flushes session log on completion; rejected `-221` while `LIST` running) | `-221`, `-222` |
+| `[SOURce:]LIST:COUNt` | `1..16` (def `2`) | Set/query number of active steps in programmable sequence (auto-persists to `/cfg/seq.bin` when Load OFF; rejected `-221` while `LIST` running) | `-221`, `-222` |
+| `[SOURce:]LIST:STEP <n>,<func>,<lvl>,<dwell>` / `? <n>` | `n=1..16`, `CURR\|VOLT\|RES\|POW`, `dwell=0.05..86400 s` | Configure or query sequence step `n`; validates hardware bounds per `func`, pre-flights ALL active steps against `OVP`/`OCP`/`OPP` on `INP ON`, auto-persists to `/cfg/seq.bin` when Load OFF, rejected `-221` while `LIST` running | `-221`, `-222`, `-224` |
+| `[SOURce:]LIST:REPeat` | `0..9999` (def `1`, `0` = infinite) | Set/query sequence repeat count (`>= 1` auto-stops, wakes LCD, and flushes session log on completion; auto-persists to `/cfg/seq.bin` when Load OFF; rejected `-221` while `LIST` running) | `-221`, `-222` |
 | `[SOURce:]LIST:STATe?` | `<run 0\|1>,<step>,<cyc>,<rem_s>` | Query running state, 1-based active step, 1-based cycle count, and remaining step dwell (s) | — |
 
 ---
@@ -152,7 +152,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `SYSTem:ERRor[:NEXT]?` / `COUNt?` | `0,"No error"` / `%d` | Pop next queued error / count on this transport channel | — |
 | `SYSTem:VERSion?` | `1999.0` | SCPI-99 version | — |
 | `SYSTem:REMote` / `SYSTem:RWLock` / `SYSTem:LOCal` | — | Lock / unlock front-panel keypad (`LCK` pill; local unlock: hold `⏻ >= 1 s`) | — |
-| `SYSTem:BOOT:MODE <MAIN\|CC\|CV\|CR\|CP\|BATT\|DCR>` / `?` | screen tag | Power-up screen (Load always boots OFF; persisted to LittleFS) | `-224` |
+| `SYSTem:BOOT:MODE <MAIN\|CC\|CV\|CR\|CP\|BATT\|DCR\|TRAN\|LIST>` / `?` | screen tag | Power-up screen (Load always boots OFF; persisted to LittleFS) | `-224` |
 | `SYSTem:COMMunicate:BLE:ENABle <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Enable/disable Bluetooth radio (`AT+SBSW` / `AT+SSSW`; forces Load OFF first) | `-224` |
 | `SYSTem:COMMunicate:BLE:NAME "<name>"` / `?` | `1..9` `[A-Za-z0-9_-]` | Set/query Bluetooth broadcast name (programs `AT+SBN`/`AT+SSN` + `AT+RESET` for immediate broadcast update & persists in LittleFS) | `-222` |
 | `SYSTem:COMMunicate:BT:FAILsafe <ON\|OFF\|1\|0>` / `?` | `0 \| 1` (def `1`) | Force remote-started load OFF on USB/BT link drop (persisted to LittleFS) | `-224` |
@@ -188,7 +188,7 @@ Stored atomically in LittleFS `/cfg/profiles.bin` (`8` CRC32-verified slots `P0.
 | `DATA:LOG:COUNt?` | `<sess_rec>,<evt_rec>` | Query persisted LittleFS session (`24 B` CRC-8) and fault event (`8 B`) counts | `-221` |
 | `DATA:LOG:EVENt? [<idx>]` | `<ms>,<code>,0x<mask>` / `EMPTY` | Read persisted fault/event record at `<idx>` (or latest when omitted) | `-221`, `-222` |
 | `DATA:LOG:SESSion? [<idx>]` | `<ms>,<V>,<I>,<Ah>,<Wh>,<T>,0x<flg>` / `EMPTY` | Read persisted session telemetry record at `<idx>` (or latest when omitted). `<ms>` is relative to boot (no RTC). Samples buffer in static RAM while Load is ON (`0` Flash writes while Load ON; abrupt power loss during an active run discards unflushed RAM samples by P1 design) and flush in one batch when Load turns OFF. `<flg>` bits: `0x01` load ON, `0x02` 4W sense, `0x04` fault, `0x08` run-end summary | `-221`, `-222` |
-| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L927-L934)) | `-221` |
+| `DATA:LOG:CLEar` | — | Clear `/log/session.bin` and `/log/events.bin` (**P1 safety gate:** rejected with `-221` while Load is ON, [proto/el15_scpi.c](../../proto/el15_scpi.c#L916-L923)) | `-221` |
 | `TRACe:FREEze <ON\|OFF\|1\|0>` / `?` | `0 \| 1` | Freeze a tear-free `60 KiB` snapshot of live `Tier 1` + `Tier 2` history into the shared freeze buffer (`0 B` extra SRAM) while live `200 Hz` capture continues. Rejected (`-221`) if front-panel `PLOT HOLD` owns the snapshot buffer or OTA commit is pending; front-panel `PLOT HOLD` is blocked while `TRAC:FREEze` is active; cleared on `*RST` | `-221`, `-224` |
 | `TRACe:POINts? [<1\|2>]` | `<t1>,<t2>,200,10` or `<cnt>` | Query available oldest-first sample counts in the active trace source (frozen snapshot if `TRAC:FREEze ON`, else live ring). No arg returns `<t1_cnt>,<t2_cnt>,<t1_hz>,<t2_hz>`; `1` returns Tier 1 count (`0..3000`); `2` returns Tier 2 count (`0..3000`) | `-221`, `-222` |
 | `TRACe:DATA? [<tier>[,<start>[,<count>]]]` | `<tier>,<start>,<ret>,<total>[\|<samples>]` | Paged oldest-first waveform/history export (`0` `%f`, bounded `< scpiREPLY_MAX`). Defaults: `tier=1`, `start=0`, `count=32` (T1 max `32`) or `16` (T2 max `16`). `start == total` returns `<tier>,<start>,0,<total>` (EOF); `start > total` or invalid `tier`/`count` returns `-222`. **T1 (`200 Hz`):** `<V>,<I>;...` (4 dec, V & A). **T2 (`10 Hz`):** `<Vmin>,<Vmax>,<Vavg>,<Imin>,<Imax>,<Iavg>;...` (3 dec, V & A) | `-221`, `-222` |

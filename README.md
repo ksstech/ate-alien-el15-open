@@ -28,13 +28,13 @@ Open-source **C11** firmware (`v0.3.2`) for the **Alientek EL15** (`AT32F403AVGT
 1. **P1. Safety** — Default-OFF gate, latched hard-limit fault supervisor, `OxP` vs setpoint conflict lock, health-gated hardware watchdog, Stage 0 verified `1,024 KiB` Flash backup before first custom flash.
 2. **P2. Reliability and consistency** — Zero heap, exact-gap SPSC `el15_rx_ring` (no spliced SCPI lines), CRC32 `*SAV`/`*RCL` & LittleFS settings/profiles, boot-locked `SYST:DIAG` / `SYST:DFU` / `SYST:OTA`.
 3. **P3. Performance** — `240 MHz` Cortex-M4F + FPU + direct XMC 8-bit 8080 parallel LCD + `200 Hz` 24-bit ADC transient capture (`5/15/30/60/300 s` non-clearing plot ring).
-4. **P4. Efficiency** — Static accurately sized memory (pinned CI `14.2.rel1`: `123,248 B` / `120.4 KiB` of `124 KiB` ZW Flash with `ATK_PROTO=1`, `3,728 B` / `3.64 KiB` free; `121,468 B` / `118.6 KiB` with `ATK_PROTO=0`, `5,508 B` / `5.38 KiB` free; local GCC `16.2`: `122,948 B` / `121,180 B`; `165,924 B` / `162.0 KiB` of `224 KiB` SRAM, `63,452 B` / `62.0 KiB` free, `0 B` heap, `0 B` soft-FP64, `40 B` `libgcc.a`), LTO + hardware FP32 + BPE-compressed help, `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
+4. **P4. Efficiency** — Static accurately sized memory (pinned CI `14.2.rel1`: `124,340 B` / `121.4 KiB` of `124 KiB` ZW Flash with `ATK_PROTO=1`, `2,636 B` / `2.57 KiB` free; `122,536 B` / `119.7 KiB` with `ATK_PROTO=0`, `4,440 B` / `4.34 KiB` free; local GCC `16.2`: `123,968 B` / `122,184 B`; `165,924 B` / `162.0 KiB` of `224 KiB` SRAM, `63,452 B` / `62.0 KiB` free, `0 B` heap, `0 B` soft-FP64, `40 B` `libgcc.a`), deterministic single-partition LTO + hardware FP32 + BPE-compressed help, `ksstech/scpi` table engine, zero-LVGL strip renderer, `304 KiB` verified-safe NZW LittleFS.
 5. **P5. Documentation sync** — Maintain accurate, detailed documentation synchronized with all code, functionality, and UI changes.
 
 ## Quick Start
 ```bash
 make all         # Build ASan/UBSan test binary + host SCPI-RAW simulator
-make test        # Run 20 C safety/SCPI/UI/NOR/OTA/WEB tests (21 with EL15_PERF=1) + Stage 0 mock + WebBLE E2E
+make test        # Run 21 C safety/SCPI/UI/NOR/OTA/WEB tests (22 with EL15_PERF=1) + Stage 0 mock + WebBLE E2E
 make web-pack    # Gzip standalone web/console.html -> build/el15_console.html.gz (<= 16 KiB)
 make arm-all     # Cross-compile Stage 0 dumper + full EL15 firmware -> build/el15_open.{bin,atk}
 make sim         # Start host SCPI-RAW simulator on 127.0.0.1:5025

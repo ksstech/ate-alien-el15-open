@@ -8,7 +8,7 @@
 - `⏻` — Short press: Immediate P1 Load OFF from any screen / Load ON · Long press (`>= 1.0 s`): Lock/Unlock keypad (`LCK`)
 - `▲` / `▼` — Move Focus Ring / Change selected digit in Popover / Change `PLOT` window (auto-repeats on hold); leaving a row with an unconfirmed inline stepper draft cancels it cleanly
 - `◀` / `▶` — Move Focus Ring / Move digit cursor in Popover / Pan `PLOT` trace / Step inline discrete options in `SYSTEM`, `COMM`, and `EDIT PROFILE` (RAM draft, zero Flash writes until `OK`)
-- `OK` — Short press: Drill down / Open Digit-Edit Popover / Confirm & persist inline stepper draft to LittleFS / Acknowledge fault · Long press (`>= 1.0 s` on `LIST` `STEP #` card, Load OFF): cycle step mode (`CC → CV → CR → CP`) with hardware-bound default level clamping
+- `OK` — Short press: Drill down / Open Digit-Edit Popover / Enter `LIST` `STEP #` inline stepper (`◀ S# MODE ▶`) / Open `PLOT` or `PROTECT` from focused `LIST` `STATE`/`CHECK` hero box / Confirm & persist inline stepper draft to LittleFS / Acknowledge fault · Long press (`>= 1.0 s` on `LIST` `STEP #` card, Load OFF): cycle step mode (`CC → CV → CR → CP`) and persist to `/cfg/seq.bin`; on `LIST` `STATE`/`CHECK` hero box: open secondary shortcut (`PROTECT` when clean, `PLOT` when conflict)
 
 > **Live Hardware Screenshots (`v0.1.16`):** View all 27 actual hardware photos in [`docs/screenshots/README.md`](screenshots/README.md). Early design SVG mockups are also archived in [`docs/ui/index.html`](ui/index.html) (`python3 tools/gen_ui_mockups.py`).
 
@@ -80,8 +80,10 @@ ACTIVE OPERATING SCREEN (MAIN / LOAD / BATT / DCR / TRAN / LIST)
 - `CP (Constant Power)` — `0.00 – 150.00 W`
 - `BATT (Capacity Test)` — enters battery discharge view with `Ah`, `Wh`, cutoff voltage
 - `DCR (Internal Resistance)` — 2-step pulse measurement returning `mΩ`
-- `TRAN (Dynamic Pulse)` — Hardware `TMR5` (`10 µs` tick) CC transient load (`CONT` `0.1–500 Hz` / `1–99%` duty, `PULS` `1 ms–10 s` one-shot, `TOGG` `A ↔ B` toggle) with 2×3 borderless cards (`MODE`, `LVL A`, `LVL B`, timing/`TRIG ▶`, `PLOT ▶`) and live `OFF`/`LVL A`/`LVL B` status pill
-- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence with repeat (`0 = INF`, `1..9999`), timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps (top-right red `CHECK` + `S# OxP` pill and per-step red `>OxP!`/`ERR!` on offending `LEVEL` cards while Load is OFF), live active-step tracking while running (preserving edited step index on stop), 2×3 borderless cards (`STEPS`, `REPEAT`, `TIMER`, `STEP #`, `LEVEL`, `DWELL`), `Hold OK >= 1.0 s` on `STEP #` (Load OFF, dynamic footer `OK Step  HoldOK CC-CP  ↩ Mode  ⏻ Run`) to cycle step mode (`CC/CV/CR/CP`) with safe default clamping, automatic SCPI↔UI mode synchronization, and auto-stop wake + session log flush on completion
+- `TRAN (Dynamic Pulse)` — Hardware `TMR5` (`10 µs` tick) CC transient load (`CONT` `0.1–500 Hz` / `1–99%` duty, `PULS` `1 ms–10 s` one-shot, `TOGG` `A ↔ B` toggle) with 2×3 borderless cards (`MODE`, `LVL A`, `LVL B`, timing/`TRIG ▶`, `PLOT ▶`), live `OFF`/`LVL A`/`LVL B` status pill, and automatic Load-OFF persistence to LittleFS `/cfg/seq.bin`
+- `LIST (Sequence List)` — Programmable `1..16`-step mixed `CC`/`CV`/`CR`/`CP` sequence persisted to LittleFS `/cfg/seq.bin` (Load-OFF gated; `*RST` resets volatile working state without erasing `/cfg/seq.bin`), with repeat (`0 = INF`, `1..9999`), volatile timed auto-stop (`SOURce:TIMer` `0..86400 s`), pre-flight `OxP` validation of all active steps (top-right red `CHECK` + `S# OxP` pill and per-step red `>OxP!`/`ERR!` on offending `LEVEL` cards while Load is OFF), live active-step tracking while running (preserving edited step index on stop), and a `7`-item Focus Ring (`0..5` = 2×3 cards `STEPS`/`REPEAT`/`TIMER`/`STEP #`/`LEVEL`/`DWELL`, `6` = top-right `STATE`/`CHECK` hero box with `2 px` cyan Focus Ring):
+  - **Card `3` (`STEP #`, Load OFF):** Pressing `OK` enters amber `◀ S# MODE ▶` inline stepper (`◀/▶` step backward/forward modulo `STEPS`, `▲/▼` cycle `CC ↔ CV ↔ CR ↔ CP`, `OK` confirm & persist `/cfg/seq.bin` if mode changed, `↩` cancel restoring pre-edit step/mode); `Hold OK >= 1.0 s` remains a direct `CC→CV→CR→CP` shortcut.
+  - **Focus `6` (Top-Right `STATE` / `CHECK` Hero Box):** When clean (`STATE IDLE` / running), `OK` opens `PLOT` and `Hold OK` opens `PROTECT` (`OK Plot  HoldOK Prot  ↩ Mode`). When a step conflicts (`CHECK S# OxP`), `OK` opens `PROTECT` and `Hold OK` opens `PLOT` (`OK Prot  HoldOK Plot  ↩ Mode`). Returning via `↩` restores `LIST` focus `6`.
 
 ### C. `PROTECT` Submenu (P1 — Instant Latched Trips)
 | Item | Range | Default | SCPI Equivalent |
@@ -116,7 +118,7 @@ Unified inline stepper on rows `0–4` (`Brightness`, `Dim Level`, `Screen Saver
 - `Dim / Screen Saver Period`: `OFF / 1 / 5 / 10 / 30 min` — `◀/▶` step, `OK` save
 - `Auto-Wakeup Triggers`: Immediate full-brightness wake on **alarm/trip**, **system error**, **end of timed test cycle** (timer / battery cutoff / LIST), or **any key press** (first key press wakes only and does not toggle Load ON)
 - `Buzzer`: `OFF / 1 – 4` — `◀/▶` live tone preview, `OK` save
-- `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` — `◀/▶` step, `OK` save
+- `Boot Screen (Log on)`: `MAIN` (default standby, Load OFF) / `CC` / `CV` / `CR` / `CP` / `BATT` / `DCR` / `TRAN` / `LIST` — `◀/▶` step, `OK` save (Load always boots OFF)
 - `Test Profiles / State Slots`: Load or directly edit 8 persisted NVS profiles (`P0..P7`, CRC32 verified) via `MENU → PROFILES → EDIT` (`Mode` and `Sense 2W/4W` use the same `◀/▶` step + `OK` save + `↩` cancel inline stepper; numeric setpoints/limits and `Name` open popovers)
 - `Factory Reset (*RST)`: Restores defaults & persists on `OK`
 
