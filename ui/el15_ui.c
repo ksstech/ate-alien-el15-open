@@ -792,7 +792,7 @@ static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15
 
 #define PLOT_X0 34
 #define PLOT_Y0 23
-#define PLOT_W  280
+#define PLOT_W  252
 #define PLOT_H  107
 
 typedef struct {
@@ -856,6 +856,9 @@ static __attribute__((noinline)) void vPreparePlotCache(const el15_ui_state_t *p
         if (sCol.i32VMax_100uV > s_sPlotCache.i32VTop) s_sPlotCache.i32VTop = sCol.i32VMax_100uV;
         if (sCol.i32IMax_100uA > s_sPlotCache.i32ITop) s_sPlotCache.i32ITop = sCol.i32IMax_100uA;
     }
+    // Round auto-range ceilings up to whole V / A so top labels match plotted full scale
+    s_sPlotCache.i32VTop = ((s_sPlotCache.i32VTop + 9999) / 10000) * 10000;
+    s_sPlotCache.i32ITop = ((s_sPlotCache.i32ITop + 9999) / 10000) * 10000;
 
     for (uint16_t c = 0U; c < (uint16_t)PLOT_W; c++) {
         vEl15HistQuerySpanCol(psSrc, u32Right_ms, u32Win_ms, c, (uint16_t)PLOT_W, &sCol);
@@ -884,12 +887,13 @@ static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15
     vEl15StripRect(psSt, x0, y0, w, h, COL_PLOT_BG);
 
     for (int16_t g = 1; g < 5; g++) {
-        vEl15StripDashHLine(psSt, (int16_t)(x0 + 1), (int16_t)(y0 + (h * g) / 5), (int16_t)(w - 1), COL_GRID);
+        vEl15StripDashHLine(psSt, (int16_t)(x0 + 1), (int16_t)(y0 + (h * g) / 5), (int16_t)(w - 2), COL_GRID);
     }
     for (int16_t g = 1; g < 6; g++) {
         vEl15StripDashVLine(psSt, (int16_t)(x0 + (w * g) / 6), y0, (int16_t)(h - 1), COL_GRID);
     }
     vEl15StripRect(psSt, x0, y0, 1, h, COL_BORDER);
+    vEl15StripRect(psSt, (int16_t)(x0 + w - 1), y0, 1, h, COL_BORDER);
     vEl15StripRect(psSt, x0, (int16_t)(y0 + h - 1), w, 1, COL_BORDER);
 
     if (!s_sPlotCache.bHasSrc) return;
@@ -902,9 +906,10 @@ static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15
 
     snprintf(acBuf, sizeof(acBuf), "%ldV", (long)(i32VTop / 10000));
     vEl15StripTextRightAa(psSt, 31, 23, acBuf, COL_VOLT, el15FONT_MD);
-    snprintf(acBuf, sizeof(acBuf), "%ldA", (long)(i32ITop / 10000));
-    vEl15StripTextRightAa(psSt, 31, 69, acBuf, COL_CYAN, el15FONT_MD);
     vEl15StripTextRightAa(psSt, 31, 115, "0", COL_MUTED, el15FONT_MD);
+    snprintf(acBuf, sizeof(acBuf), "%ldA", (long)(i32ITop / 10000));
+    vEl15StripTextAa(psSt, (int16_t)(x0 + w + 3), 23, acBuf, COL_CYAN, el15FONT_MD);
+    vEl15StripTextAa(psSt, (int16_t)(x0 + w + 3), 115, "0", COL_MUTED, el15FONT_MD);
 
     if (psSt->i16Sy < y0 + h && psSt->i16Sy + psSt->i16Sh > y0) {
         for (uint16_t c = 0U; c < (uint16_t)w; c++) {

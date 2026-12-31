@@ -660,7 +660,6 @@ static __attribute__((noinline)) void vLoadSettingsFromFlash(void)
         if (sCfg.acBleName[0] != '\0') {
             strncpy(g_sCtrl.acBleName, sCfg.acBleName, sizeof(g_sCtrl.acBleName) - 1U);
             g_sCtrl.acBleName[sizeof(g_sCtrl.acBleName) - 1U] = '\0';
-            g_sCtrl.bBleNameDirty = true;
         }
     }
     (void)xEl15StorageLoadSeqCtrl(&g_sStorage, &g_sCtrl);
@@ -2136,8 +2135,9 @@ int main(void)
                 WDT_CMD = WDT_CMD_RELOAD;
                 vEl15BspBtSetEnable(bBtEnabledHw);
                 WDT_CMD = WDT_CMD_RELOAD;
-                u32LastDrdy_ms = g_u32Ms;
-                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after AT wait
+                u32Now_ms = g_u32Ms;
+                u32LastDrdy_ms = u32Now_ms;
+                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after AT wait
             }
             if (g_sCtrl.bBleNameDirty && bBtEnabledHw) {
                 vHwGateOff();
@@ -2145,8 +2145,9 @@ int main(void)
                 WDT_CMD = WDT_CMD_RELOAD;
                 vEl15BspBtSetName(g_sCtrl.acBleName);
                 WDT_CMD = WDT_CMD_RELOAD;
-                u32LastDrdy_ms = g_u32Ms;
-                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after AT wait
+                u32Now_ms = g_u32Ms;
+                u32LastDrdy_ms = u32Now_ms;
+                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after AT wait
             }
             bool bBtConnNow = bEl15BspBtStatusPin();
             g_sHwDiag.u8BtPb8 = bBtConnNow ? 1U : 0U;
@@ -2194,7 +2195,7 @@ int main(void)
             uint16_t u16HwFlt = EL15_FLT_NONE;
             if (fV > 1.0f && !bPolOk) u16HwFlt |= EL15_FLT_REV;
             if (bNtcFault)            u16HwFlt |= EL15_FLT_NTC;
-            if (g_sAdc.eType == el15ADC_NONE || (uint32_t)(u32Now_ms - u32LastDrdy_ms) > 250U) {
+            if (g_sAdc.eType == el15ADC_NONE || (int32_t)(u32Now_ms - u32LastDrdy_ms) > 250) {
                 u16HwFlt |= EL15_FLT_EXT_IC;
             }
             el15PERF_START(u32CtrlT0);
@@ -2233,8 +2234,10 @@ int main(void)
                     WDT_CMD = WDT_CMD_RELOAD;
                     (void)xEl15StorageAppendEvent(&g_sStorage, u32Now_ms, 0, g_sCtrl.sSafety.u16LatchedFaults);
                     WDT_CMD = WDT_CMD_RELOAD;
-                    u32LastDrdy_ms = g_u32Ms;
-                    vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after Flash write
+                    u32Now_ms = g_u32Ms;
+                    u32LastDrdy_ms = u32Now_ms;
+                    vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now_ms);
+                    vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after Flash write
                     g_bUiDirty = true;
                 }
             } else if (g_bFaultPrev) {
@@ -2253,8 +2256,10 @@ int main(void)
             if (psEnv && psEnv->u16AdcRate_sps != g_sAdc.u16Rate_sps && g_sAdc.eType != el15ADC_NONE) {
                 (void)eEl15AdcDetectAndInit(&g_sAdc, psEnv->u16AdcRate_sps);
                 u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
-                u32LastDrdy_ms = g_u32Ms;
-                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after re-init
+                u32Now_ms = g_u32Ms;
+                u32LastDrdy_ms = u32Now_ms;
+                vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now_ms);
+                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after re-init
             }
             vUpdateFanDuty(u32Now_ms);
         }
@@ -2325,8 +2330,10 @@ int main(void)
             WDT_CMD = WDT_CMD_RELOAD;
             (void)xEl15SessLogFlush(&g_sSessLog, &g_sCtrl, &g_sStorage);
             WDT_CMD = WDT_CMD_RELOAD;
-            u32LastDrdy_ms = g_u32Ms;
-            vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32LastDrdy_ms); // R2-04: refresh ADC stall guard after Flash flush
+            u32Now_ms = g_u32Ms;
+            u32LastDrdy_ms = u32Now_ms;
+            vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now_ms);
+            vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after Flash flush
         }
 
         if (bEl15SafetyCanKickWdt(&g_sCtrl.sSafety, u32Now_ms)) {
