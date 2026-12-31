@@ -380,29 +380,40 @@ static int xCmdModeQry(scpi_t *c, const scpi_val_t *v, int n)
     return 0;
 }
 
-static void vReplyFloatOrNan(scpi_t *c, float val, uint8_t dec)
+static __attribute__((noinline)) int xReplyStr(scpi_t *c, const char *pcS)
+{
+    vScpiReply(c, "%s", pcS);
+    return 0;
+}
+
+static __attribute__((noinline)) int xReplyInt(scpi_t *c, int32_t i32V)
+{
+    vScpiReply(c, "%ld", (long)i32V);
+    return 0;
+}
+
+static __attribute__((noinline)) int xReplyF(scpi_t *c, float val, uint8_t dec)
 {
     if (isfinite(val)) {
         char acBuf[24];
         xEl15FmtF(acBuf, sizeof(acBuf), val, dec, NULL);
-        vScpiReply(c, "%s", acBuf);
-    } else {
-        vScpiReply(c, "9.91E+37");
+        return xReplyStr(c, acBuf);
     }
+    return xReplyStr(c, "9.91E+37");
 }
 
 static int xCmdCurrSet(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_psCtrl->fCurr_A = v[0].d; return 0; }
-static int xCmdCurrQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fCurr_A, 5U); return 0; }
+static int xCmdCurrQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; return xReplyF(c, s_psCtrl->fCurr_A, 5U); }
 static int xCmdVoltSet(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_psCtrl->fVolt_V = v[0].d; return 0; }
-static int xCmdVoltQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fVolt_V, 5U); return 0; }
+static int xCmdVoltQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; return xReplyF(c, s_psCtrl->fVolt_V, 5U); }
 static int xCmdResSet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_psCtrl->fRes_Ohm = v[0].d; return 0; }
-static int xCmdResQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fRes_Ohm, (s_psCtrl->fRes_Ohm >= 1000.0f) ? 2U : 3U); return 0; }
+static int xCmdResQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; return xReplyF(c, s_psCtrl->fRes_Ohm, (s_psCtrl->fRes_Ohm >= 1000.0f) ? 2U : 3U); }
 static int xCmdPowSet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_psCtrl->fPow_W = v[0].d; return 0; }
-static int xCmdPowQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fPow_W, 4U); return 0; }
+static int xCmdPowQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; return xReplyF(c, s_psCtrl->fPow_W, 4U); }
 static int xCmdDcrI1Set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->fDcrI1_A = v[0].d; return 0; }
-static int xCmdDcrI1Qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fDcrI1_A, 4U); return 0; }
+static int xCmdDcrI1Qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->fDcrI1_A, 4U); }
 static int xCmdDcrI2Set(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->fDcrI2_A = v[0].d; return 0; }
-static int xCmdDcrI2Qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fDcrI2_A, 4U); return 0; }
+static int xCmdDcrI2Qry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->fDcrI2_A, 4U); }
 
 static int xCmdTranModeSet(scpi_t *c, const scpi_val_t *v, int n)
 {
@@ -415,25 +426,24 @@ static int xCmdTranModeSet(scpi_t *c, const scpi_val_t *v, int n)
     }
     return 0;
 }
-static int xCmdTranModeQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", k_apcKwTModeShort[s_psCtrl->sTran.eMode]); return 0; }
+static int xCmdTranModeQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyStr(c, k_apcKwTModeShort[s_psCtrl->sTran.eMode]); }
 static int xCmdTranASet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_psCtrl->sTran.fLevelA_A = v[0].d; vPersistSeq(); return 0; }
-static int xCmdTranAQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sTran.fLevelA_A, 4U); return 0; }
+static int xCmdTranAQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; return xReplyF(c, s_psCtrl->sTran.fLevelA_A, 4U); }
 static int xCmdTranBSet(scpi_t *c, const scpi_val_t *v, int n)    { (void)c; (void)n; s_psCtrl->sTran.fLevelB_A = v[0].d; vPersistSeq(); return 0; }
-static int xCmdTranBQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sTran.fLevelB_A, 4U); return 0; }
+static int xCmdTranBQry(scpi_t *c, const scpi_val_t *v, int n)    { (void)v; (void)n; return xReplyF(c, s_psCtrl->sTran.fLevelB_A, 4U); }
 static int xCmdTranFreqSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->sTran.fFreq_Hz = v[0].d; vPersistSeq(); return 0; }
-static int xCmdTranFreqQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sTran.fFreq_Hz, 2U); return 0; }
+static int xCmdTranFreqQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sTran.fFreq_Hz, 2U); }
 static int xCmdTranDutySet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->sTran.fDuty_pct = v[0].d; vPersistSeq(); return 0; }
-static int xCmdTranDutyQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sTran.fDuty_pct, 2U); return 0; }
+static int xCmdTranDutyQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sTran.fDuty_pct, 2U); }
 static int xCmdTranPwSet(scpi_t *c, const scpi_val_t *v, int n)   { (void)c; (void)n; s_psCtrl->sTran.fPwidth_s = v[0].d; vPersistSeq(); return 0; }
-static int xCmdTranPwQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sTran.fPwidth_s, 4U); return 0; }
+static int xCmdTranPwQry(scpi_t *c, const scpi_val_t *v, int n)   { (void)v; (void)n; return xReplyF(c, s_psCtrl->sTran.fPwidth_s, 4U); }
 static int xCmdTranStatQry(scpi_t *c, const scpi_val_t *v, int n)
 {
     (void)v; (void)n;
     static const char *const kLvl[3] = { "OFF", "A", "B" };
     uint8_t u8L = s_psCtrl->bLoadOn ? s_psCtrl->sTran.u8ActiveLvl : (uint8_t)EL15_TRAN_LVL_OFF;
     if (u8L > 2U) u8L = 0U;
-    vScpiReply(c, "%s", kLvl[u8L]);
-    return 0;
+    return xReplyStr(c, kLvl[u8L]);
 }
 static int xCmdTrigImm(scpi_t *c, const scpi_val_t *v, int n)
 {
@@ -478,8 +488,7 @@ static int xCmdListCntSet(scpi_t *c, const scpi_val_t *v, int n)
 static int xCmdListCntQry(scpi_t *c, const scpi_val_t *v, int n)
 {
     (void)v; (void)n;
-    vScpiReply(c, "%u", (unsigned)s_psCtrl->sList.u8Count);
-    return 0;
+    return xReplyInt(c, (int32_t)((unsigned)s_psCtrl->sList.u8Count));
 }
 static int xCmdListRepSet(scpi_t *c, const scpi_val_t *v, int n)
 {
@@ -492,8 +501,7 @@ static int xCmdListRepSet(scpi_t *c, const scpi_val_t *v, int n)
 static int xCmdListRepQry(scpi_t *c, const scpi_val_t *v, int n)
 {
     (void)v; (void)n;
-    vScpiReply(c, "%u", (unsigned)s_psCtrl->sList.u16Repeat);
-    return 0;
+    return xReplyInt(c, (int32_t)((unsigned)s_psCtrl->sList.u16Repeat));
 }
 static int xCmdListStepSet(scpi_t *c, const scpi_val_t *v, int n)
 {
@@ -539,25 +547,24 @@ static int xCmdListStatQry(scpi_t *c, const scpi_val_t *v, int n)
 
 // Native firmware advantage: FULL protection levels over SCPI!
 static int xCmdOvpSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->sSafety.sCfg.fOvp_V = v[0].d; return 0; }
-static int xCmdOvpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sSafety.sCfg.fOvp_V, 3U); return 0; }
+static int xCmdOvpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sSafety.sCfg.fOvp_V, 3U); }
 static int xCmdOcpSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->sSafety.sCfg.fOcp_A = v[0].d; return 0; }
-static int xCmdOcpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sSafety.sCfg.fOcp_A, 4U); return 0; }
+static int xCmdOcpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sSafety.sCfg.fOcp_A, 4U); }
 static int xCmdOppSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->sSafety.sCfg.fOpp_W = v[0].d; return 0; }
-static int xCmdOppQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sSafety.sCfg.fOpp_W, 3U); return 0; }
+static int xCmdOppQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sSafety.sCfg.fOpp_W, 3U); }
 static int xCmdOtpSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->sSafety.sCfg.fOtp_degC = v[0].d; return 0; }
-static int xCmdOtpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sSafety.sCfg.fOtp_degC, 2U); return 0; }
+static int xCmdOtpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sSafety.sCfg.fOtp_degC, 2U); }
 static int xCmdUvpSet(scpi_t *c, const scpi_val_t *v, int n) {
     (void)c; (void)n;
     s_psCtrl->sSafety.sCfg.fUvp_V = v[0].d;
     s_psCtrl->sSafety.sCfg.bUvpEnabled = (v[0].d > 0.0f);
     return 0;
 }
-static int xCmdUvpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sSafety.sCfg.fUvp_V, 3U); return 0; }
+static int xCmdUvpQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sSafety.sCfg.fUvp_V, 3U); }
 
 static int xReplyFaultBit(scpi_t *c, uint16_t u16Bit)
 {
-    vScpiReply(c, "%d", (s_psCtrl->sSafety.u16LatchedFaults & u16Bit) ? 1 : 0);
-    return 0;
+    return xReplyInt(c, (int32_t)((s_psCtrl->sSafety.u16LatchedFaults & u16Bit) ? 1 : 0));
 }
 static int xCmdOvpTrip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OVP); }
 static int xCmdOcpTrip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OCP); }
@@ -565,17 +572,17 @@ static int xCmdOppTrip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n
 static int xCmdOtpTrip(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyFaultBit(c, EL15_FLT_OTP); }
 
 static int xCmdSenseSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->bRemoteSense = (v[0].i == 1); return 0; }
-static int xCmdSenseQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_psCtrl->bRemoteSense ? "EXT" : "INT"); return 0; }
+static int xCmdSenseQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyStr(c, s_psCtrl->bRemoteSense ? "EXT" : "INT"); }
 
 static int xCmdBattSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->fBatt_A = v[0].d; return 0; }
-static int xCmdBattQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fBatt_A, 5U); return 0; }
+static int xCmdBattQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->fBatt_A, 5U); }
 static int xCmdBCutSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->fBattCutoff_V = v[0].d; return 0; }
-static int xCmdBCutQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->fBattCutoff_V, 3U); return 0; }
+static int xCmdBCutQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->fBattCutoff_V, 3U); }
 
-static int xCmdMeasV(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fVolt_V, 5U); return 0; }
-static int xCmdMeasI(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fCurr_A, 5U); return 0; }
-static int xCmdMeasP(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fPow_W, 5U); return 0; }
-static int xCmdMeasR(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fRes_Ohm, 4U); return 0; }
+static int xCmdMeasV(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sMeas.fVolt_V, 5U); }
+static int xCmdMeasI(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sMeas.fCurr_A, 5U); }
+static int xCmdMeasP(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sMeas.fPow_W, 5U); }
+static int xCmdMeasR(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sMeas.fRes_Ohm, 4U); }
 static int xCmdMeasAh(scpi_t *c, const scpi_val_t *v, int n)
 {
     (void)v; (void)n;
@@ -594,11 +601,11 @@ static int xCmdMeasEt(scpi_t *c, const scpi_val_t *v, int n)
     vScpiReply(c, "%lu.%02lu", (unsigned long)s_psCtrl->sMeas.u32Elapsed_s, (unsigned long)(s_psCtrl->sMeas.u32Elapsed_us / 10000UL));
     return 0;
 }
-static int xCmdMeasDcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fDcr_Ohm, 5U); return 0; }
-static int xCmdTempQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vReplyFloatOrNan(c, s_psCtrl->sMeas.fTemp_degC, 2U); return 0; }
-static int xCmdFanQry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)s_psCtrl->sMeas.u8FanSpeed); return 0; }
+static int xCmdMeasDcr(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sMeas.fDcr_Ohm, 5U); }
+static int xCmdTempQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyF(c, s_psCtrl->sMeas.fTemp_degC, 2U); }
+static int xCmdFanQry(scpi_t *c, const scpi_val_t *v, int n)  { (void)v; (void)n; return xReplyInt(c, (int32_t)((unsigned)s_psCtrl->sMeas.u8FanSpeed)); }
 static int xCmdPowEcoSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->bEcoEnabled = (v[0].i != 0); return 0; }
-static int xCmdPowEcoQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_psCtrl->bEcoEnabled ? 1 : 0); return 0; }
+static int xCmdPowEcoQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyInt(c, (int32_t)(s_psCtrl->bEcoEnabled ? 1 : 0)); }
 
 static int xCmdRem(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_psCtrl->bPanelLocked = true; return 0; }
 static int xCmdLoc(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)v; (void)n; s_psCtrl->bPanelLocked = false; return 0; }
@@ -607,7 +614,7 @@ static int xCmdSav(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; re
 static int xCmdRcl(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; return (xEl15CtrlRecall(s_psCtrl, (uint8_t)v[0].i) == 0) ? 0 : -221; }
 
 static int xCmdBleEnSet(scpi_t *c, const scpi_val_t *v, int n) { (void)c; (void)n; s_psCtrl->bBtEnabled = (v[0].i != 0); vPersistSettingsCb(); return 0; }
-static int xCmdBleEnQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_psCtrl->bBtEnabled ? 1 : 0); return 0; }
+static int xCmdBleEnQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyInt(c, (int32_t)(s_psCtrl->bBtEnabled ? 1 : 0)); }
 static int xCmdBleNmSet(scpi_t *c, const scpi_val_t *v, int n) {
     (void)c; (void)n;
     if (!bValidBleName(v[0].s)) {
@@ -619,7 +626,7 @@ static int xCmdBleNmSet(scpi_t *c, const scpi_val_t *v, int n) {
     vPersistSettingsCb();
     return 0;
 }
-static int xCmdBleNmQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%s", s_psCtrl->acBleName); return 0; }
+static int xCmdBleNmQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyStr(c, s_psCtrl->acBleName); }
 
 static int xCmdBtFailSet(scpi_t *c, const scpi_val_t *v, int n) {
     (void)c; (void)n;
@@ -629,8 +636,7 @@ static int xCmdBtFailSet(scpi_t *c, const scpi_val_t *v, int n) {
 }
 static int xCmdBtFailQry(scpi_t *c, const scpi_val_t *v, int n) {
     (void)v; (void)n;
-    vScpiReply(c, "%d", s_psCtrl->bBtFailsafeOff ? 1 : 0);
-    return 0;
+    return xReplyInt(c, (int32_t)(s_psCtrl->bBtFailsafeOff ? 1 : 0));
 }
 
 static int xCmdLockReqQry(scpi_t *c, const scpi_val_t *v, int n) {
@@ -654,8 +660,7 @@ static int xCmdLockRel(scpi_t *c, const scpi_val_t *v, int n) {
 static int xCmdLockOwnQry(scpi_t *c, const scpi_val_t *v, int n) {
     (void)v; (void)n;
     const char *pcOwn = (s_i8LockOwner == 0) ? "USB" : ((s_i8LockOwner == 1) ? "BT" : "NONE");
-    vScpiReply(c, "%s", pcOwn);
-    return 0;
+    return xReplyStr(c, pcOwn);
 }
 
 static int xCmdDiagSet(scpi_t *c, const scpi_val_t *v, int n)
@@ -671,7 +676,7 @@ static int xCmdDiagSet(scpi_t *c, const scpi_val_t *v, int n)
     }
     return 0;
 }
-static int xCmdDiagQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%d", s_psCtrl->bDiagUnlocked ? 1 : 0); return 0; }
+static int xCmdDiagQry(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyInt(c, (int32_t)(s_psCtrl->bDiagUnlocked ? 1 : 0)); }
 
 static int xCmdDfuSet(scpi_t *c, const scpi_val_t *v, int n)
 {
@@ -684,7 +689,7 @@ static int xCmdDfuSet(scpi_t *c, const scpi_val_t *v, int n)
     return 0;
 }
 
-static int xCmdMemNst(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; vScpiReply(c, "%u", (unsigned)EL15_SAV_SLOTS); return 0; }
+static int xCmdMemNst(scpi_t *c, const scpi_val_t *v, int n) { (void)v; (void)n; return xReplyInt(c, (int32_t)((unsigned)EL15_SAV_SLOTS)); }
 
 static int xCmdProfLoad(scpi_t *psC, const scpi_val_t *psV, int n)
 {
@@ -764,8 +769,7 @@ static int xCmdDispBrigQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     if (!s_sEnv.psDisp) return -221;
-    vScpiReply(psC, "%u", (unsigned)s_sEnv.psDisp->u8ActiveLvl);
-    return 0;
+    return xReplyInt(psC, (int32_t)((unsigned)s_sEnv.psDisp->u8ActiveLvl));
 }
 
 static int xCmdDispDimLvlSet(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -780,8 +784,7 @@ static int xCmdDispDimLvlQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     if (!s_sEnv.psDisp) return -221;
-    vScpiReply(psC, "%u", (unsigned)s_sEnv.psDisp->u8DimLvl);
-    return 0;
+    return xReplyInt(psC, (int32_t)((unsigned)s_sEnv.psDisp->u8DimLvl));
 }
 
 static int xCmdDispSavTimSet(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -796,8 +799,7 @@ static int xCmdDispSavTimQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     if (!s_sEnv.psDisp) return -221;
-    vScpiReply(psC, "%u", (unsigned)(s_sEnv.psDisp->u32SleepDelay_ms / 1000U));
-    return 0;
+    return xReplyInt(psC, (int32_t)((unsigned)(s_sEnv.psDisp->u32SleepDelay_ms / 1000U)));
 }
 
 static int xCmdDispStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -852,8 +854,7 @@ static int xCmdPlotWinQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     if (!s_sEnv.psHist) return -221;
-    vScpiReply(psC, "%u", (unsigned)eEl15HistGetWindow(s_sEnv.psHist));
-    return 0;
+    return xReplyInt(psC, (int32_t)((unsigned)eEl15HistGetWindow(s_sEnv.psHist)));
 }
 
 static int xCmdBootSet(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -868,8 +869,7 @@ static int xCmdBootQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     uint8_t u8M = (s_psCtrl && s_psCtrl->u8BootMode < 9U) ? s_psCtrl->u8BootMode : 0U;
-    vScpiReply(psC, "%s", k_apcKwBootShort[u8M]);
-    return 0;
+    return xReplyStr(psC, k_apcKwBootShort[u8M]);
 }
 
 static int xCmdRateSet(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -886,8 +886,7 @@ static int xCmdRateSet(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdRateQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    vScpiReply(psC, "%u", (unsigned)s_sEnv.u16AdcRate_sps);
-    return 0;
+    return xReplyInt(psC, (int32_t)((unsigned)s_sEnv.u16AdcRate_sps));
 }
 
 static int xCmdLogCountQry(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -995,8 +994,7 @@ static int xCmdTracFreezeSet(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdTracFreezeQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    vScpiReply(psC, "%d", s_sEnv.bTraceFrozen ? 1 : 0);
-    return 0;
+    return xReplyInt(psC, (int32_t)(s_sEnv.bTraceFrozen ? 1 : 0));
 }
 
 static int xCmdTracPoinQry(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -1109,8 +1107,7 @@ static int xCmdOtaPosQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
     if (!bOtaReady(psC)) return -221;
-    vScpiReply(psC, "%u", (unsigned)s_sEnv.psOta->u32Received);
-    return 0;
+    return xReplyInt(psC, (int32_t)((unsigned)s_sEnv.psOta->u32Received));
 }
 
 static int xCmdOtaVerQry(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -1118,8 +1115,7 @@ static int xCmdOtaVerQry(scpi_t *psC, const scpi_val_t *psV, int n)
     (void)psV; (void)n;
     if (!bOtaReady(psC)) return -221;
     s_bDiagActivity = true;
-    vScpiReply(psC, "%d", (xEl15OtaVerify(s_sEnv.psOta) == 0) ? 1 : 0);
-    return 0;
+    return xReplyInt(psC, (int32_t)((xEl15OtaVerify(s_sEnv.psOta) == 0) ? 1 : 0));
 }
 
 static int xCmdOtaStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
@@ -1237,8 +1233,7 @@ static int xCmdFanPwmSet(scpi_t *psC, const scpi_val_t *psV, int n)
 static int xCmdFanPwmQry(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psV; (void)n;
-    vScpiReply(psC, "%d", (int)s_sEnv.i8FanPwmOverride);
-    return 0;
+    return xReplyInt(psC, (int32_t)((int)s_sEnv.i8FanPwmOverride));
 }
 
 static const scpi_cmd_t k_asEl15Cmds[];
@@ -1507,134 +1502,134 @@ static int xCmdDiagPerfReset(scpi_t *psC, const scpi_val_t *psV, int n)
     { (path), (pset), (fset), (pqry), (fqry), (hlp), (flg), (nset), (nqry) }
 
 static const scpi_cmd_t k_asEl15Cmds[] = {
-    EL15_CMD("*SAV",                                   0, k_asParSlot,    1, xCmdSav,        NULL, 0, NULL,           "Save state slot 0..9"),
-    EL15_CMD("*RCL",                                   0, k_asParSlot,    1, xCmdRcl,        NULL, 0, NULL,           "Recall state slot 0..9"),
-    EL15_CMD("*TRG",                                   0, NULL,      0, xCmdTrigImm,    NULL, 0, NULL,           "Trigger TRAN"),
-    EL15_CMD("TRIGger[:IMMediate]",                    0, NULL,      0, xCmdTrigImm,    NULL, 0, NULL,           "Trigger TRAN"),
-    EL15_CMD("MEMory:NSTates",                         0, NULL,      0, NULL,           NULL, 0, xCmdMemNst,    "Number of *SAV/*RCL slots"),
+    EL15_CMD("*SAV",                                   0, k_asParSlot,    1, xCmdSav,        NULL, 0, NULL,           "Save 0..9"),
+    EL15_CMD("*RCL",                                   0, k_asParSlot,    1, xCmdRcl,        NULL, 0, NULL,           "Recall 0..9"),
+    EL15_CMD("*TRG",                                   0, NULL,      0, xCmdTrigImm,    NULL, 0, NULL,           "Trig TRAN"),
+    EL15_CMD("TRIGger[:IMMediate]",                    0, NULL,      0, xCmdTrigImm,    NULL, 0, NULL,           "Trig TRAN"),
+    EL15_CMD("MEMory:NSTates",                         0, NULL,      0, NULL,           NULL, 0, xCmdMemNst,    "Slot count"),
 
-    EL15_CMD("INPut[:STATe]",                          0, k_asParBool,    1, xCmdInpSet,    NULL, 0, xCmdInpQry,    "Load input ON/OFF"),
-    EL15_CMD("OUTPut[:STATe]",                         0, k_asParBool,    1, xCmdInpSet,    NULL, 0, xCmdInpQry,    "Alias for INPut:STATe"),
-    EL15_CMD("INPut:PROTection:CLEar",                 0, NULL,      0, xCmdProtClear, NULL, 0, NULL,           "Clear latched protection faults"),
-    EL15_CMD("INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, xCmdProtTripped,"Query if any fault is latched"),
+    EL15_CMD("INPut[:STATe]",                          0, k_asParBool,    1, xCmdInpSet,    NULL, 0, xCmdInpQry,    "Load ON/OFF"),
+    EL15_CMD("OUTPut[:STATe]",                         0, k_asParBool,    1, xCmdInpSet,    NULL, 0, xCmdInpQry,    "Load ON/OFF"),
+    EL15_CMD("INPut:PROTection:CLEar",                 0, NULL,      0, xCmdProtClear, NULL, 0, NULL,           "Clear faults"),
+    EL15_CMD("INPut:PROTection:TRIPped",               0, NULL,      0, NULL,           NULL, 0, xCmdProtTripped,"Fault tripped?"),
 
-    EL15_CMD("[SOURce:]FUNCtion",                      0, k_asParFunc,    1, xCmdFuncSet,   NULL, 0, xCmdFuncQry,   "CC/CV/CR/CP mode"),
-    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, k_asParMode,    1, xCmdModeSet,   NULL, 0, xCmdModeQry,   "FIX/BATT/DCR/TRAN/LIST"),
+    EL15_CMD("[SOURce:]FUNCtion",                      0, k_asParFunc,    1, xCmdFuncSet,   NULL, 0, xCmdFuncQry,   "CC/CV/CR/CP"),
+    EL15_CMD("[SOURce:]FUNCtion:MODE",                 0, k_asParMode,    1, xCmdModeSet,   NULL, 0, xCmdModeQry,   "Op mode"),
 
-    EL15_CMD("[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, k_asParCurr, 1, xCmdCurrSet, NULL, 0, xCmdCurrQry, "CC setpoint (A)"),
-    EL15_CMD("[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, k_asParVolt, 1, xCmdVoltSet, NULL, 0, xCmdVoltQry, "CV setpoint (V)"),
-    EL15_CMD("[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]", 0, k_asParRes,  1, xCmdResSet,  NULL, 0, xCmdResQry,  "CR setpoint (ohm)"),
-    EL15_CMD("[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]",      0, k_asParPow,  1, xCmdPowSet,  NULL, 0, xCmdPowQry,  "CP setpoint (W)"),
+    EL15_CMD("[SOURce:]CURRent[:LEVel][:IMMediate][:AMPLitude]",    0, k_asParCurr, 1, xCmdCurrSet, NULL, 0, xCmdCurrQry, "CC (A)"),
+    EL15_CMD("[SOURce:]VOLTage[:LEVel][:IMMediate][:AMPLitude]",    0, k_asParVolt, 1, xCmdVoltSet, NULL, 0, xCmdVoltQry, "CV (V)"),
+    EL15_CMD("[SOURce:]RESistance[:LEVel][:IMMediate][:AMPLitude]", 0, k_asParRes,  1, xCmdResSet,  NULL, 0, xCmdResQry,  "CR (ohm)"),
+    EL15_CMD("[SOURce:]POWer[:LEVel][:IMMediate][:AMPLitude]",      0, k_asParPow,  1, xCmdPowSet,  NULL, 0, xCmdPowQry,  "CP (W)"),
 
     EL15_CMD("[SOURce:]VOLTage:PROTection[:LEVel]",    0, k_asParOvp,     1, xCmdOvpSet,    NULL, 0, xCmdOvpQry,    "OVP level (V)"),
-    EL15_CMD("[SOURce:]CURRent:PROTection[:LEVel]",    0, k_asParOcp,     1, xCmdOcpSet,    NULL, 0, xCmdOcpQry,    "OCP level (A)"),
-    EL15_CMD("[SOURce:]POWer:PROTection[:LEVel]",      0, k_asParOpp,     1, xCmdOppSet,    NULL, 0, xCmdOppQry,    "OPP level (W)"),
-    EL15_CMD("SYSTem:TEMPerature:PROTection[:LEVel]",  0, k_asParOtp,     1, xCmdOtpSet,    NULL, 0, xCmdOtpQry,    "OTP level (C)"),
-    EL15_CMD("[SOURce:]VOLTage:OFF",                   0, k_asParUvp,     1, xCmdUvpSet,    NULL, 0, xCmdUvpQry,    "UVP cutoff (V, 0=off)"),
+    EL15_CMD("[SOURce:]CURRent:PROTection[:LEVel]",    0, k_asParOcp,     1, xCmdOcpSet,    NULL, 0, xCmdOcpQry,    "OCP (A)"),
+    EL15_CMD("[SOURce:]POWer:PROTection[:LEVel]",      0, k_asParOpp,     1, xCmdOppSet,    NULL, 0, xCmdOppQry,    "OPP (W)"),
+    EL15_CMD("SYSTem:TEMPerature:PROTection[:LEVel]",  0, k_asParOtp,     1, xCmdOtpSet,    NULL, 0, xCmdOtpQry,    "OTP (C)"),
+    EL15_CMD("[SOURce:]VOLTage:OFF",                   0, k_asParUvp,     1, xCmdUvpSet,    NULL, 0, xCmdUvpQry,    "UVP (V)"),
 
-    EL15_CMD("[SOURce:]VOLTage:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, xCmdOvpTrip,   "OVP tripped?"),
-    EL15_CMD("[SOURce:]CURRent:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, xCmdOcpTrip,   "OCP tripped?"),
-    EL15_CMD("[SOURce:]POWer:PROTection:TRIPped",      0, NULL,      0, NULL,           NULL, 0, xCmdOppTrip,   "OPP tripped?"),
-    EL15_CMD("SYSTem:TEMPerature:PROTection:TRIPped",  0, NULL,      0, NULL,           NULL, 0, xCmdOtpTrip,   "OTP tripped?"),
+    EL15_CMD("[SOURce:]VOLTage:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, xCmdOvpTrip,   "OVP?"),
+    EL15_CMD("[SOURce:]CURRent:PROTection:TRIPped",    0, NULL,      0, NULL,           NULL, 0, xCmdOcpTrip,   "OCP?"),
+    EL15_CMD("[SOURce:]POWer:PROTection:TRIPped",      0, NULL,      0, NULL,           NULL, 0, xCmdOppTrip,   "OPP?"),
+    EL15_CMD("SYSTem:TEMPerature:PROTection:TRIPped",  0, NULL,      0, NULL,           NULL, 0, xCmdOtpTrip,   "OTP?"),
 
-    EL15_CMD("[SOURce:]VOLTage:SENSe[:SOURce]",        0, k_asParSense,   1, xCmdSenseSet,  NULL, 0, xCmdSenseQry,  "INT (2-wire) / EXT (XT30 4-wire)"),
-    EL15_CMD("[SOURce:]BATTery:LEVel",                 0, k_asParCurr,    1, xCmdBattSet,   NULL, 0, xCmdBattQry,   "Battery discharge current (A)"),
-    EL15_CMD("[SOURce:]BATTery:CUToff",                0, k_asParBCut,    1, xCmdBCutSet,   NULL, 0, xCmdBCutQry,   "Battery cutoff voltage (V)"),
-    EL15_CMD("[SOURce:]DCR:I1",                        0, k_asParDcrI,   1, xCmdDcrI1Set, NULL, 0, xCmdDcrI1Qry, "DCR low pulse I1 (A)"),
-    EL15_CMD("[SOURce:]DCR:I2",                        0, k_asParDcrI,   1, xCmdDcrI2Set, NULL, 0, xCmdDcrI2Qry, "DCR high pulse I2 (A)"),
+    EL15_CMD("[SOURce:]VOLTage:SENSe[:SOURce]",        0, k_asParSense,   1, xCmdSenseSet,  NULL, 0, xCmdSenseQry,  "INT/EXT sense"),
+    EL15_CMD("[SOURce:]BATTery:LEVel",                 0, k_asParCurr,    1, xCmdBattSet,   NULL, 0, xCmdBattQry,   "BATT (A)"),
+    EL15_CMD("[SOURce:]BATTery:CUToff",                0, k_asParBCut,    1, xCmdBCutSet,   NULL, 0, xCmdBCutQry,   "BATT cut (V)"),
+    EL15_CMD("[SOURce:]DCR:I1",                        0, k_asParDcrI,   1, xCmdDcrI1Set, NULL, 0, xCmdDcrI1Qry, "DCR I1 (A)"),
+    EL15_CMD("[SOURce:]DCR:I2",                        0, k_asParDcrI,   1, xCmdDcrI2Set, NULL, 0, xCmdDcrI2Qry, "DCR I2 (A)"),
     EL15_CMD("[SOURce:]TRANsient:MODE",                0, k_asParTMode,   1, xCmdTranModeSet,NULL, 0, xCmdTranModeQry,"TRAN mode"),
-    EL15_CMD("[SOURce:]TRANsient:ALEVel",              0, k_asParTALev,   1, xCmdTranASet,   NULL, 0, xCmdTranAQry,   "TRAN lvl A (A)"),
-    EL15_CMD("[SOURce:]TRANsient:BLEVel",              0, k_asParTBLev,   1, xCmdTranBSet,   NULL, 0, xCmdTranBQry,   "TRAN lvl B (A)"),
-    EL15_CMD("[SOURce:]TRANsient:FREQuency",           0, k_asParTFreq,   1, xCmdTranFreqSet,NULL, 0, xCmdTranFreqQry,"TRAN freq (Hz)"),
-    EL15_CMD("[SOURce:]TRANsient:DCYCle",              0, k_asParTDuty,   1, xCmdTranDutySet,NULL, 0, xCmdTranDutyQry,"TRAN duty (%)"),
-    EL15_CMD("[SOURce:]TRANsient:PWIDth",              0, k_asParTPwid,   1, xCmdTranPwSet,  NULL, 0, xCmdTranPwQry,  "TRAN width (s)"),
+    EL15_CMD("[SOURce:]TRANsient:ALEVel",              0, k_asParTALev,   1, xCmdTranASet,   NULL, 0, xCmdTranAQry,   "TRAN A (A)"),
+    EL15_CMD("[SOURce:]TRANsient:BLEVel",              0, k_asParTBLev,   1, xCmdTranBSet,   NULL, 0, xCmdTranBQry,   "TRAN B (A)"),
+    EL15_CMD("[SOURce:]TRANsient:FREQuency",           0, k_asParTFreq,   1, xCmdTranFreqSet,NULL, 0, xCmdTranFreqQry,"TRAN (Hz)"),
+    EL15_CMD("[SOURce:]TRANsient:DCYCle",              0, k_asParTDuty,   1, xCmdTranDutySet,NULL, 0, xCmdTranDutyQry,"TRAN (%)"),
+    EL15_CMD("[SOURce:]TRANsient:PWIDth",              0, k_asParTPwid,   1, xCmdTranPwSet,  NULL, 0, xCmdTranPwQry,  "TRAN (s)"),
     EL15_CMD("[SOURce:]TRANsient:STATe",               0, NULL,      0, NULL,           NULL, 0, xCmdTranStatQry,"TRAN state"),
-    EL15_CMD("[SOURce:]TIMer[:LEVel]",                 0, k_asParTimDur, 1, xCmdTimSet,     NULL, 0, xCmdTimQry,     "Auto-stop timer (s)"),
-    EL15_CMD("[SOURce:]TIMer:REMaining",               0, NULL,      0, NULL,           NULL, 0, xCmdTimRemQry,  "Timer remaining (s)"),
-    EL15_CMD("[SOURce:]LIST:COUNt",                    0, k_asParLCnt,    1, xCmdListCntSet, NULL, 0, xCmdListCntQry, "LIST steps 1..16"),
-    EL15_CMD("[SOURce:]LIST:STEP",                     0, k_asParLStepS, 4, xCmdListStepSet,k_asParLStepQ,1,xCmdListStepQry,"LIST step cfg"),
-    EL15_CMD("[SOURce:]LIST:REPeat",                   0, k_asParLRep,    1, xCmdListRepSet, NULL, 0, xCmdListRepQry, "LIST repeats (0=inf)"),
-    EL15_CMD("[SOURce:]LIST:STATe",                    0, NULL,      0, NULL,           NULL, 0, xCmdListStatQry,"LIST status"),
+    EL15_CMD("[SOURce:]TIMer[:LEVel]",                 0, k_asParTimDur, 1, xCmdTimSet,     NULL, 0, xCmdTimQry,     "Timer (s)"),
+    EL15_CMD("[SOURce:]TIMer:REMaining",               0, NULL,      0, NULL,           NULL, 0, xCmdTimRemQry,  "Timer rem"),
+    EL15_CMD("[SOURce:]LIST:COUNt",                    0, k_asParLCnt,    1, xCmdListCntSet, NULL, 0, xCmdListCntQry, "LIST count"),
+    EL15_CMD("[SOURce:]LIST:STEP",                     0, k_asParLStepS, 4, xCmdListStepSet,k_asParLStepQ,1,xCmdListStepQry,"LIST step"),
+    EL15_CMD("[SOURce:]LIST:REPeat",                   0, k_asParLRep,    1, xCmdListRepSet, NULL, 0, xCmdListRepQry, "LIST repeat"),
+    EL15_CMD("[SOURce:]LIST:STATe",                    0, NULL,      0, NULL,           NULL, 0, xCmdListStatQry,"LIST state"),
 
-    EL15_CMD("MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, xCmdMeasV,     "Measured voltage (V)"),
-    EL15_CMD("MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, xCmdMeasI,     "Measured current (A)"),
-    EL15_CMD("MEASure[:SCALar]:POWer[:DC]",            0, NULL,      0, NULL,           NULL, 0, xCmdMeasP,     "Measured power (W)"),
-    EL15_CMD("MEASure[:SCALar]:RESistance[:DC]",       0, NULL,      0, NULL,           NULL, 0, xCmdMeasR,     "Measured resistance (ohm)"),
-    EL15_CMD("MEASure:AHOur",                          0, NULL,      0, NULL,           NULL, 0, xCmdMeasAh,    "Measured capacity (Ah)"),
-    EL15_CMD("MEASure:WHOur",                          0, NULL,      0, NULL,           NULL, 0, xCmdMeasWh,    "Measured energy (Wh)"),
-    EL15_CMD("MEASure:ETIMe",                          0, NULL,      0, NULL,           NULL, 0, xCmdMeasEt,    "Elapsed load time (s)"),
-    EL15_CMD("MEASure:DCResistance",                   0, NULL,      0, NULL,           NULL, 0, xCmdMeasDcr,   "Internal resistance (ohm)"),
+    EL15_CMD("MEASure[:SCALar][:VOLTage][:DC]",        0, NULL,      0, NULL,           NULL, 0, xCmdMeasV,     "Meas V"),
+    EL15_CMD("MEASure[:SCALar]:CURRent[:DC]",          0, NULL,      0, NULL,           NULL, 0, xCmdMeasI,     "Meas A"),
+    EL15_CMD("MEASure[:SCALar]:POWer[:DC]",            0, NULL,      0, NULL,           NULL, 0, xCmdMeasP,     "Meas W"),
+    EL15_CMD("MEASure[:SCALar]:RESistance[:DC]",       0, NULL,      0, NULL,           NULL, 0, xCmdMeasR,     "Meas ohm"),
+    EL15_CMD("MEASure:AHOur",                          0, NULL,      0, NULL,           NULL, 0, xCmdMeasAh,    "Meas Ah"),
+    EL15_CMD("MEASure:WHOur",                          0, NULL,      0, NULL,           NULL, 0, xCmdMeasWh,    "Meas Wh"),
+    EL15_CMD("MEASure:ETIMe",                          0, NULL,      0, NULL,           NULL, 0, xCmdMeasEt,    "Elapsed (s)"),
+    EL15_CMD("MEASure:DCResistance",                   0, NULL,      0, NULL,           NULL, 0, xCmdMeasDcr,   "Meas DCR"),
 
-    EL15_CMD("FETCh[:SCALar][:VOLTage][:DC]",          0, NULL,      0, NULL,           NULL, 0, xCmdMeasV,     "Cached voltage (V)"),
-    EL15_CMD("FETCh[:SCALar]:CURRent[:DC]",            0, NULL,      0, NULL,           NULL, 0, xCmdMeasI,     "Cached current (A)"),
-    EL15_CMD("FETCh[:SCALar]:POWer[:DC]",              0, NULL,      0, NULL,           NULL, 0, xCmdMeasP,     "Cached power (W)"),
-    EL15_CMD("FETCh[:SCALar]:RESistance[:DC]",         0, NULL,      0, NULL,           NULL, 0, xCmdMeasR,     "Cached resistance (ohm)"),
-    EL15_CMD("FETCh:AHOur",                            0, NULL,      0, NULL,           NULL, 0, xCmdMeasAh,    "Cached capacity (Ah)"),
-    EL15_CMD("FETCh:WHOur",                            0, NULL,      0, NULL,           NULL, 0, xCmdMeasWh,    "Cached energy (Wh)"),
-    EL15_CMD("FETCh:ETIMe",                            0, NULL,      0, NULL,           NULL, 0, xCmdMeasEt,    "Cached elapsed time (s)"),
-    EL15_CMD("FETCh:DCResistance",                     0, NULL,      0, NULL,           NULL, 0, xCmdMeasDcr,   "Cached DCR (ohm)"),
+    EL15_CMD("FETCh[:SCALar][:VOLTage][:DC]",          0, NULL,      0, NULL,           NULL, 0, xCmdMeasV,     "Fetch V"),
+    EL15_CMD("FETCh[:SCALar]:CURRent[:DC]",            0, NULL,      0, NULL,           NULL, 0, xCmdMeasI,     "Fetch A"),
+    EL15_CMD("FETCh[:SCALar]:POWer[:DC]",              0, NULL,      0, NULL,           NULL, 0, xCmdMeasP,     "Fetch W"),
+    EL15_CMD("FETCh[:SCALar]:RESistance[:DC]",         0, NULL,      0, NULL,           NULL, 0, xCmdMeasR,     "Fetch ohm"),
+    EL15_CMD("FETCh:AHOur",                            0, NULL,      0, NULL,           NULL, 0, xCmdMeasAh,    "Fetch Ah"),
+    EL15_CMD("FETCh:WHOur",                            0, NULL,      0, NULL,           NULL, 0, xCmdMeasWh,    "Fetch Wh"),
+    EL15_CMD("FETCh:ETIMe",                            0, NULL,      0, NULL,           NULL, 0, xCmdMeasEt,    "Fetch time"),
+    EL15_CMD("FETCh:DCResistance",                     0, NULL,      0, NULL,           NULL, 0, xCmdMeasDcr,   "Fetch DCR"),
 
-    EL15_CMD("SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, xCmdTempQry,   "Heatsink temp (C)"),
-    EL15_CMD("SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, xCmdFanQry,    "Fan step 0..5"),
-    EL15_CMD("SYSTem:FAN:PWM",                         0, k_asParFanPwm,  1, xCmdFanPwmSet,  NULL, 0, xCmdFanPwmQry,  "Fan PWM override (-1/0..100%)"),
-    EL15_CMD("SYSTem:POWer:ECO",                       0, k_asParBool,    1, xCmdPowEcoSet,  NULL, 0, xCmdPowEcoQry,  "Idle WFI & fan soft-start"),
-    EL15_CMD("SYSTem:REMote",                          0, NULL,      0, xCmdRem,        NULL, 0, NULL,           "Lock keypad"),
-    EL15_CMD("SYSTem:RWLock",                          0, NULL,      0, xCmdRem,        NULL, 0, NULL,           "Lock keypad (alias)"),
-    EL15_CMD("SYSTem:LOCal",                           0, NULL,      0, xCmdLoc,        NULL, 0, NULL,           "Unlock keypad"),
+    EL15_CMD("SYSTem:MEASure[:SCALar]:TEMPerature[:THERmistor][:DC]", 0, NULL, 0, NULL, NULL, 0, xCmdTempQry,   "Temp (C)"),
+    EL15_CMD("SYSTem:FAN:SPEed",                       0, NULL,      0, NULL,           NULL, 0, xCmdFanQry,    "Fan 0..5"),
+    EL15_CMD("SYSTem:FAN:PWM",                         0, k_asParFanPwm,  1, xCmdFanPwmSet,  NULL, 0, xCmdFanPwmQry,  "Fan PWM%"),
+    EL15_CMD("SYSTem:POWer:ECO",                       0, k_asParBool,    1, xCmdPowEcoSet,  NULL, 0, xCmdPowEcoQry,  "ECO mode"),
+    EL15_CMD("SYSTem:REMote",                          0, NULL,      0, xCmdRem,        NULL, 0, NULL,           "Lock keys"),
+    EL15_CMD("SYSTem:RWLock",                          0, NULL,      0, xCmdRem,        NULL, 0, NULL,           "Lock keys"),
+    EL15_CMD("SYSTem:LOCal",                           0, NULL,      0, xCmdLoc,        NULL, 0, NULL,           "Unlock keys"),
 
     EL15_CMD("SYSTem:COMMunicate:BLE:ENABle",          0, k_asParBool,    1, xCmdBleEnSet,  NULL, 0, xCmdBleEnQry,  "BT enable"),
-    EL15_CMD("SYSTem:COMMunicate:BLE:NAME",            0, k_asParBleName, 1, xCmdBleNmSet,  NULL, 0, xCmdBleNmQry,  "BT name (1..9 ch)"),
-    EL15_CMD("SYSTem:COMMunicate:BT:FAILsafe",         0, k_asParBool,    1, xCmdBtFailSet, NULL, 0, xCmdBtFailQry, "Load OFF on link drop"),
-    EL15_CMD("SYSTem:LOCK:REQuest",                    0, NULL,      0, NULL,            NULL, 0, xCmdLockReqQry,"Acquire control lease"),
-    EL15_CMD("SYSTem:LOCK:RELease",                    0, NULL,      0, xCmdLockRel,    NULL, 0, NULL,            "Release control lease"),
-    EL15_CMD("SYSTem:LOCK:OWNer",                      0, NULL,      0, NULL,            NULL, 0, xCmdLockOwnQry,"Lease owner (NONE/USB/BT)"),
-    EL15_CMD("SYSTem:DIAGnostic",                      0, k_asParBool,    1, xCmdDiagSet,    NULL, 0, xCmdDiagQry,    "DIAG unlock (USB)"),
-    EL15_CMD("SYSTem:DFU",                             0, NULL,      0, xCmdDfuSet,     NULL, 0, NULL,            "Reboot to DFU (hold Gear)"),
+    EL15_CMD("SYSTem:COMMunicate:BLE:NAME",            0, k_asParBleName, 1, xCmdBleNmSet,  NULL, 0, xCmdBleNmQry,  "BT name"),
+    EL15_CMD("SYSTem:COMMunicate:BT:FAILsafe",         0, k_asParBool,    1, xCmdBtFailSet, NULL, 0, xCmdBtFailQry, "BT failsafe"),
+    EL15_CMD("SYSTem:LOCK:REQuest",                    0, NULL,      0, NULL,            NULL, 0, xCmdLockReqQry,"Req lease"),
+    EL15_CMD("SYSTem:LOCK:RELease",                    0, NULL,      0, xCmdLockRel,    NULL, 0, NULL,            "Rel lease"),
+    EL15_CMD("SYSTem:LOCK:OWNer",                      0, NULL,      0, NULL,            NULL, 0, xCmdLockOwnQry,"Lease owner"),
+    EL15_CMD("SYSTem:DIAGnostic",                      0, k_asParBool,    1, xCmdDiagSet,    NULL, 0, xCmdDiagQry,    "DIAG unlock"),
+    EL15_CMD("SYSTem:DFU",                             0, NULL,      0, xCmdDfuSet,     NULL, 0, NULL,            "Boot DFU"),
     EL15_CMD("SYSTem:BOOT:MODE",                       0, k_asParBoot,    1, xCmdBootSet,     NULL, 0, xCmdBootQry,     "Boot screen"),
-    EL15_CMD("SYSTem:HELP",                            0, NULL,      0, NULL,            k_asParHelpQ,  2, xCmdHelpTopicQry,"Paged help [topic[,line]]"),
-    EL15_CMD("SYSTem:HELP:TOPics",                     0, NULL,      0, NULL,            NULL,     0, xCmdHelpTopQry,  "9 help topics"),
-    EL15_CMD("SYSTem:HELP:SYNTax",                     0, NULL,      0, NULL,            k_asParOptStr, 1, xCmdHelpSyntQry, "Syntax [filter]"),
-    EL15_CMD("SYSTem:HELP:JSON",                       0, NULL,      0, NULL,            NULL, 0, xCmdHelpJsonQry,  "Command table JSON"),
-    EL15_CMD("PROFile:LOAD",                           0, k_asParPSlot,   1, xCmdProfLoad,    NULL, 0, NULL,            "Load profile 0..7"),
-    EL15_CMD("PROFile:SAVe",                           0, k_asParPSav,    2, xCmdProfSave,    NULL, 0, NULL,            "Save profile 0..7 [name]"),
-    EL15_CMD("PROFile:DELete",                         0, k_asParPDel,    1, xCmdProfDel,     NULL, 0, NULL,            "Delete profile 1..7"),
-    EL15_CMD("PROFile:LIST",                           0, NULL,      0, NULL,            NULL, 0, xCmdProfListQry, "List profiles"),
-    EL15_CMD("PROFile:ACTive",                         0, NULL,      0, NULL,            NULL, 0, xCmdProfActQry,  "Active profile"),
-    EL15_CMD("DISPlay:BRIGhtness",                     0, k_asParBrig,    1, xCmdDispBrigSet, NULL, 0, xCmdDispBrigQry, "LCD brightness 1..10"),
-    EL15_CMD("DISPlay:DIM:LEVel",                      0, k_asParDimLvl,  1, xCmdDispDimLvlSet, NULL, 0, xCmdDispDimLvlQry,"Dim level 0..10"),
-    EL15_CMD("DISPlay:SAVer:TIMe",                     0, k_asParTimS,   1, xCmdDispSavTimSet, NULL, 0, xCmdDispSavTimQry,"Saver timeout (s)"),
-    EL15_CMD("DISPlay:STATe",                          0, NULL,      0, NULL,            NULL, 0, xCmdDispStatQry, "Display state & PWM%"),
-    EL15_CMD("DISPlay:PLOT:WINDow",                    0, k_asParWinS,   1, xCmdPlotWinSet,  NULL, 0, xCmdPlotWinQry,  "Plot window (s)"),
-    EL15_CMD("DISPlay:TEXT[:DATA]",                    0, k_asParDispText, 3, xCmdDispTextSet, NULL, 0, xCmdDispTextQry, "Popup text[,s[,beep]]"),
-    EL15_CMD("DISPlay:TEXT:CLEar",                     0, NULL,          0, xCmdDispTextClr, NULL, 0, NULL,            "Close popup"),
-    EL15_CMD("SENSe:SAMPling:RATE",                    0, k_asParRate,    1, xCmdRateSet,     NULL, 0, xCmdRateQry,     "ADC rate (40..2000 SPS)"),
-    EL15_CMD("DATA:LOG:COUNt",                         0, NULL,      0, NULL,            NULL, 0, xCmdLogCountQry, "Session,event counts"),
-    EL15_CMD("DATA:LOG:EVENt",                         0, NULL,      0, NULL,            k_asParLogIdx, 1, xCmdLogEvtQry, "Read event [idx]"),
-    EL15_CMD("DATA:LOG:SESSion",                       0, NULL,      0, NULL,            k_asParLogIdx, 1, xCmdLogSessQry,"Read session [idx]"),
+    EL15_CMD("SYSTem:HELP",                            0, NULL,      0, NULL,            k_asParHelpQ,  2, xCmdHelpTopicQry,"Help"),
+    EL15_CMD("SYSTem:HELP:TOPics",                     0, NULL,      0, NULL,            NULL,     0, xCmdHelpTopQry,  "Topics"),
+    EL15_CMD("SYSTem:HELP:SYNTax",                     0, NULL,      0, NULL,            k_asParOptStr, 1, xCmdHelpSyntQry, "Syntax"),
+    EL15_CMD("SYSTem:HELP:JSON",                       0, NULL,      0, NULL,            NULL, 0, xCmdHelpJsonQry,  "Cmd JSON"),
+    EL15_CMD("PROFile:LOAD",                           0, k_asParPSlot,   1, xCmdProfLoad,    NULL, 0, NULL,            "Load 0..7"),
+    EL15_CMD("PROFile:SAVe",                           0, k_asParPSav,    2, xCmdProfSave,    NULL, 0, NULL,            "Save 0..7"),
+    EL15_CMD("PROFile:DELete",                         0, k_asParPDel,    1, xCmdProfDel,     NULL, 0, NULL,            "Del 1..7"),
+    EL15_CMD("PROFile:LIST",                           0, NULL,      0, NULL,            NULL, 0, xCmdProfListQry, "List prof"),
+    EL15_CMD("PROFile:ACTive",                         0, NULL,      0, NULL,            NULL, 0, xCmdProfActQry,  "Active prof"),
+    EL15_CMD("DISPlay:BRIGhtness",                     0, k_asParBrig,    1, xCmdDispBrigSet, NULL, 0, xCmdDispBrigQry, "Bright 1..10"),
+    EL15_CMD("DISPlay:DIM:LEVel",                      0, k_asParDimLvl,  1, xCmdDispDimLvlSet, NULL, 0, xCmdDispDimLvlQry,"Dim 0..10"),
+    EL15_CMD("DISPlay:SAVer:TIMe",                     0, k_asParTimS,   1, xCmdDispSavTimSet, NULL, 0, xCmdDispSavTimQry,"Saver (s)"),
+    EL15_CMD("DISPlay:STATe",                          0, NULL,      0, NULL,            NULL, 0, xCmdDispStatQry, "Disp state"),
+    EL15_CMD("DISPlay:PLOT:WINDow",                    0, k_asParWinS,   1, xCmdPlotWinSet,  NULL, 0, xCmdPlotWinQry,  "Plot win"),
+    EL15_CMD("DISPlay:TEXT[:DATA]",                    0, k_asParDispText, 3, xCmdDispTextSet, NULL, 0, xCmdDispTextQry, "Popup"),
+    EL15_CMD("DISPlay:TEXT:CLEar",                     0, NULL,          0, xCmdDispTextClr, NULL, 0, NULL,            "Clr popup"),
+    EL15_CMD("SENSe:SAMPling:RATE",                    0, k_asParRate,    1, xCmdRateSet,     NULL, 0, xCmdRateQry,     "ADC SPS"),
+    EL15_CMD("DATA:LOG:COUNt",                         0, NULL,      0, NULL,            NULL, 0, xCmdLogCountQry, "Log counts"),
+    EL15_CMD("DATA:LOG:EVENt",                         0, NULL,      0, NULL,            k_asParLogIdx, 1, xCmdLogEvtQry, "Read event"),
+    EL15_CMD("DATA:LOG:SESSion",                       0, NULL,      0, NULL,            k_asParLogIdx, 1, xCmdLogSessQry,"Read sess"),
     EL15_CMD("DATA:LOG:CLEar",                         0, NULL,      0, xCmdLogClear,    NULL, 0, NULL,            "Clear logs"),
-    EL15_CMD("TRACe:FREEze",                           0, k_asParBool,    1, xCmdTracFreezeSet, NULL, 0, xCmdTracFreezeQry, "Freeze history snapshot"),
-    EL15_CMD("TRACe:POINts",                           0, NULL,      0, NULL,            k_asParTracTier, 1, xCmdTracPoinQry, "History counts [1|2]"),
-    EL15_CMD("TRACe:DATA",                             0, NULL,      0, NULL,            k_asParTracData, 3, xCmdTracDataQry, "Paged trace [tier[,start[,cnt]]]"),
-    EL15_CMD("SYSTem:OTA:BEGin",                       0, k_asParStageBeg, 2, xCmdOtaBeg,    NULL, 0, NULL,            "OTA begin (USB+DIAG)"),
-    EL15_CMD("SYSTem:OTA:DATA",                        0, k_asParHexStr,  1, xCmdOtaData,     NULL, 0, NULL,            "OTA hex chunk (USB)"),
-    EL15_CMD("SYSTem:OTA:POSition",                    0, NULL,      0, NULL,            NULL, 0, xCmdOtaPosQry,   "OTA offset (USB)"),
-    EL15_CMD("SYSTem:OTA:VERify",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaVerQry,   "OTA verify (USB)"),
-    EL15_CMD("SYSTem:OTA:STATus",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaStatQry,  "OTA status (USB)"),
-    EL15_CMD("SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,    NULL, 0, NULL,            "OTA abort (USB)"),
-    EL15_CMD("SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,   NULL, 0, NULL,            "OTA commit (USB+DIAG)"),
+    EL15_CMD("TRACe:FREEze",                           0, k_asParBool,    1, xCmdTracFreezeSet, NULL, 0, xCmdTracFreezeQry, "Freeze"),
+    EL15_CMD("TRACe:POINts",                           0, NULL,      0, NULL,            k_asParTracTier, 1, xCmdTracPoinQry, "Points"),
+    EL15_CMD("TRACe:DATA",                             0, NULL,      0, NULL,            k_asParTracData, 3, xCmdTracDataQry, "Trace data"),
+    EL15_CMD("SYSTem:OTA:BEGin",                       0, k_asParStageBeg, 2, xCmdOtaBeg,    NULL, 0, NULL,            "OTA begin"),
+    EL15_CMD("SYSTem:OTA:DATA",                        0, k_asParHexStr,  1, xCmdOtaData,     NULL, 0, NULL,            "OTA data"),
+    EL15_CMD("SYSTem:OTA:POSition",                    0, NULL,      0, NULL,            NULL, 0, xCmdOtaPosQry,   "OTA pos"),
+    EL15_CMD("SYSTem:OTA:VERify",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaVerQry,   "OTA verify"),
+    EL15_CMD("SYSTem:OTA:STATus",                      0, NULL,      0, NULL,            NULL, 0, xCmdOtaStatQry,  "OTA stat"),
+    EL15_CMD("SYSTem:OTA:ABORt",                       0, NULL,      0, xCmdOtaAbort,    NULL, 0, NULL,            "OTA abort"),
+    EL15_CMD("SYSTem:OTA:COMMit",                      0, NULL,      0, xCmdOtaCommit,   NULL, 0, NULL,            "OTA commit"),
     EL15_CMD("SYSTem:WEB:INFO",                        0, NULL,      0, NULL,            NULL, 0, xCmdWebInfoQry,  "Web info"),
     EL15_CMD("SYSTem:WEB:READ",                        0, NULL,      0, NULL,            k_asParWebRd, 2, xCmdWebReadQry,"Web read"),
     EL15_CMD("SYSTem:WEB:BEGin",                       0, k_asParStageBeg, 2, xCmdWebBeg,    NULL, 0, NULL,            "Web begin"),
     EL15_CMD("SYSTem:WEB:DATA",                        0, k_asParHexStr,  1, xCmdWebData,     NULL, 0, NULL,            "Web data"),
     EL15_CMD("SYSTem:WEB:FINish",                      0, NULL,      0, xCmdWebFin,      NULL, 0, NULL,            "Web commit"),
-    EL15_CMD("DIAGnostic:HW",                          0, NULL,      0, NULL,            NULL, 0, xCmdDiagHwQry,   "HW telemetry (USB)"),
-    EL15_CMD("DIAGnostic:CALibration",                 0, NULL,      0, NULL,            NULL, 0, xCmdDiagCalQry,  "OEM cal flags (USB)"),
-    EL15_CMD("DIAGnostic:KEY",                         0, k_asParDKey,    1, xCmdDiagKeySet,  NULL, 0, NULL,            "Inject key (USB+DIAG)"),
-    EL15_CMD("DIAGnostic:SCReen",                      0, k_asParDScr,    1, xCmdDiagScrSet,  NULL, 0, NULL,            "Jump screen (USB+DIAG)"),
-    EL15_CMD("DIAGnostic:FAULt",                       0, k_asParDFlt,    1, xCmdDiagFltSet,  NULL, 0, NULL,            "Inject fault (USB+DIAG)"),
+    EL15_CMD("DIAGnostic:HW",                          0, NULL,      0, NULL,            NULL, 0, xCmdDiagHwQry,   "HW diag"),
+    EL15_CMD("DIAGnostic:CALibration",                 0, NULL,      0, NULL,            NULL, 0, xCmdDiagCalQry,  "Cal flags"),
+    EL15_CMD("DIAGnostic:KEY",                         0, k_asParDKey,    1, xCmdDiagKeySet,  NULL, 0, NULL,            "Key"),
+    EL15_CMD("DIAGnostic:SCReen",                      0, k_asParDScr,    1, xCmdDiagScrSet,  NULL, 0, NULL,            "Screen"),
+    EL15_CMD("DIAGnostic:FAULt",                       0, k_asParDFlt,    1, xCmdDiagFltSet,  NULL, 0, NULL,            "Fault"),
 #if EL15_ENABLE_PERF
-    EL15_CMD("DIAGnostic:PERF",                        0, NULL,      0, NULL,            k_asParPerfIdx, 1, xCmdDiagPerfQry, "DWT CYCCNT buckets (USB)"),
-    EL15_CMD("DIAGnostic:PERF:RESet",                  0, NULL,      0, xCmdDiagPerfReset, NULL,    0, NULL,            "Reset DWT perf counters (USB+DIAG)"),
+    EL15_CMD("DIAGnostic:PERF",                        0, NULL,      0, NULL,            k_asParPerfIdx, 1, xCmdDiagPerfQry, "Perf"),
+    EL15_CMD("DIAGnostic:PERF:RESet",                  0, NULL,      0, xCmdDiagPerfReset, NULL,    0, NULL,            "Perf rst"),
 #endif
 };
 

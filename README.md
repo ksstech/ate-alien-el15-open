@@ -6,13 +6,13 @@
 [![Release](https://img.shields.io/github/v/release/ksstech/ate-alien-el15-open?display_name=tag)](https://github.com/ksstech/ate-alien-el15-open/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
 
-Open-source **C11** replacement firmware (`v0.4.0`) for the **Alientek EL15** (`60 V / 12 A / 150 W` DC electronic load, `AT32F403AVGT7` `240 MHz` Cortex-M4F). It adds **native SCPI-99 / Keysight EL30000** control over **single-cable USB-C** and **Bluetooth (BLE `FFF0` + Classic SPP)**, a zero-install **[WebBLE / Web Serial SCPI Console](https://ksstech.github.io/ate-alien-el15-open/)** (also hostable inside the EL15's internal Flash), high-rate `200 Hz` plotting, programmable `TRANsient` / `LIST` / `TIMer` automation, and hands-free USB-C OTA updates — while keeping your unit's factory calibration and stock DFU recovery bootloader completely untouched.
+Open-source **C11** replacement firmware (`v0.4.1`) for the **Alientek EL15** (`60 V / 12 A / 150 W` DC electronic load, `AT32F403AVGT7` `240 MHz` Cortex-M4F). It adds **native SCPI-99 / Keysight EL30000** control over **single-cable USB-C** and **Bluetooth (BLE `FFF0` + Classic SPP)**, a zero-install **[WebBLE / Web Serial SCPI Console](https://ksstech.github.io/ate-alien-el15-open/)** (also hostable inside the EL15's internal Flash), high-rate `200 Hz` plotting, programmable `TRANsient` / `LIST` / `TIMer` automation, and hands-free USB-C OTA updates — while keeping your unit's factory calibration and stock DFU recovery bootloader completely untouched.
 
 ---
 
 ## Why Replace Stock Firmware?
 
-| Capability | Stock Alientek (`V1.8`) | `ate-alien-el15-open` (`v0.4.0`) |
+| Capability | Stock Alientek (`V1.8`) | `ate-alien-el15-open` (`v0.4.1`) |
 | --- | --- | --- |
 | **Single-cable USB-C power + control** | DFU only (no USB control) | Native **USB-CDC SCPI-99** (`1209:E115`, inbox OS drivers) |
 | **Bluetooth protocol** | Proprietary binary (`atk-xtool`) | Native **SCPI-99** over BLE `FFF0` & SPP (+ optional `atk-xtool` auto-demux) |

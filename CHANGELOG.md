@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [0.4.1] - 2026-12-31
+
 ### Added
 - **`DISPlay:TEXT` Operator Popup Overlay (`core/el15_ctrl.{h,c}`, `proto/el15_scpi.c`, `ui/el15_ui.c`, `app/el15_main.c`):** Ported the `ate-atorch-t3-open` modal operator popup state machine (`DISPlay:TEXT[:DATA] "<text>"[,<seconds>[,<beep_ms>]]`, `DISPlay:TEXT?` -> `<ACTIVE>,<REM_S>,<ACK>`, `DISPlay:TEXT:CLEar`, `*RST` clear/reset) with up to 4 `|`-delimited lines (`<= 24` chars/line), amber countdown -> green `GO`, buzzer pulse, `OK`/`↩` operator ACK, and strict P1 priority (fault overlay and `POWER` emergency Load-OFF always pre-empt popups). Verified live on `HW 2.0` (`1,2,0 -> 1,0,0 -> 0,0,0`).
 - **Migrated EL15 Graphing to `z-comp/graphing` (`third_party/graphing/`, `core/el15_hist.{h,c}`, `ui/el15_plot_ctrl.{h,c}`, `ui/el15_ui.c`, `proto/el15_scpi.c`, `Makefile`):** Vendored `ksstech/graphing` (Layers 1–3) with `i32GraphHystCeil()` (`6.25%` headroom + `1.25×` downward hysteresis) to eliminate `5V <-> 6V` auto-scale border flicker, adjacent-column gap connect (`bConnectAdj`), and compile-time size gates (`-DgraphMAX_CH=2U -DgraphNO_PAD_AUTO -DgraphNO_HLINES -DgraphNO_DASH`). Compacted `ui/el15_ui.c` (`vMdL`/`vMdR`/`vMdC`/`vDrawFmtMd`), `ui/el15_gfx_strip.c`, `proto/el15_scpi.c`, and `app/el15_main.c` so the full image fits inside the `124 KiB` ZW Flash slot (`126,976 B`, `0` heap, `0` `__aeabi_ldivmod`).
