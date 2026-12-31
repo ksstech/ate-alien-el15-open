@@ -15,6 +15,12 @@ For detailed release history and verified benchmarks (`v0.1.0` through `v0.4.0`)
 ## Planned Firmware & Tooling Backlog
 
 - [ ] **Shared Graphing Engine Integration (`ksstech/graphing`):** Vendor pinned `third_party/graphing/` to replace duplicated on-device history/plot math and `web/console.html` canvas plotting while maintaining `<= 0 B` net Flash regression and exact `200.0 Hz` control timing.
+- [ ] **Optimise History/Plot Buffer Sizing (`core/el15_hist.h`, `ui/el15_ui.c`, `ui/el15_plot_ctrl.h`) *(owner: André)*:** EL15 was the first `ksstech/graphing` source device and its buffers are not yet optimised (review 2026-12-30, ATORCH T3 graphing audit):
+  1. **Single foundation buffer:** Investigate one raw Tier-1 buffer at the highest usable sample rate as the shared foundation for display, `TRACe:DATA?` export, `TRACe:FREEze`, and WebBLE backfill, instead of separate export and display buffers. Current: T1 raw `200 Hz × 15 s × 2 ch × 4 B = 24,000 B` + T2 `10 Hz × 300 s × 2 ch × 6 B = 36,000 B` (`core/el15_hist.h:13-16`).
+  2. **Export vs display:** T2 holds `3,000` buckets for `300 s`, but the `280`-column plot needs `280` buckets (`1.07 s`/column), i.e. `10.7×` more than the display needs. Decide if `TRACe:DATA? 2` at `10 Hz` is a hard export requirement; if not, size T2 from plot width and window ladder.
+  3. **Highest sample rate:** The ADC runs at `1200/2000 SPS` (multiplexed), but history is fed at `200 Hz`. Verify the per-channel V/I rate and decide the T1 rate.
+  4. **Default plot columns mismatch:** `el15PLOT_DEFAULT_COLS = 300U` (`ui/el15_plot_ctrl.h:15`) but `PLOT_W = 280` (`ui/el15_ui.c:795`).
+  5. **Freeze cost:** Measure the `TRACe:FREEze` copy size and evaluate freezing the rendered column cache instead of a full ring copy.
 - [ ] **Refresh Live Hardware Screenshot Gallery (`docs/screenshots/`):** Capture updated `v0.4.0` screenshots covering `TRAN`, `LIST` (with `OxP` badge & inline `STEP #` stepper), `MODE` scrollbar, `SYSTEM` `Auto Timer`, and inline `◀ ... ▶` steppers.
 - [ ] **Dual-Region Flash Expansion (Trigger-Gated):** Move bulky read-only assets (help tables / fonts) into NZW Flash (`0x08020000..0x08061FFF`) only if Zero-Wait Flash headroom becomes exhausted (`2,052 B` free with `ATK_PROTO=1`, `3,848 B` free with `ATK_PROTO=0` in `v0.4.0`; see [GROUP_B_FEASIBILITY.md](GROUP_B_FEASIBILITY.md)).
 - [ ] **Optional Signed OTA (`EL15_OTA_SIGN=1`):** Add compile-gated Ed25519 signature verification over OTA image headers and payloads for environments requiring cryptographic update signing.
