@@ -6,7 +6,7 @@ FEAT_FLAGS := -DEL15_ENABLE_ATK_PROTO=$(ATK_PROTO) -DEL15_ENABLE_PERF=$(EL15_PER
 
 CC       := clang
 CFLAGS   := -std=c11 -Wall -Wextra -Werror -O2 -g $(LFS_FLAGS) $(SCPI_FLAGS) $(FEAT_FLAGS) \
-            -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Idumper
+            -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Ithird_party/graphing/include -Idumper
 SANFLAG  := -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS  := -lm
 
@@ -14,10 +14,11 @@ ARM_CC      := arm-none-eabi-gcc
 ARM_OBJCOPY := arm-none-eabi-objcopy
 ARM_SIZE    := arm-none-eabi-size
 ARM_FLAGS   := -std=c11 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard \
-               -ffreestanding -Os -ffunction-sections -fdata-sections $(LFS_FLAGS) $(SCPI_FLAGS) $(FEAT_FLAGS) \
+               -ffreestanding -Os -ffunction-sections -fdata-sections -fno-inline-small-functions \
+               -DgraphMAX_CH=2U -DgraphNO_PAD_AUTO -DgraphNO_HLINES -DgraphNO_DASH $(LFS_FLAGS) $(SCPI_FLAGS) $(FEAT_FLAGS) \
                -Wall -Wextra -Werror \
                -Ibsp/at32f403a/inc_freestanding -Ibsp/at32f403a \
-               -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Idumper
+               -Icore -Iproto -Iui -Ithird_party/scpi/include -Ithird_party/littlefs -Ithird_party/graphing/include -Idumper
 ARM_LDFLAGS := -T bsp/at32f403a/el15_at32f403a.ld -nostdlib -nostartfiles \
                -Wl,--gc-sections
 
@@ -27,6 +28,9 @@ CORE_SRCS := \
 	third_party/scpi/scpi_line.c \
 	third_party/littlefs/lfs.c \
 	third_party/littlefs/lfs_util.c \
+	third_party/graphing/src/graph_ring.c \
+	third_party/graphing/src/graph_view.c \
+	third_party/graphing/src/graph_draw.c \
 	core/el15_rx_ring.c \
 	core/el15_safety.c \
 	core/el15_ctrl.c \

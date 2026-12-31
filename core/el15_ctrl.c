@@ -194,6 +194,7 @@ void vEl15CtrlReset(el15_ctrl_t *psCtrl)
     psCtrl->bRemoteSense       = false;
     psCtrl->bDiagUnlocked      = false; // Always re-lock on *RST
     psCtrl->bEcoEnabled        = true;  // #2: Guarded WFI + fan soft-start ON by default
+    vEl15PopupClear(&psCtrl->sPopup, true);
     vEl15CtrlResetCounters(psCtrl);
     psCtrl->sMeas.fDcr_Ohm     = NAN;
     vEl15SafetySetDefaults(&psCtrl->sSafety.sCfg);
@@ -566,4 +567,103 @@ uint32_t u32El15CtrlQuesCond(const el15_ctrl_t *psCtrl)
         return 0U;
     }
     return (uint32_t)u16El15SafetyFaults(&psCtrl->sSafety);
+}
+
+__attribute__((noinline)) int xEl15PopupShow(el15_popup_t *psPop, const char *pcText,
+                                             int32_t i32Sec, int32_t i32Beep_ms, uint32_t u32Now_ms)
+{
+    if (!psPop || !pcText || !pcText[0]) return -224;
+    if ((uint32_t)i32Sec > el15POPUP_MAX_SEC || (uint32_t)i32Beep_ms > el15POPUP_MAX_BEEP_MS) return -222;
+    uint8_t u8Lines = 1U, u8Len = 0U;
+    size_t xLen = 0U;
+    for (const char *p = pcText; *p; p++, xLen++) {
+        if ((uint8_t)*p < 0x20U || (uint8_t)*p > 0x7EU) return -224;
+        if (xLen >= el15POPUP_TEXT_CAP - 1U) return -222;
+        if (*p == '|') {
+            if (++u8Lines > el15POPUP_MAX_LINES) return -222;
+            u8Len = 0U;
+        } else if (++u8Len > el15POPUP_MAX_LINE_LEN) {
+            return -222;
+        }
+    }
+    memcpy(psPop->acText, pcText, xLen + 1U);
+    psPop->u16Seconds = (uint16_t)i32Sec;
+    psPop->u16Beep_ms = (uint16_t)i32Beep_ms;
+    psPop->u32End_ms  = u32Now_ms + ((uint32_t)i32Sec * 1000UL);
+    psPop->u16Rem_s   = (uint16_t)i32Sec;
+    psPop->u8Active   = 1U;
+    psPop->u8Ack      = 0U;
+    psPop->u8GoFired  = (i32Sec == 0) ? 1U : 0U;
+    psPop->u8LineCnt  = u8Lines;
+    psPop->bDirty     = true;
+    psPop->bInitBeep  = (i32Beep_ms > 0);
+    return 0;
+}
+
+__attribute__((noinline)) uint16_t u16El15PopupRem_s(const el15_popup_t *psPop, uint32_t u32Now_ms)
+{
+    if (!psPop || !psPop->u8Active || psPop->u8GoFired) {
+        return 0U;
+    }
+    int32_t i32Rem_ms = (int32_t)(psPop->u32End_ms - u32Now_ms);
+    if (i32Rem_ms <= 0) {
+        return 0U;
+    }
+    return (uint16_t)(((uint32_t)i32Rem_ms + 999UL) / 1000UL);
+}
+
+uint16_t u16El15PopupTick(el15_popup_t *psPop, uint32_t u32Now_ms)
+{
+    if (!psPop || !psPop->u8Active) {
+        return 0U;
+    }
+    uint16_t u16Beep = 0U;
+    if (psPop->bInitBeep) {
+        psPop->bInitBeep = false;
+        u16Beep = psPop->u16Beep_ms;
+    }
+    if (!psPop->u8GoFired) {
+        uint16_t u16Rem = u16El15PopupRem_s(psPop, u32Now_ms);
+        if (u16Rem != psPop->u16Rem_s) {
+            psPop->u16Rem_s = u16Rem;
+            psPop->bDirty   = true;
+        }
+        if (u16Rem == 0U) {
+            psPop->u8GoFired = 1U;
+            psPop->bDirty    = true;
+            if (psPop->u16Beep_ms > u16Beep) {
+                u16Beep = psPop->u16Beep_ms;
+            }
+        }
+    }
+    return u16Beep;
+}
+
+bool bEl15PopupAck(el15_popup_t *psPop)
+{
+    if (!psPop || !psPop->u8Active) {
+        return false;
+    }
+    psPop->u8Active = 0U;
+    psPop->u8Ack    = 1U;
+    psPop->u16Rem_s = 0U;
+    psPop->bDirty   = true;
+    return true;
+}
+
+__attribute__((noinline)) void vEl15PopupClear(el15_popup_t *psPop, bool bResetAck)
+{
+    if (!psPop) {
+        return;
+    }
+    if (psPop->u8Active) {
+        psPop->bDirty = true;
+    }
+    psPop->u8Active  = 0U;
+    psPop->u16Rem_s  = 0U;
+    psPop->u8GoFired = 0U;
+    psPop->bInitBeep = false;
+    if (bResetAck) {
+        psPop->u8Ack = 0U;
+    }
 }

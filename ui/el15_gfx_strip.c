@@ -3,6 +3,7 @@
 #include "el15_gfx_strip.h"
 #include "el15_fonts.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 
 static inline void vPlot(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, uint16_t u16Col)
@@ -52,7 +53,7 @@ void vEl15StripDimRect(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i
     }
 }
 
-void vEl15StripVBar(el15_strip_t *psSt, int16_t i16X, int16_t i16Y0, int16_t i16Y1, uint16_t u16Col)
+__attribute__((noinline)) void vEl15StripVBar(el15_strip_t *psSt, int16_t i16X, int16_t i16Y0, int16_t i16Y1, uint16_t u16Col)
 {
     if (i16Y0 > i16Y1) {
         int16_t t = i16Y0; i16Y0 = i16Y1; i16Y1 = t;
@@ -60,37 +61,44 @@ void vEl15StripVBar(el15_strip_t *psSt, int16_t i16X, int16_t i16Y0, int16_t i16
     vEl15StripRect(psSt, i16X, i16Y0, 1, (int16_t)(i16Y1 - i16Y0 + 1), u16Col);
 }
 
+static __attribute__((noinline)) void vStripDash(el15_strip_t *psSt, int16_t i16X, int16_t i16Y,
+                                               int16_t i16Len, uint16_t u16Col, bool bVert)
+{
+    if (!psSt || i16Len <= 0) return;
+    if (!bVert && (i16Y < psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh)) return;
+    if (bVert && (i16X < 0 || i16X >= psSt->i16W)) return;
+    for (int16_t d = 0; d < i16Len; d = (int16_t)(d + 5)) {
+        int16_t seg = (d + 2 <= i16Len) ? 2 : (int16_t)(i16Len - d);
+        if (bVert) vEl15StripRect(psSt, i16X, (int16_t)(i16Y + d), 1, seg, u16Col);
+        else       vEl15StripRect(psSt, (int16_t)(i16X + d), i16Y, seg, 1, u16Col);
+    }
+}
+
 void vEl15StripDashHLine(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16W, uint16_t u16Col)
 {
-    if (!psSt || i16W <= 0) return;
-    if (i16Y < psSt->i16Sy || i16Y >= psSt->i16Sy + psSt->i16Sh) return;
-    for (int16_t dx = 0; dx < i16W; dx = (int16_t)(dx + 5)) {
-        int16_t seg = (dx + 2 <= i16W) ? 2 : (int16_t)(i16W - dx);
-        vEl15StripRect(psSt, (int16_t)(i16X + dx), i16Y, seg, 1, u16Col);
-    }
+    vStripDash(psSt, i16X, i16Y, i16W, u16Col, false);
 }
 
 void vEl15StripDashVLine(el15_strip_t *psSt, int16_t i16X, int16_t i16Y, int16_t i16H, uint16_t u16Col)
 {
-    if (!psSt || i16H <= 0 || i16X < 0 || i16X >= psSt->i16W) return;
-    for (int16_t dy = 0; dy < i16H; dy = (int16_t)(dy + 5)) {
-        int16_t seg = (dy + 2 <= i16H) ? 2 : (int16_t)(i16H - dy);
-        vEl15StripRect(psSt, i16X, (int16_t)(i16Y + dy), 1, seg, u16Col);
+    vStripDash(psSt, i16X, i16Y, i16H, u16Col, true);
+}
+
+static __attribute__((noinline)) void vStripTri(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col, int16_t i16Dir)
+{
+    for (int16_t r = 0; r < i16H; r++) {
+        vEl15StripRect(psSt, (int16_t)(i16Cx - r), (int16_t)(i16TipY + r * i16Dir), (int16_t)(r * 2 + 1), 1, u16Col);
     }
 }
 
 void vEl15StripTriUp(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col)
 {
-    for (int16_t r = 0; r < i16H; r++) {
-        vEl15StripRect(psSt, (int16_t)(i16Cx - r), (int16_t)(i16TipY + r), (int16_t)(r * 2 + 1), 1, u16Col);
-    }
+    vStripTri(psSt, i16Cx, i16TipY, i16H, u16Col, 1);
 }
 
 void vEl15StripTriDown(el15_strip_t *psSt, int16_t i16Cx, int16_t i16TipY, int16_t i16H, uint16_t u16Col)
 {
-    for (int16_t r = 0; r < i16H; r++) {
-        vEl15StripRect(psSt, (int16_t)(i16Cx - r), (int16_t)(i16TipY - r), (int16_t)(r * 2 + 1), 1, u16Col);
-    }
+    vStripTri(psSt, i16Cx, i16TipY, i16H, u16Col, -1);
 }
 
 void vEl15StripLine(el15_strip_t *psSt, int16_t i16X0, int16_t i16Y0, int16_t i16X1, int16_t i16Y1, uint16_t u16Col)

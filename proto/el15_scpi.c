@@ -18,6 +18,7 @@ static bool     s_bDiagPrev      = false;
 static uint32_t s_u32DiagLast_ms = 0U;
 
 #define el15DIAG_TIMEOUT_MS 300000UL // 5-minute idle auto-relock for SYST:DIAG
+static uint32_t s_u32ScpiNow_ms = 0U;
 
 static bool __attribute__((noinline)) bChanIsUsb(const scpi_t *psC)
 {
@@ -153,6 +154,7 @@ static __attribute__((noinline)) void vDiagLockCleanup(void)
 
 void vEl15ScpiTick(uint32_t u32Now_ms)
 {
+    s_u32ScpiNow_ms = u32Now_ms;
     if (!s_psCtrl || !s_psCtrl->bDiagUnlocked) {
         if (s_bDiagPrev) vDiagLockCleanup();
         return;
@@ -237,6 +239,11 @@ static const scpi_par_t k_asParMode[]    = { { "mode", scpiT_KW, 0, NULL, 0, 0, 
 static const scpi_par_t k_asParSense[]   = { { "src", scpiT_KW, 0, NULL, 0, 0, 0, k_apcKwSense } };
 static const scpi_par_t k_asParBoot[]    = { { "screen", scpiT_KW, 0, NULL, 0, 0, 0, k_apcKwBoot } };
 static const scpi_par_t k_asParBrig[]    = { { "level", scpiT_INT, 0, NULL, 1, 10, 7, NULL } };
+static const scpi_par_t k_asParDispText[] = {
+    { "text",    scpiT_STR, 0,          NULL, 0, 0, 0, NULL },
+    { "seconds", scpiT_INT, scpiPF_OPT, NULL, 0, (float)el15POPUP_MAX_SEC, 0, NULL },
+    { "beep_ms", scpiT_INT, scpiPF_OPT, NULL, 0, (float)el15POPUP_MAX_BEEP_MS, 0, NULL },
+};
 static const scpi_par_t k_asParDimLvl[]  = { { "level", scpiT_INT, 0, NULL, 0, 10, 1, NULL } };
 static const scpi_par_t k_asParTimS[]   = { { "sec", scpiT_INT, 0, "S", 0, 7200, 0, NULL } };
 static const scpi_par_t k_asParWinS[]   = { { "sec", scpiT_INT, 0, "S", 5, 300, 60, NULL } };
@@ -802,6 +809,38 @@ static int xCmdDispStatQry(scpi_t *psC, const scpi_val_t *psV, int n)
     return 0;
 }
 
+static int xCmdDispTextSet(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)n;
+    if (!s_psCtrl) return -221;
+    int32_t i32Sec  = bScpiGiven(psC, 1) ? psV[1].i : 0;
+    int32_t i32Beep = bScpiGiven(psC, 2) ? psV[2].i : 0;
+    int xRc = xEl15PopupShow(&s_psCtrl->sPopup, psV[0].s, i32Sec, i32Beep, s_u32ScpiNow_ms);
+    if (xRc == 0 && s_sEnv.psDisp) {
+        (void)bEl15DispPwrWake(s_sEnv.psDisp, el15WAKE_ALARM, s_u32ScpiNow_ms);
+    }
+    return xRc;
+}
+
+static int xCmdDispTextQry(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psV; (void)n;
+    if (!s_psCtrl) return -221;
+    uint16_t u16Rem = u16El15PopupRem_s(&s_psCtrl->sPopup, s_u32ScpiNow_ms);
+    vScpiReply(psC, "%u,%u,%u",
+               (unsigned)s_psCtrl->sPopup.u8Active, (unsigned)u16Rem,
+               (unsigned)s_psCtrl->sPopup.u8Ack);
+    return 0;
+}
+
+static int xCmdDispTextClr(scpi_t *psC, const scpi_val_t *psV, int n)
+{
+    (void)psC; (void)psV; (void)n;
+    if (!s_psCtrl) return -221;
+    vEl15PopupClear(&s_psCtrl->sPopup, false);
+    return 0;
+}
+
 static int xCmdPlotWinSet(scpi_t *psC, const scpi_val_t *psV, int n)
 {
     (void)psC; (void)n;
@@ -945,8 +984,8 @@ static int xCmdTracFreezeSet(scpi_t *psC, const scpi_val_t *psV, int n)
             (s_sEnv.pbPlotPaused && *s_sEnv.pbPlotPaused)) {
             return -221;
         }
-        *s_sEnv.psHistFreeze = *s_sEnv.psHist;
-        s_sEnv.bTraceFrozen  = true;
+        (void)bEl15HistCopy(s_sEnv.psHistFreeze, s_sEnv.psHist);
+        s_sEnv.bTraceFrozen = true;
     } else {
         s_sEnv.bTraceFrozen = false;
     }
@@ -967,12 +1006,12 @@ static int xCmdTracPoinQry(scpi_t *psC, const scpi_val_t *psV, int n)
     if (!psH) return -221;
     if (!bScpiGiven(psC, 0)) {
         vScpiReply(psC, "%lu,%lu,%u,%u",
-                   (unsigned long)psH->u32T1Count, (unsigned long)psH->u32T2Count,
+                   (unsigned long)psH->sRing.u32T1Count, (unsigned long)psH->sRing.u32T2Count,
                    (unsigned)el15HIST_T1_HZ, (unsigned)(el15HIST_T1_HZ / el15HIST_T2_DECIM));
     } else if (psV[0].i == 1) {
-        vScpiReply(psC, "%lu", (unsigned long)psH->u32T1Count);
+        vScpiReply(psC, "%lu", (unsigned long)psH->sRing.u32T1Count);
     } else {
-        vScpiReply(psC, "%lu", (unsigned long)psH->u32T2Count);
+        vScpiReply(psC, "%lu", (unsigned long)psH->sRing.u32T2Count);
     }
     return 0;
 }
@@ -989,7 +1028,7 @@ static int xCmdTracDataQry(scpi_t *psC, const scpi_val_t *psV, int n)
     uint32_t u32Count   = bScpiGiven(psC, 2) ? (uint32_t)psV[2].i : u32MaxPage;
     if (u32Count < 1U || u32Count > u32MaxPage) return -222;
 
-    uint32_t u32Total = (u8Tier == 1U) ? psH->u32T1Count : psH->u32T2Count;
+    uint32_t u32Total = (u8Tier == 1U) ? psH->sRing.u32T1Count : psH->sRing.u32T2Count;
     if (u32Start > u32Total) return -222;
 
     uint32_t u32Ret = u32Total - u32Start;
@@ -1013,14 +1052,14 @@ static int xCmdTracDataQry(scpi_t *psC, const scpi_val_t *psV, int n)
         } else {
             el15_hist_t2_t s2;
             if (!bEl15HistReadT2(psH, u32Start + k, &s2)) break;
-            vScpiReplyAdd(psC, "%s%u.%03u,%u.%03u,%u.%03u,%u.%03u,%u.%03u,%u.%03u",
-                          pcSep,
-                          (unsigned)(s2.u16VMin_mV / 1000U), (unsigned)(s2.u16VMin_mV % 1000U),
-                          (unsigned)(s2.u16VMax_mV / 1000U), (unsigned)(s2.u16VMax_mV % 1000U),
-                          (unsigned)(s2.u16VAvg_mV / 1000U), (unsigned)(s2.u16VAvg_mV % 1000U),
-                          (unsigned)(s2.u16IMin_mA / 1000U), (unsigned)(s2.u16IMin_mA % 1000U),
-                          (unsigned)(s2.u16IMax_mA / 1000U), (unsigned)(s2.u16IMax_mA % 1000U),
-                          (unsigned)(s2.u16IAvg_mA / 1000U), (unsigned)(s2.u16IAvg_mA % 1000U));
+            const uint16_t au16[6] = {
+                s2.u16VMin_mV, s2.u16VMax_mV, s2.u16VAvg_mV,
+                s2.u16IMin_mA, s2.u16IMax_mA, s2.u16IAvg_mA
+            };
+            for (uint8_t j = 0U; j < 6U; j++) {
+                vScpiReplyAdd(psC, "%s%u.%03u", (j == 0U) ? pcSep : ",",
+                              (unsigned)(au16[j] / 1000U), (unsigned)(au16[j] % 1000U));
+            }
         }
     }
     return 0;
@@ -1566,6 +1605,8 @@ static const scpi_cmd_t k_asEl15Cmds[] = {
     EL15_CMD("DISPlay:SAVer:TIMe",                     0, k_asParTimS,   1, xCmdDispSavTimSet, NULL, 0, xCmdDispSavTimQry,"Saver timeout (s)"),
     EL15_CMD("DISPlay:STATe",                          0, NULL,      0, NULL,            NULL, 0, xCmdDispStatQry, "Display state & PWM%"),
     EL15_CMD("DISPlay:PLOT:WINDow",                    0, k_asParWinS,   1, xCmdPlotWinSet,  NULL, 0, xCmdPlotWinQry,  "Plot window (s)"),
+    EL15_CMD("DISPlay:TEXT[:DATA]",                    0, k_asParDispText, 3, xCmdDispTextSet, NULL, 0, xCmdDispTextQry, "Popup text[,s[,beep]]"),
+    EL15_CMD("DISPlay:TEXT:CLEar",                     0, NULL,          0, xCmdDispTextClr, NULL, 0, NULL,            "Close popup"),
     EL15_CMD("SENSe:SAMPling:RATE",                    0, k_asParRate,    1, xCmdRateSet,     NULL, 0, xCmdRateQry,     "ADC rate (40..2000 SPS)"),
     EL15_CMD("DATA:LOG:COUNt",                         0, NULL,      0, NULL,            NULL, 0, xCmdLogCountQry, "Session,event counts"),
     EL15_CMD("DATA:LOG:EVENt",                         0, NULL,      0, NULL,            k_asParLogIdx, 1, xCmdLogEvtQry, "Read event [idx]"),

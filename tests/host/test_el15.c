@@ -350,15 +350,15 @@ static void test_hist_non_clearing_and_spikes(void)
         int32_t v = (i == 1500U) ? 450000 : 120000;
         vEl15HistPush(&sH, v, 20000);
     }
-    assert(sH.u32T1Count == 2000U);
-    assert(sH.u32T2Count == 100U);
+    assert(sH.sRing.u32T1Count == 2000U);
+    assert(sH.sRing.u32T2Count == 100U);
 
     // Switch through all 5 windows: counts must NEVER clear
     const uint32_t au32Wins[] = { 5U, 15U, 30U, 60U, 300U };
     for (size_t k = 0; k < 5; k++) {
         assert(xEl15HistSetWindow(&sH, au32Wins[k]) == 0);
-        assert(sH.u32T1Count == 2000U);
-        assert(sH.u32T2Count == 100U);
+        assert(sH.sRing.u32T1Count == 2000U);
+        assert(sH.sRing.u32T2Count == 100U);
     }
     assert(xEl15HistSetWindow(&sH, 42U) != 0);
 
@@ -2228,7 +2228,7 @@ static void test_trace_data_export(void)
     for (uint32_t k = 45U; k < 3050U; k++) {
         vEl15HistPush(&sLive, (int32_t)(10000U + k * 100U), (int32_t)(500U + k * 10U));
     }
-    assert(sLive.u32T1Count == 3000U && sLive.u32T2Count == 152U);
+    assert(sLive.sRing.u32T1Count == 3000U && sLive.sRing.u32T2Count == 152U);
     assert(bEl15HistReadT1(&sLive, 0U, &s1) && s1.i32Volt_100uV == (int32_t)(10000U + 50U * 100U));
     assert(bEl15HistReadT1(&sLive, 2999U, &s1) && s1.i32Volt_100uV == (int32_t)(10000U + 3049U * 100U));
     assert(!bEl15HistReadT1(&sLive, 3000U, &s1));
@@ -2266,7 +2266,7 @@ static void test_trace_data_export(void)
         int32_t i = (int32_t)(120000 + (k % 50U) * 100);  // ~12.0000 .. 12.4900 A
         vEl15HistPush(&sLive, v, i);
     }
-    assert(sLive.u32T1Count == 3000U && sLive.u32T2Count == 3000U);
+    assert(sLive.sRing.u32T1Count == 3000U && sLive.sRing.u32T2Count == 3000U);
     assert(bEl15HistReadT2(&sLive, 0U, &s2) && s2.u16VMin_mV == 59000U && s2.u16VMax_mV == 59190U);
     assert(bEl15HistReadT2(&sLive, 2999U, &s2) && s2.u16VMin_mV == 59800U && s2.u16VMax_mV == 59990U);
     assert(!bEl15HistReadT2(&sLive, 3000U, &s2));

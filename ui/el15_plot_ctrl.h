@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// el15_plot_ctrl.h — Interactive GRAPHS (PLOT) mode controller (Live / Hold / Zoom / Pan / Cursor)
+// el15_plot_ctrl.h — Interactive GRAPHS (PLOT) controller backed by z-comp/graphing Layer 2
 #ifndef EL15_PLOT_CTRL_H
 #define EL15_PLOT_CTRL_H
 
 #include "el15_hist.h"
+#include "graph_view.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -30,6 +31,7 @@ typedef enum {
 
 typedef struct {
     el15_hist_t *psFreeze;          // Caller-owned static snapshot frozen on Pause (60 KiB)
+    graph_view_t sView;             // z-comp/graphing Layer 2 viewport state
     uint16_t     u16PlotCols;       // Horizontal trace width in pixels (default 300)
     bool         bPaused;           // false=LIVE, true=HOLD
     uint32_t     u32Win_ms;         // 5000 | 15000 | 30000 | 60000 | 300000
@@ -40,14 +42,12 @@ typedef struct {
     bool         bAtEndLimit;       // Clamped at freeze instant (0.0 s)
 } el15_plot_ctrl_t;
 
-void            vEl15PlotInit(el15_plot_ctrl_t *psPlot, el15_hist_t *psFreezeBuf, uint16_t u16PlotCols);
-el15_plot_act_e eEl15PlotHandleKey(el15_plot_ctrl_t *psPlot, el15_hist_t *psLiveHist,
-                                   el15_plot_key_e eKey, uint8_t u8StepCols);
-// Returns active history source (psFreeze when paused, else psLiveHist) and viewport right age.
+void               vEl15PlotInit(el15_plot_ctrl_t *psPlot, el15_hist_t *psFreezeBuf, uint16_t u16PlotCols);
+el15_plot_act_e    eEl15PlotHandleKey(el15_plot_ctrl_t *psPlot, el15_hist_t *psLiveHist,
+                                      el15_plot_key_e eKey, uint8_t u8StepCols);
 const el15_hist_t *psEl15PlotSource(const el15_plot_ctrl_t *psPlot, const el15_hist_t *psLiveHist);
-// Queries exact telemetry envelope at the current cursor position (valid only when bPaused == true).
-void            vEl15PlotQueryCursor(const el15_plot_ctrl_t *psPlot, const el15_hist_t *psLiveHist,
-                                     el15_hist_col_t *psOut);
+void               vEl15PlotQueryCursor(const el15_plot_ctrl_t *psPlot, const el15_hist_t *psLiveHist,
+                                        el15_hist_col_t *psOut);
 
 #ifdef __cplusplus
 }

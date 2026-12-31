@@ -1292,6 +1292,15 @@ static __attribute__((noinline)) void vHandleKeyAction(uint8_t u8Key)
         return;
     }
 
+    // Operator popup (DISPlay:TEXT) consumes OK/BACK to ACK (Power emergency OFF handled above)
+    if (g_sCtrl.sPopup.u8Active) {
+        if (u8Key == (uint8_t)el15KEY_OK || u8Key == (uint8_t)el15KEY_BACK) {
+            (void)bEl15PopupAck(&g_sCtrl.sPopup);
+            g_bUiDirty = true;
+        }
+        return;
+    }
+
     if (u8Key == (uint8_t)el15KEY_POWER) {
         const char *pcConf = NULL;
         if (g_eActiveOpScreen == el15SCR_MAIN) {
@@ -1881,6 +1890,16 @@ static __attribute__((noinline)) void vOtaTryCommit(void)
     vEl15PlotInit(&g_sPlot, &g_sHistFreeze, el15PLOT_DEFAULT_COLS);
 }
 
+static __attribute__((noinline)) uint32_t u32RefreshDrdyHb(uint32_t *pu32LastDrdy_ms)
+{
+    WDT_CMD = WDT_CMD_RELOAD;
+    uint32_t u32Now = g_u32Ms;
+    *pu32LastDrdy_ms = u32Now;
+    vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now);
+    vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now);
+    return u32Now;
+}
+
 int main(void)
 {
     // P1: Drive analog DAC/gate/PWM hard-OFF before clocks or peripherals initialize (A-26)
@@ -2134,20 +2153,14 @@ int main(void)
                 bBtEnabledHw = g_sCtrl.bBtEnabled;
                 WDT_CMD = WDT_CMD_RELOAD;
                 vEl15BspBtSetEnable(bBtEnabledHw);
-                WDT_CMD = WDT_CMD_RELOAD;
-                u32Now_ms = g_u32Ms;
-                u32LastDrdy_ms = u32Now_ms;
-                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after AT wait
+                u32Now_ms = u32RefreshDrdyHb(&u32LastDrdy_ms); // R2-04
             }
             if (g_sCtrl.bBleNameDirty && bBtEnabledHw) {
                 vHwGateOff();
                 g_sCtrl.bBleNameDirty = false;
                 WDT_CMD = WDT_CMD_RELOAD;
                 vEl15BspBtSetName(g_sCtrl.acBleName);
-                WDT_CMD = WDT_CMD_RELOAD;
-                u32Now_ms = g_u32Ms;
-                u32LastDrdy_ms = u32Now_ms;
-                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after AT wait
+                u32Now_ms = u32RefreshDrdyHb(&u32LastDrdy_ms); // R2-04
             }
             bool bBtConnNow = bEl15BspBtStatusPin();
             g_sHwDiag.u8BtPb8 = bBtConnNow ? 1U : 0U;
@@ -2224,6 +2237,14 @@ int main(void)
                 vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms);
             }
             vEl15ScpiTick(u32Now_ms); // D-05: 5-minute SYST:DIAG auto-relock
+            uint16_t u16PopBeep = u16El15PopupTick(&g_sCtrl.sPopup, u32Now_ms);
+            if (u16PopBeep > 0U) {
+                vBeepStart(u16PopBeep);
+            }
+            if (g_sCtrl.sPopup.bDirty) {
+                g_sCtrl.sPopup.bDirty = false;
+                g_bUiDirty = true;
+            }
             vEl15DispPwrTick(&g_sDisp, u32Now_ms);
             bool bTripped = bEl15SafetyIsTripped(&g_sCtrl.sSafety);
             if (bTripped) {
@@ -2233,11 +2254,7 @@ int main(void)
                     vBeepStart(200U);
                     WDT_CMD = WDT_CMD_RELOAD;
                     (void)xEl15StorageAppendEvent(&g_sStorage, u32Now_ms, 0, g_sCtrl.sSafety.u16LatchedFaults);
-                    WDT_CMD = WDT_CMD_RELOAD;
-                    u32Now_ms = g_u32Ms;
-                    u32LastDrdy_ms = u32Now_ms;
-                    vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now_ms);
-                    vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after Flash write
+                    u32Now_ms = u32RefreshDrdyHb(&u32LastDrdy_ms); // R2-04
                     g_bUiDirty = true;
                 }
             } else if (g_bFaultPrev) {
@@ -2256,10 +2273,7 @@ int main(void)
             if (psEnv && psEnv->u16AdcRate_sps != g_sAdc.u16Rate_sps && g_sAdc.eType != el15ADC_NONE) {
                 (void)eEl15AdcDetectAndInit(&g_sAdc, psEnv->u16AdcRate_sps);
                 u8AdcSettleLeft = u8AdcSettleForRate(g_sAdc.u16Rate_sps);
-                u32Now_ms = g_u32Ms;
-                u32LastDrdy_ms = u32Now_ms;
-                vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now_ms);
-                vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after re-init
+                u32Now_ms = u32RefreshDrdyHb(&u32LastDrdy_ms); // R2-04
             }
             vUpdateFanDuty(u32Now_ms);
         }
@@ -2329,11 +2343,7 @@ int main(void)
         if (g_sSessLog.bFlushPending && !g_sCtrl.bLoadOn) {
             WDT_CMD = WDT_CMD_RELOAD;
             (void)xEl15SessLogFlush(&g_sSessLog, &g_sCtrl, &g_sStorage);
-            WDT_CMD = WDT_CMD_RELOAD;
-            u32Now_ms = g_u32Ms;
-            u32LastDrdy_ms = u32Now_ms;
-            vEl15SafetyHbCtrl(&g_sCtrl.sSafety, u32Now_ms);
-            vEl15SafetyHbSamp(&g_sCtrl.sSafety, u32Now_ms); // R2-04: refresh ADC stall guard after Flash flush
+            u32Now_ms = u32RefreshDrdyHb(&u32LastDrdy_ms); // R2-04
         }
 
         if (bEl15SafetyCanKickWdt(&g_sCtrl.sSafety, u32Now_ms)) {

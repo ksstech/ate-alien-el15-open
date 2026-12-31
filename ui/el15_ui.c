@@ -3,6 +3,7 @@
 // Borderless flat elevated-surface design with AvenirNext-DemiBold hollow-zero fonts,
 // physical EL15 keycap icons (▲▼◀▶↩⚙⌂⏻), equal-height grid symmetry, and WCAG AA contrast.
 #include "el15_ui.h"
+#include "graph_draw.h"
 #include "el15_config.h"
 #include "el15_help.h"
 
@@ -69,14 +70,31 @@ static const char *pcBootModeTag(uint8_t u8M)
     return (u8M < 9U) ? apc[u8M] : "MAIN";
 }
 
+static __attribute__((noinline)) void vMdL(el15_strip_t *psSt, int16_t x, int16_t y, const char *pcS, uint16_t u16Col)
+{ vEl15StripTextAa(psSt, x, y, pcS, u16Col, el15FONT_MD); }
+static __attribute__((noinline)) void vMdR(el15_strip_t *psSt, int16_t x, int16_t y, const char *pcS, uint16_t u16Col)
+{ vEl15StripTextRightAa(psSt, x, y, pcS, u16Col, el15FONT_MD); }
+static __attribute__((noinline)) void vMdC(el15_strip_t *psSt, int16_t x, int16_t y, const char *pcS, uint16_t u16Col)
+{ vEl15StripTextCenterAa(psSt, x, y, pcS, u16Col, el15FONT_MD); }
+
 static __attribute__((noinline)) void vDrawPill(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
                       uint16_t u16Bg, uint16_t u16Fg, const char *pcLabel)
 {
     vEl15StripRoundRect(psSt, x, y, w, h, u16Bg);
-    vEl15StripTextCenterAa(psSt, (int16_t)(x + w / 2), (int16_t)(y + (h - 15) / 2), pcLabel, u16Fg, el15FONT_MD);
+    vMdC(psSt, (int16_t)(x + w / 2), (int16_t)(y + (h - 15) / 2), pcLabel, u16Fg);
 }
 
 // Borderless elevated card when idle; crisp cyan outline + 3 px accent bar ONLY when focused
+static __attribute__((noinline)) void vDrawFmtMd(el15_strip_t *psSt, int16_t x, int16_t y,
+                                                 float fVal, uint8_t u8Dec, const char *pcUnit,
+                                                 uint16_t u16Col, bool bRight)
+{
+    char acBuf[24];
+    xEl15FmtF(acBuf, sizeof(acBuf), fVal, u8Dec, pcUnit);
+    if (bRight) vMdR(psSt, x, y, acBuf, u16Col);
+    else        vMdL(psSt, x, y, acBuf, u16Col);
+}
+
 static __attribute__((noinline)) void vDrawFocusCard(el15_strip_t *psSt, int16_t x, int16_t y, int16_t w, int16_t h,
                            bool bFocused, bool bTopAccent)
 {
@@ -126,12 +144,12 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
     vDrawPill(psSt, 4, 2, i16Mw, 18, u16ModeBg, u16ModeFg, pcMode);
 
     int16_t i16Bx = (int16_t)(4 + i16Mw + 5);
-    vEl15StripTextAa(psSt, i16Bx, 3, "USB", COL_CYAN, el15FONT_MD);
+    vMdL(psSt, i16Bx, 3, "USB", COL_CYAN);
     i16Bx = (int16_t)(i16Bx + i16El15StripMeasureAa("USB", el15FONT_MD) + 5);
-    vEl15StripTextAa(psSt, i16Bx, 3, "BLE", psCtrl->bBtEnabled ? COL_CYAN : COL_DIM, el15FONT_MD);
+    vMdL(psSt, i16Bx, 3, "BLE", psCtrl->bBtEnabled ? COL_CYAN : COL_DIM);
     i16Bx = (int16_t)(i16Bx + i16El15StripMeasureAa("BLE", el15FONT_MD) + 5);
     const char *pcSense = psCtrl->bRemoteSense ? "4W" : "2W";
-    vEl15StripTextAa(psSt, i16Bx, 3, pcSense, psCtrl->bRemoteSense ? COL_VOLT : COL_MUTED, el15FONT_MD);
+    vMdL(psSt, i16Bx, 3, pcSense, psCtrl->bRemoteSense ? COL_VOLT : COL_MUTED);
     i16Bx = (int16_t)(i16Bx + i16El15StripMeasureAa(pcSense, el15FONT_MD) + 5);
 
     bool bFault = bEl15SafetyIsTripped(&psCtrl->sSafety);
@@ -142,7 +160,7 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
         vDrawPill(psSt, i16Bx, 2, 28, 18, COL_GOOD_BG, COL_DARK, "ON");
         i16Bx = (int16_t)(i16Bx + 32);
     } else {
-        vEl15StripTextAa(psSt, i16Bx, 3, "OFF", COL_DIM, el15FONT_MD);
+        vMdL(psSt, i16Bx, 3, "OFF", COL_DIM);
         i16Bx = (int16_t)(i16Bx + i16El15StripMeasureAa("OFF", el15FONT_MD) + 5);
     }
 
@@ -162,7 +180,7 @@ static void vDrawTopBar(el15_strip_t *psSt, const char *pcMode, uint16_t u16Mode
         vEl15StripRect(psSt, (int16_t)(244 + i * 4), (int16_t)(18 - bh), 3, bh, col);
     }
     xEl15FmtF(acTmp, sizeof(acTmp), psCtrl->sMeas.fTemp_degC, 1U, "°C");
-    vEl15StripTextRightAa(psSt, 316, 3, acTmp, COL_TEXT, el15FONT_MD);
+    vMdR(psSt, 316, 3, acTmp, COL_TEXT);
 }
 
 // Physical-symbol keycap footer (20 px, Md10x16 proportional, evenly spaced & centered)
@@ -212,10 +230,10 @@ static __attribute__((noinline)) void vDrawFooter(el15_strip_t *psSt, const char
     if (x < 4) x = 4;
 
     for (int i = 0; i < iCount; i++) {
-        vEl15StripTextAa(psSt, x, 152, apcK[i], COL_KEY, el15FONT_MD);
+        vMdL(psSt, x, 152, apcK[i], COL_KEY);
         x = (int16_t)(x + ai16Kw[i] + 5);
         if (ai16Lw[i] > 0) {
-            vEl15StripTextAa(psSt, x, 152, apcL[i], COL_FOOTER, el15FONT_MD);
+            vMdL(psSt, x, 152, apcL[i], COL_FOOTER);
             x = (int16_t)(x + ai16Lw[i] + i16Gap);
         }
     }
@@ -232,7 +250,7 @@ static __attribute__((noinline)) void vRenderMain(el15_strip_t *psSt, const el15
     // Borderless hero voltmeter card (y=23..80, 58 px)
     vEl15StripRoundRect(psSt, 4, 23, 312, 58, COL_CARD);
     vEl15StripRect(psSt, 4, 27, 3, 50, COL_VOLT);
-    vEl15StripTextAa(psSt, 13, 26, "VOLTMETER", COL_MUTED, el15FONT_MD);
+    vMdL(psSt, 13, 26, "VOLTMETER", COL_MUTED);
     xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fVolt_V, 3U, " V");
     vEl15StripTextRightAa(psSt, 308, 45, acBuf, COL_VOLT, el15FONT_XL);
 
@@ -245,28 +263,24 @@ static __attribute__((noinline)) void vRenderMain(el15_strip_t *psSt, const el15
     vDrawPill(psSt, 12, 91, 42, 17, COL_CYAN, COL_DARK, "PROF");
     if (psP) {
         snprintf(acBuf, sizeof(acBuf), "◀ P%u: %.12s ▶", (unsigned)u8PIdx, psP->acName);
-        vEl15StripTextAa(psSt, 60, 92, acBuf, COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 60, 92, acBuf, COL_TEXT);
         uint32_t u32A = psP->u32Set_mA / 1000U;
         uint32_t u32C = (psP->u32Set_mA % 1000U + 5U) / 10U;
         if (u32C >= 100U) { u32A++; u32C = 0U; }
         snprintf(acBuf, sizeof(acBuf), "%lu.%02luA", (unsigned long)u32A, (unsigned long)u32C);
-        vEl15StripTextRightAa(psSt, 309, 92, acBuf, COL_GOOD, el15FONT_MD);
+        vMdR(psSt, 309, 92, acBuf, COL_GOOD);
     } else {
         snprintf(acBuf, sizeof(acBuf), "◀ P%u: Empty ▶", (unsigned)u8PIdx);
-        vEl15StripTextAa(psSt, 60, 92, acBuf, COL_MUTED, el15FONT_MD);
+        vMdL(psSt, 60, 92, acBuf, COL_MUTED);
     }
 
     // Focus 1: Clean unit-only OxP limits (y=118..147, 30 px)
     vDrawFocusCard(psSt, 4, 118, 312, 30, (u8F == 1U), false);
-    vEl15StripTextAa(psSt, 13, 125, "OxP", COL_MUTED, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOvp_V, 0U, "V");
-    vEl15StripTextAa(psSt, 56, 125, acBuf, COL_VOLT, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOcp_A, 1U, "A");
-    vEl15StripTextAa(psSt, 116, 125, acBuf, COL_CYAN, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOpp_W, 0U, "W");
-    vEl15StripTextAa(psSt, 192, 125, acBuf, COL_POW, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOtp_degC, 0U, "°C");
-    vEl15StripTextRightAa(psSt, 308, 125, acBuf, COL_WARN, el15FONT_MD);
+    vMdL(psSt, 13, 125, "OxP", COL_MUTED);
+    vDrawFmtMd(psSt, 56, 125, psCtrl->sSafety.sCfg.fOvp_V, 0U, "V", COL_VOLT, false);
+    vDrawFmtMd(psSt, 116, 125, psCtrl->sSafety.sCfg.fOcp_A, 1U, "A", COL_CYAN, false);
+    vDrawFmtMd(psSt, 192, 125, psCtrl->sSafety.sCfg.fOpp_W, 0U, "W", COL_POW, false);
+    vDrawFmtMd(psSt, 308, 125, psCtrl->sSafety.sCfg.fOtp_degC, 0U, "°C", COL_WARN, true);
 
     vDrawFooter(psSt, (u8F == 0U)
                 ? "▲▼\tFocus\t◀▶\tSlot\tOK\tLoad\t⚙\tMenu"
@@ -308,7 +322,7 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
     for (int i = 0; i < 3; i++) {
         vEl15StripRoundRect(psSt, 4, ay[i], 164, 39, COL_CARD);
         vEl15StripRect(psSt, 4, (int16_t)(ay[i] + 4), 3, 31, acol[i]);
-        vEl15StripTextAa(psSt, 10, (int16_t)(ay[i] + 3), albl[i], COL_MUTED, el15FONT_MD);
+        vMdL(psSt, 10, (int16_t)(ay[i] + 3), albl[i], COL_MUTED);
         uint8_t u8Dec = (i == 1 && aval[i] < 10.0f) ? 4U : ((i == 2 && aval[i] >= 100.0f) ? 2U : 3U);
         xEl15FmtF(acBuf, sizeof(acBuf), aval[i], u8Dec, au[i]);
         vEl15StripTextRightAa(psSt, 163, (int16_t)(ay[i] + 5), acBuf, acol[i], el15FONT_XL);
@@ -320,10 +334,10 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
     if (bConf) {
         vEl15StripRoundCard(psSt, 172, 23, 144, 39, COL_CRIT_BG, COL_CRIT);
         vEl15StripRect(psSt, 173, 24, 142, 16, COL_CRIT);
-        vEl15StripTextCenterAa(psSt, 244, 24, pcConf ? pcConf : "! SET > OxP !", COL_TEXT, el15FONT_MD);
+        vMdC(psSt, 244, 24, pcConf ? pcConf : "! SET > OxP !", COL_TEXT);
     } else {
         vDrawFocusCard(psSt, 172, 23, 144, 39, (u8F == 0U), false);
-        vEl15StripTextAa(psSt, 178, 25, "SET", (u8F == 0U) ? COL_SEL : COL_MUTED, el15FONT_MD);
+        vMdL(psSt, 178, 25, "SET", (u8F == 0U) ? COL_SEL : COL_MUTED);
     }
 
     if (psCtrl->eFunc == EL15_FUNC_CURR) {
@@ -337,7 +351,7 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
         xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->fPow_W, 2U, "W");
     }
     if (bConf) {
-        vEl15StripTextRightAa(psSt, 310, 42, acBuf, COL_VOLT, el15FONT_MD);
+        vMdR(psSt, 310, 42, acBuf, COL_VOLT);
     } else {
         vEl15StripTextRightAa(psSt, 311, 35, acBuf, COL_TEXT, el15FONT_LG);
     }
@@ -345,28 +359,22 @@ static __attribute__((noinline)) void vRenderLoad(el15_strip_t *psSt, const el15
     // Row 2 Right (144x39): PLOT▶ + hollow-zero 00:00:00 (or T%02u:%02u:%02u if Auto Timer armed)
     vDrawFocusCard(psSt, 172, 66, 144, 39, (u8F == 1U), false);
     uint16_t u16ClkCol = u16FmtClockOrTimer(acBuf, sizeof(acBuf), psCtrl);
-    vEl15StripTextAa(psSt, 178, 68, "PLOT▶", (u8F == 1U) ? COL_SEL : COL_CYAN, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, 311, 68, acBuf, u16ClkCol, el15FONT_MD);
+    vMdL(psSt, 178, 68, "PLOT▶", (u8F == 1U) ? COL_SEL : COL_CYAN);
+    vMdR(psSt, 311, 68, acBuf, u16ClkCol);
 
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fCharge_Ah, 2U, "Ah");
-    vEl15StripTextAa(psSt, 178, 86, acBuf, COL_GOOD, el15FONT_MD);
+    vDrawFmtMd(psSt, 178, 86, psCtrl->sMeas.fCharge_Ah, 2U, "Ah", COL_GOOD, false);
     if (isfinite(psCtrl->sMeas.fRes_Ohm)) {
-        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fRes_Ohm, 1U, "Ω");
+        vDrawFmtMd(psSt, 311, 86, psCtrl->sMeas.fRes_Ohm, 1U, "Ω", COL_MUTED, true);
     } else {
-        snprintf(acBuf, sizeof(acBuf), "--- Ω");
+        vMdR(psSt, 311, 86, "--- Ω", COL_MUTED);
     }
-    vEl15StripTextRightAa(psSt, 311, 86, acBuf, COL_MUTED, el15FONT_MD);
 
     // Row 3 Right (144x39): Unit-only OxP limits in Md10x16
     vDrawFocusCard(psSt, 172, 109, 144, 39, (u8F == 2U), false);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOvp_V, 0U, "V");
-    vEl15StripTextAa(psSt, 178, 111, acBuf, COL_VOLT, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOcp_A, 1U, "A");
-    vEl15StripTextRightAa(psSt, 311, 111, acBuf, COL_CYAN, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOpp_W, 0U, "W");
-    vEl15StripTextAa(psSt, 178, 129, acBuf, COL_POW, el15FONT_MD);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sSafety.sCfg.fOtp_degC, 0U, "°C");
-    vEl15StripTextRightAa(psSt, 311, 129, acBuf, COL_WARN, el15FONT_MD);
+    vDrawFmtMd(psSt, 178, 111, psCtrl->sSafety.sCfg.fOvp_V, 0U, "V", COL_VOLT, false);
+    vDrawFmtMd(psSt, 311, 111, psCtrl->sSafety.sCfg.fOcp_A, 1U, "A", COL_CYAN, true);
+    vDrawFmtMd(psSt, 178, 129, psCtrl->sSafety.sCfg.fOpp_W, 0U, "W", COL_POW, false);
+    vDrawFmtMd(psSt, 311, 129, psCtrl->sSafety.sCfg.fOtp_degC, 0U, "°C", COL_WARN, true);
 
     char acFoot[64];
     const char *pcOkLbl = (u8F == 0U) ? "Edit" : ((u8F == 1U) ? "Plot" : "OxP");
@@ -381,7 +389,7 @@ static __attribute__((noinline)) void vDrawHeroViCard(el15_strip_t *psSt, int16_
     char acBuf[24];
     vEl15StripRoundRect(psSt, x, y, w, 47, COL_CARD);
     vEl15StripRect(psSt, x, (int16_t)(y + 4), 3, 39, u16Col);
-    vEl15StripTextAa(psSt, (int16_t)(x + 8), (int16_t)(y + 2), pcLbl, COL_MUTED, el15FONT_MD);
+    vMdL(psSt, (int16_t)(x + 8), (int16_t)(y + 2), pcLbl, COL_MUTED);
     xEl15FmtF(acBuf, sizeof(acBuf), fVal, u8Dec, pcUnit);
     vEl15StripTextRightAa(psSt, (int16_t)(x + w - 6), (int16_t)(y + 19), acBuf, u16Col, el15FONT_LG);
 }
@@ -393,8 +401,8 @@ static __attribute__((noinline)) void vDrawValCard(el15_strip_t *psSt, int16_t x
 {
     vDrawFocusCard(psSt, x, y, w, h, bFocused, true);
     int16_t cx = (int16_t)(x + w / 2);
-    vEl15StripTextCenterAa(psSt, cx, (int16_t)(y + i16TopDy), pcTop, u16TopCol, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, cx, (int16_t)(y + i16BotDy), pcBot, u16BotCol, el15FONT_MD);
+    vMdC(psSt, cx, (int16_t)(y + i16TopDy), pcTop, u16TopCol);
+    vMdC(psSt, cx, (int16_t)(y + i16BotDy), pcBot, u16BotCol);
 }
 
 // ###################################### 3. HOME BATT (Borderless Flat Cards) ###################
@@ -409,12 +417,11 @@ static __attribute__((noinline)) void vRenderBatt(el15_strip_t *psSt, const el15
                     (psCtrl->sMeas.fCurr_A < 10.0f) ? 4U : 3U, "A");
 
     vEl15StripRoundRect(psSt, 4, 73, 312, 23, COL_BAR);
-    xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fCharge_Ah, 3U, "Ah");
-    vEl15StripTextAa(psSt, 10, 77, acBuf, COL_GOOD, el15FONT_MD);
+    vDrawFmtMd(psSt, 10, 77, psCtrl->sMeas.fCharge_Ah, 3U, "Ah", COL_GOOD, false);
     xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fEnergy_Wh, 2U, "Wh");
-    vEl15StripTextCenterAa(psSt, 160, 77, acBuf, COL_POW, el15FONT_MD);
+    vMdC(psSt, 160, 77, acBuf, COL_POW);
     uint16_t u16ClkCol = u16FmtClockOrTimer(acBuf, sizeof(acBuf), psCtrl);
-    vEl15StripTextRightAa(psSt, 310, 77, acBuf, u16ClkCol, el15FONT_MD);
+    vMdR(psSt, 310, 77, acBuf, u16ClkCol);
 
     bool bOcpConf = (psCtrl->fBatt_A > psCtrl->sSafety.sCfg.fOcp_A + 1e-5f);
     xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->fBatt_A, 2U, "A");
@@ -448,12 +455,12 @@ static __attribute__((noinline)) void vRenderDcr(el15_strip_t *psSt, const el15_
 
     vEl15StripRoundRect(psSt, 4, 23, 312, 62, COL_CARD);
     vEl15StripRect(psSt, 4, 27, 3, 54, COL_CYAN);
-    vEl15StripTextAa(psSt, 13, 26, "INTERNAL RESIST.", COL_MUTED, el15FONT_MD);
+    vMdL(psSt, 13, 26, "INTERNAL RESIST.", COL_MUTED);
     char acV[16];
     xEl15FmtF(acV, sizeof(acV), psCtrl->sMeas.fVolt_V, 3U, "V");
     snprintf(acBuf, sizeof(acBuf), "Voc %s", acV);
-    vEl15StripTextRightAa(psSt, 309, 26, acBuf, COL_VOLT, el15FONT_MD);
-    vEl15StripTextAa(psSt, 13, 64, "260ms 2-Pulse", COL_DIM, el15FONT_MD);
+    vMdR(psSt, 309, 26, acBuf, COL_VOLT);
+    vMdL(psSt, 13, 64, "260ms 2-Pulse", COL_DIM);
     if (isfinite(psCtrl->sMeas.fDcr_Ohm)) {
         xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fDcr_Ohm * 1000.0f, 1U, " mΩ");
     } else {
@@ -496,7 +503,7 @@ static __attribute__((noinline)) void vDrawHeroViState(el15_strip_t *psSt, const
     } else {
         vEl15StripRoundRect(psSt, 248, 23, 68, 47, COL_CARD);
     }
-    vEl15StripTextCenterAa(psSt, 282, 26, pcTop, u16TopCol, el15FONT_MD);
+    vMdC(psSt, 282, 26, pcTop, u16TopCol);
     vDrawPill(psSt, 252, 45, 60, 20, u16PBg, u16PFg, pcPill);
 }
 
@@ -720,7 +727,7 @@ static __attribute__((noinline)) void vRenderMenu(el15_strip_t *psSt, const el15
         int16_t y = (int16_t)(23 + r * 64);
         vDrawFocusCard(psSt, x, y, 75, 60, (i == u8Sel), true);
         vDrawMenuIcon(psSt, i, (int16_t)(x + 37), (int16_t)(y + 5), au16Col[i]);
-        vEl15StripTextCenterAa(psSt, (int16_t)(x + 37), (int16_t)(y + 24), apcTitle[i], COL_TEXT, el15FONT_MD);
+        vMdC(psSt, (int16_t)(x + 37), (int16_t)(y + 24), apcTitle[i], COL_TEXT);
 
         const char *pcSub = "";
         switch (i) {
@@ -733,8 +740,8 @@ static __attribute__((noinline)) void vRenderMenu(el15_strip_t *psSt, const el15
         case 6U: pcSub = "Disp/Sys"; break;
         case 7U: pcSub = "IDN/DFU";  break;
         }
-        vEl15StripTextCenterAa(psSt, (int16_t)(x + 37), (int16_t)(y + 42), pcSub,
-                               (i == 4U && psCtrl->bRemoteSense) ? COL_VOLT : COL_MUTED, el15FONT_MD);
+        vMdC(psSt, (int16_t)(x + 37), (int16_t)(y + 42), pcSub,
+                               (i == 4U && psCtrl->bRemoteSense) ? COL_VOLT : COL_MUTED);
     }
     vDrawFooter(psSt, "▲▼◀▶\tTile\tOK\tOpen\t↩\tBack\tHold⚙\tHelp");
 }
@@ -745,17 +752,17 @@ static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15
 {
     char acBuf[40];
     vEl15StripRoundRect(psSt, 4, 23, 312, 16, COL_BLUE_BG);
-    vEl15StripTextAa(psSt, 11, 23, "ACTIVE", COL_CYAN, el15FONT_MD);
+    vMdL(psSt, 11, 23, "ACTIVE", COL_CYAN);
     uint8_t u8Idx = 0U;
     const el15_profile_t *psP = psProf ? psEl15ProfModeBanner(psProf, &u8Idx) : NULL;
     if (psP) {
         snprintf(acBuf, sizeof(acBuf), "%.14s", psP->acName);
-        vEl15StripTextAa(psSt, 70, 23, acBuf, COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 70, 23, acBuf, COL_TEXT);
         uint32_t u32A = psP->u32Set_mA / 1000U;
         uint32_t u32C = (psP->u32Set_mA % 1000U + 5U) / 10U;
         if (u32C >= 100U) { u32A++; u32C = 0U; }
         snprintf(acBuf, sizeof(acBuf), "P%u %lu.%02luA", (unsigned)u8Idx, (unsigned long)u32A, (unsigned long)u32C);
-        vEl15StripTextRightAa(psSt, 309, 23, acBuf, COL_WARN, el15FONT_MD);
+        vMdR(psSt, 309, 23, acBuf, COL_WARN);
     }
 
     static const char *const apcCode[8] = { "CC", "CV", "CR", "CP", "BATT", "DCR", "TRAN", "LIST" };
@@ -781,35 +788,78 @@ static __attribute__((noinline)) void vRenderMode(el15_strip_t *psSt, const el15
         int16_t y = (int16_t)(41 + r * 18);
         vDrawListRow(psSt, y, 17, r, (i == u8Sel));
         vDrawPill(psSt, 10, (int16_t)(y + 1), 42, 15, au16Bg[i], au16Fg[i], apcCode[i]);
-        vEl15StripTextAa(psSt, 56, y, apcName[i], COL_TEXT, el15FONT_MD);
-        vEl15StripTextRightAa(psSt, 306, y, apcRng[i], COL_MUTED, el15FONT_MD);
+        vMdL(psSt, 56, y, apcName[i], COL_TEXT);
+        vMdR(psSt, 306, y, apcRng[i], COL_MUTED);
     }
     vDrawScrollbar(psSt, 313, 42, 105, 6U, 8U, u8First);
     vDrawFooter(psSt, "▲▼\tMode\tOK\tSelect\t↩\tReturn");
 }
 
-// ###################################### 7. GRAPHS V/I/P (Clean Tufte L-Axes) ###################
+// ###################################### 7. GRAPHS V/I/P (z-comp/graphing Layer 3) ##############
 
 #define PLOT_X0 34
 #define PLOT_Y0 23
 #define PLOT_W  252
 #define PLOT_H  107
 
-typedef struct {
-    int32_t         i32VTop;
-    int32_t         i32ITop;
-    uint32_t        u32Win_ms;
-    uint8_t         au8Vy0[PLOT_W];
-    uint8_t         au8Vy1[PLOT_W];
-    uint8_t         au8Iy0[PLOT_W];
-    uint8_t         au8Iy1[PLOT_W];
-    uint8_t         au8Valid[PLOT_W];
-    el15_hist_col_t sCur;
-    bool            bAnyT2;
-    bool            bHasSrc;
-} el15_plot_cache_t;
+static uint8_t             s_au8PlotYMin[PLOT_W * 2U];
+static uint8_t             s_au8PlotYMax[PLOT_W * 2U];
+static uint8_t             s_au8PlotValid[PLOT_W];
+static graph_frame_cache_t s_sPlotCache;
+static graph_view_t        s_sPlotFallbackView;
+static uint32_t            s_u32PlotWin_ms = 60000U;
+static const uint32_t      k_au32PlotWins_ms[5] = { 5000U, 15000U, 30000U, 60000U, 300000U };
 
-static el15_plot_cache_t s_sPlotCache;
+static const graph_style_t k_sPlotStyle = {
+    .i16X0_px     = PLOT_X0,
+    .i16Y0_px     = PLOT_Y0,
+    .i16W_px      = PLOT_W,
+    .i16H_px      = PLOT_H,
+    .u16BgCol     = COL_PLOT_BG,
+    .u16GridCol   = COL_GRID,
+    .u16BorderCol = COL_BORDER,
+    .u16CursorCol = COL_TEXT,
+    .u8GridH      = 5U,
+    .u8GridV      = 6U,
+    .u8NumCh      = 2U,
+    .au16ChCol    = { COL_VOLT, COL_CYAN },
+    .aeScale      = { graphSCALE_ZERO_TOP, graphSCALE_ZERO_TOP },
+    .ai32MinSpan  = { 50000, 10000 }, // 5 V / 1 A floor
+    .ai32Step     = { 10000, 10000 }, // 1 V / 1 A hysteretic step (prevents 5V <-> 6V flicker)
+    .psHlines     = NULL,
+    .u8HlineCount = 0U,
+    .bFullBorder  = true,
+    .bConnectAdj  = true,
+};
+
+static void vPlotOpRect(void *pvCtx, int16_t x, int16_t y, int16_t w, int16_t h, uint16_t u16Col)
+{
+    vEl15StripRect((el15_strip_t *)pvCtx, x, y, w, h, u16Col);
+}
+
+static void vPlotOpVBar(void *pvCtx, int16_t x, int16_t y0, int16_t y1, uint16_t u16Col)
+{
+    vEl15StripVBar((el15_strip_t *)pvCtx, x, y0, y1, u16Col);
+}
+
+static void vPlotOpDashH(void *pvCtx, int16_t x, int16_t y, int16_t w, uint16_t u16Col)
+{
+    vEl15StripDashHLine((el15_strip_t *)pvCtx, x, y, w, u16Col);
+}
+
+static void vPlotOpDashV(void *pvCtx, int16_t x, int16_t y, int16_t h, uint16_t u16Col)
+{
+    vEl15StripDashVLine((el15_strip_t *)pvCtx, x, y, h, u16Col);
+}
+
+static const graph_draw_ops_t k_sPlotOps = {
+    .pfRect  = vPlotOpRect,
+    .pfVBar  = vPlotOpVBar,
+    .pfDashH = vPlotOpDashH,
+    .pfDashV = vPlotOpDashV,
+    .pfLine  = NULL,
+};
+
 static bool s_bDiagAdcOk     = true;
 static bool s_bDiagStorageOk = true;
 
@@ -819,63 +869,34 @@ void vEl15UiSetHwHealth(uint8_t u8AdcType, bool bStorageMounted)
     s_bDiagStorageOk = bStorageMounted;
 }
 
-static uint8_t u8PlotScaleY(int32_t i32Val, int32_t i32Top)
-{
-    if (i32Top <= 0 || i32Val <= 0) return (uint8_t)(PLOT_Y0 + PLOT_H - 2);
-    if (i32Val >= i32Top)           return (uint8_t)(PLOT_Y0 + 2);
-    // Pure 32-bit math (clamp/shift if huge synthetic value prevents signed overflow)
-    int32_t v = i32Val;
-    int32_t t = i32Top;
-    if (t > 20000000) { v >>= 4; t >>= 4; }
-    int32_t y = (PLOT_Y0 + PLOT_H - 2) - (v * (PLOT_H - 4)) / t;
-    if (y < PLOT_Y0 + 2)          y = PLOT_Y0 + 2;
-    if (y > PLOT_Y0 + PLOT_H - 2) y = PLOT_Y0 + PLOT_H - 2;
-    return (uint8_t)y;
-}
-
 static __attribute__((noinline)) void vPreparePlotCache(const el15_ui_state_t *psUi, const el15_hist_t *psHist)
 {
+    s_sPlotCache.u16Cols  = PLOT_W;
+    s_sPlotCache.u8NumCh  = 2U;
+    s_sPlotCache.pu8YMin  = s_au8PlotYMin;
+    s_sPlotCache.pu8YMax  = s_au8PlotYMax;
+    s_sPlotCache.pu8Valid = s_au8PlotValid;
+
+    if (!psHist) {
+        s_sPlotCache.bHasSrc = false;
+        return;
+    }
+
     const el15_plot_ctrl_t *psPlot = psUi ? psUi->psPlot : NULL;
-    const el15_hist_t *psSrc = psPlot ? psEl15PlotSource(psPlot, psHist) : psHist;
-    s_sPlotCache.bHasSrc = (psSrc != NULL);
-    if (!psSrc) return;
-
-    uint32_t u32Right_ms = (psPlot && psPlot->bPaused) ? psPlot->u32ViewRightAge_ms : 0U;
-    uint32_t u32Win_ms   = (psPlot && psPlot->bPaused) ? psPlot->u32Win_ms
-                                                       : ((uint32_t)eEl15HistGetWindow(psSrc) * 1000U);
-    s_sPlotCache.u32Win_ms = u32Win_ms;
-    s_sPlotCache.i32VTop   = 50000;
-    s_sPlotCache.i32ITop   = 10000;
-    s_sPlotCache.bAnyT2    = false;
-
-    el15_hist_col_t sCol;
-    for (uint16_t c = 0U; c < (uint16_t)PLOT_W; c += 4U) {
-        vEl15HistQuerySpanCol(psSrc, u32Right_ms, u32Win_ms, c, (uint16_t)PLOT_W, &sCol);
-        if (!sCol.bValid) continue;
-        if (sCol.bIsTier2) s_sPlotCache.bAnyT2 = true;
-        if (sCol.i32VMax_100uV > s_sPlotCache.i32VTop) s_sPlotCache.i32VTop = sCol.i32VMax_100uV;
-        if (sCol.i32IMax_100uA > s_sPlotCache.i32ITop) s_sPlotCache.i32ITop = sCol.i32IMax_100uA;
-    }
-    // Round auto-range ceilings up to whole V / A so top labels match plotted full scale
-    s_sPlotCache.i32VTop = ((s_sPlotCache.i32VTop + 9999) / 10000) * 10000;
-    s_sPlotCache.i32ITop = ((s_sPlotCache.i32ITop + 9999) / 10000) * 10000;
-
-    for (uint16_t c = 0U; c < (uint16_t)PLOT_W; c++) {
-        vEl15HistQuerySpanCol(psSrc, u32Right_ms, u32Win_ms, c, (uint16_t)PLOT_W, &sCol);
-        s_sPlotCache.au8Valid[c] = sCol.bValid ? 1U : 0U;
-        if (!sCol.bValid) continue;
-        if (sCol.bIsTier2) s_sPlotCache.bAnyT2 = true;
-        s_sPlotCache.au8Vy0[c] = u8PlotScaleY(sCol.i32VMax_100uV, s_sPlotCache.i32VTop);
-        s_sPlotCache.au8Vy1[c] = u8PlotScaleY(sCol.i32VMin_100uV, s_sPlotCache.i32VTop);
-        s_sPlotCache.au8Iy0[c] = u8PlotScaleY(sCol.i32IMax_100uA, s_sPlotCache.i32ITop);
-        s_sPlotCache.au8Iy1[c] = u8PlotScaleY(sCol.i32IMin_100uA, s_sPlotCache.i32ITop);
-    }
-
-    if (psPlot && psPlot->bPaused) {
-        vEl15PlotQueryCursor(psPlot, psHist, &s_sPlotCache.sCur);
+    const graph_view_t *psView = NULL;
+    if (psPlot && psPlot->sView.bPaused) {
+        psView = &psPlot->sView;
+        s_u32PlotWin_ms = u32GraphViewWin_ms(psView);
     } else {
-        s_sPlotCache.sCur.bValid = false;
+        uint32_t u32Win_ms = (uint32_t)eEl15HistGetWindow(psHist) * 1000U;
+        s_sPlotFallbackView.pu32Wins_ms = k_au32PlotWins_ms;
+        s_sPlotFallbackView.u8WinCount  = 5U;
+        s_sPlotFallbackView.u16PlotCols = PLOT_W;
+        (void)bGraphViewSetWindow_ms(&s_sPlotFallbackView, u32Win_ms);
+        psView = &s_sPlotFallbackView;
+        s_u32PlotWin_ms = u32Win_ms;
     }
+    vGraphPrepareFrame(psView, &psHist->sRing, &k_sPlotStyle, &s_sPlotCache);
 }
 
 static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15_ui_state_t *psUi,
@@ -883,54 +904,28 @@ static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15
 {
     (void)psHist;
     char acBuf[40];
-    const int16_t x0 = PLOT_X0, y0 = PLOT_Y0, w = PLOT_W, h = PLOT_H;
-    vEl15StripRect(psSt, x0, y0, w, h, COL_PLOT_BG);
+    const int16_t x0 = PLOT_X0, y0 = PLOT_Y0, w = PLOT_W;
+    const el15_plot_ctrl_t *psPlot = psUi ? psUi->psPlot : NULL;
+    const graph_view_t *psView = (psPlot && psPlot->sView.bPaused) ? &psPlot->sView : &s_sPlotFallbackView;
 
-    for (int16_t g = 1; g < 5; g++) {
-        vEl15StripDashHLine(psSt, (int16_t)(x0 + 1), (int16_t)(y0 + (h * g) / 5), (int16_t)(w - 2), COL_GRID);
-    }
-    for (int16_t g = 1; g < 6; g++) {
-        vEl15StripDashVLine(psSt, (int16_t)(x0 + (w * g) / 6), y0, (int16_t)(h - 1), COL_GRID);
-    }
-    vEl15StripRect(psSt, x0, y0, 1, h, COL_BORDER);
-    vEl15StripRect(psSt, (int16_t)(x0 + w - 1), y0, 1, h, COL_BORDER);
-    vEl15StripRect(psSt, x0, (int16_t)(y0 + h - 1), w, 1, COL_BORDER);
+    vGraphRenderStrip(&k_sPlotOps, psSt, psSt->i16Sy, psSt->i16Sh, psView, &k_sPlotStyle, &s_sPlotCache);
 
     if (!s_sPlotCache.bHasSrc) return;
 
-    const el15_plot_ctrl_t *psPlot = psUi ? psUi->psPlot : NULL;
-    uint32_t u32Win_ms = s_sPlotCache.u32Win_ms;
-    int32_t i32VTop    = s_sPlotCache.i32VTop;
-    int32_t i32ITop    = s_sPlotCache.i32ITop;
-    bool bAnyT2        = s_sPlotCache.bAnyT2;
+    uint32_t u32Win_ms = s_u32PlotWin_ms;
+    int32_t i32VTop    = s_sPlotCache.ai32Hi[0];
+    int32_t i32ITop    = s_sPlotCache.ai32Hi[1];
+    bool bAnyT2        = s_sPlotCache.bAnyTier2;
 
     snprintf(acBuf, sizeof(acBuf), "%ldV", (long)(i32VTop / 10000));
-    vEl15StripTextRightAa(psSt, 31, 23, acBuf, COL_VOLT, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, 31, 115, "0", COL_MUTED, el15FONT_MD);
+    vMdR(psSt, 31, 23, acBuf, COL_VOLT);
+    vMdR(psSt, 31, 115, "0", COL_MUTED);
     snprintf(acBuf, sizeof(acBuf), "%ldA", (long)(i32ITop / 10000));
-    vEl15StripTextAa(psSt, (int16_t)(x0 + w + 3), 23, acBuf, COL_CYAN, el15FONT_MD);
-    vEl15StripTextAa(psSt, (int16_t)(x0 + w + 3), 115, "0", COL_MUTED, el15FONT_MD);
-
-    if (psSt->i16Sy < y0 + h && psSt->i16Sy + psSt->i16Sh > y0) {
-        for (uint16_t c = 0U; c < (uint16_t)w; c++) {
-            if (!s_sPlotCache.au8Valid[c]) continue;
-            vEl15StripVBar(psSt, (int16_t)(x0 + (int16_t)c), s_sPlotCache.au8Vy0[c], s_sPlotCache.au8Vy1[c], COL_VOLT);
-            vEl15StripVBar(psSt, (int16_t)(x0 + (int16_t)c), s_sPlotCache.au8Iy0[c], s_sPlotCache.au8Iy1[c], COL_CYAN);
-        }
-    }
+    vMdL(psSt, (int16_t)(x0 + w + 3), 23, acBuf, COL_CYAN);
+    vMdL(psSt, (int16_t)(x0 + w + 3), 115, "0", COL_MUTED);
 
     if (psPlot && psPlot->bPaused) {
-        int16_t cx = (int16_t)(x0 + (int16_t)((uint32_t)psPlot->u16CursorCol * (uint32_t)w / psPlot->u16PlotCols));
-        vEl15StripRect(psSt, cx, y0, 2, (int16_t)(h - 1), COL_TEXT);
-
-        const el15_hist_col_t *psCur = &s_sPlotCache.sCur;
-        if (psCur->bValid) {
-            int16_t mv = (int16_t)u8PlotScaleY(psCur->i32VAvg_100uV, i32VTop);
-            int16_t mi = (int16_t)u8PlotScaleY(psCur->i32IAvg_100uA, i32ITop);
-            vEl15StripRect(psSt, (int16_t)(cx - 1), (int16_t)(mv - 1), 4, 4, COL_VOLT);
-            vEl15StripRect(psSt, (int16_t)(cx - 1), (int16_t)(mi - 1), 4, 4, COL_CYAN);
-        }
-
+        const graph_col_t *psCur = &s_sPlotCache.sCursor;
         int16_t pw = 114, ph = 70;
         int16_t px = (psPlot->u16CursorCol > 150U) ? (int16_t)(x0 + 6) : (int16_t)(x0 + w - pw - 6);
         int16_t py = (int16_t)(y0 + 5);
@@ -940,29 +935,23 @@ static __attribute__((noinline)) void vRenderPlot(el15_strip_t *psSt, const el15
         uint32_t u32Deci = (psPlot->u32CursorAge_ms + 50U) / 100U;
         snprintf(acBuf, sizeof(acBuf), "-%lu.%lus%s %s", (unsigned long)(u32Deci / 10U),
                  (unsigned long)(u32Deci % 10U), pcLim, bAnyT2 ? "T2" : "T1");
-        vEl15StripTextAa(psSt, (int16_t)(px + 6), (int16_t)(py + 3), acBuf, COL_TEXT, el15FONT_MD);
+        vMdL(psSt, (int16_t)(px + 6), (int16_t)(py + 3), acBuf, COL_TEXT);
         if (psCur->bValid) {
-            float fV = (float)psCur->i32VAvg_100uV * 1e-4f;
-            float fI = (float)psCur->i32IAvg_100uA * 1e-4f;
+            float fV = (float)psCur->asCh[0].i32Avg * 1e-4f;
+            float fI = (float)psCur->asCh[1].i32Avg * 1e-4f;
             float fP = fV * fI;
-            xEl15FmtF(acBuf, sizeof(acBuf), fV, 3U, " V");
-            vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 20), acBuf, COL_VOLT, el15FONT_MD);
-            xEl15FmtF(acBuf, sizeof(acBuf), fI, (fI < 10.0f) ? 4U : 3U, " A");
-            vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 36), acBuf, COL_CYAN, el15FONT_MD);
-            xEl15FmtF(acBuf, sizeof(acBuf), fP, (fP >= 100.0f) ? 1U : 2U, " W");
-            vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 52), acBuf, COL_POW, el15FONT_MD);
+            vDrawFmtMd(psSt, (int16_t)(px + 8), (int16_t)(py + 20), fV, 3U, " V", COL_VOLT, false);
+            vDrawFmtMd(psSt, (int16_t)(px + 8), (int16_t)(py + 36), fI, (fI < 10.0f) ? 4U : 3U, " A", COL_CYAN, false);
+            vDrawFmtMd(psSt, (int16_t)(px + 8), (int16_t)(py + 52), fP, (fP >= 100.0f) ? 1U : 2U, " W", COL_POW, false);
         }
         vDrawPill(psSt, 34, 132, 48, 16, COL_WARN, COL_DARK, "HOLD");
         snprintf(acBuf, sizeof(acBuf), "%us | %s", (unsigned)(u32Win_ms / 1000U), bAnyT2 ? "T2" : "T1");
-        vEl15StripTextAa(psSt, 88, 132, acBuf, COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 88, 132, acBuf, COL_TEXT);
         vDrawFooter(psSt, "▲▼\tZoom\t◀▶\tPan\t↩\tLive");
     } else {
-        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fVolt_V, 2U, " V");
-        vEl15StripTextAa(psSt, 34, 132, acBuf, COL_VOLT, el15FONT_MD);
-        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fCurr_A, 2U, " A");
-        vEl15StripTextAa(psSt, 102, 132, acBuf, COL_CYAN, el15FONT_MD);
-        xEl15FmtF(acBuf, sizeof(acBuf), psCtrl->sMeas.fPow_W, 1U, " W");
-        vEl15StripTextAa(psSt, 170, 132, acBuf, COL_POW, el15FONT_MD);
+        vDrawFmtMd(psSt, 34, 132, psCtrl->sMeas.fVolt_V, 2U, " V", COL_VOLT, false);
+        vDrawFmtMd(psSt, 102, 132, psCtrl->sMeas.fCurr_A, 2U, " A", COL_CYAN, false);
+        vDrawFmtMd(psSt, 170, 132, psCtrl->sMeas.fPow_W, 1U, " W", COL_POW, false);
         snprintf(acBuf, sizeof(acBuf), "%us LIVE", (unsigned)(u32Win_ms / 1000U));
         vDrawPill(psSt, 240, 132, 74, 16, COL_PILL_BG, COL_TEXT, acBuf);
         vDrawFooter(psSt, "▲▼\tWin\tOK\tHold\t◀\tPan\t↩\tBack");
@@ -982,7 +971,7 @@ static __attribute__((noinline)) void vRenderProtect(el15_strip_t *psSt, const e
     for (uint8_t i = 0U; i < 6U; i++) {
         int16_t y = (int16_t)(23 + i * 21);
         vDrawListRow(psSt, y, 20, i, (i == u8Sel));
-        vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT);
 
         uint16_t u16Vc = COL_TEXT;
         if (i == 0U)      { xEl15FmtF(acVal, sizeof(acVal), psCtrl->sSafety.sCfg.fOvp_V, 1U, " V");  u16Vc = COL_VOLT; }
@@ -1002,7 +991,7 @@ static __attribute__((noinline)) void vRenderProtect(el15_strip_t *psSt, const e
             snprintf(acVal, sizeof(acVal), "%s", bTrip ? "TRIPPED" : "READY");
             u16Vc = bTrip ? COL_CRIT : COL_GOOD;
         }
-        vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acVal, u16Vc, el15FONT_MD);
+        vMdR(psSt, 309, (int16_t)(y + 2), acVal, u16Vc);
     }
     vDrawFooter(psSt, "▲▼\tSelect\tOK\tEdit/Clr\t↩\tReturn");
 }
@@ -1045,7 +1034,7 @@ static __attribute__((noinline)) void vRenderProfiles(el15_strip_t *psSt, const 
 
     vEl15StripRoundRect(psSt, 4, 23, 312, 18, COL_BLUE_BG);
     snprintf(acBuf, sizeof(acBuf), "SLOTS %u / %u", (unsigned)(u8Sel + 1U), (unsigned)el15PROF_MAX);
-    vEl15StripTextAa(psSt, 11, 24, acBuf, COL_TEXT, el15FONT_MD);
+    vMdL(psSt, 11, 24, acBuf, COL_TEXT);
     vDrawPill(psSt, 212, 24, 48, 16, !bEdit ? COL_GOOD_BG : COL_PILL_BG, !bEdit ? COL_DARK : COL_MUTED, "LOAD");
     vDrawPill(psSt, 264, 24, 48, 16, bEdit ? COL_WARN : COL_PILL_BG, bEdit ? COL_DARK : COL_MUTED, "EDIT");
 
@@ -1062,13 +1051,13 @@ static __attribute__((noinline)) void vRenderProfiles(el15_strip_t *psSt, const 
             uint16_t u16ChipBg = bBatt ? COL_WARN_BG : (bDcr ? COL_BLUE_BG : COL_GOOD_TINT);
             uint16_t u16ChipFg = bBatt ? COL_WARN    : (bDcr ? COL_CYAN    : COL_GOOD);
             snprintf(acBuf, sizeof(acBuf), "P%u %.14s", (unsigned)u8Idx, psP->acName);
-            vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), acBuf, COL_TEXT, el15FONT_MD);
+            vMdL(psSt, 13, (int16_t)(y + 2), acBuf, COL_TEXT);
             vDrawPill(psSt, 198, (int16_t)(y + 2), 44, 16, u16ChipBg, u16ChipFg, pcM);
             vFmtProfSetpoint(psP, acBuf, sizeof(acBuf));
-            vEl15StripTextRightAa(psSt, 309, (int16_t)(y + 2), acBuf, COL_GOOD, el15FONT_MD);
+            vMdR(psSt, 309, (int16_t)(y + 2), acBuf, COL_GOOD);
         } else {
             snprintf(acBuf, sizeof(acBuf), "P%u  Empty", (unsigned)u8Idx);
-            vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), acBuf, COL_DIM, el15FONT_MD);
+            vMdL(psSt, 13, (int16_t)(y + 2), acBuf, COL_DIM);
         }
     }
     vDrawFooter(psSt, bEdit ? "▲▼\tSlot\t◀▶\tMode\tOK\tEdit\t↩\tBack"
@@ -1087,7 +1076,7 @@ static __attribute__((noinline)) void vDrawInlineVal(el15_strip_t *psSt, int16_t
         pcDraw = acOut;
         if (u8Style == 2U) u16Col = COL_WARN;
     }
-    vEl15StripTextRightAa(psSt, 306, y, pcDraw, u16Col, el15FONT_MD);
+    vMdR(psSt, 306, y, pcDraw, u16Col);
 }
 
 static __attribute__((noinline)) void vDrawInlineFooter(el15_strip_t *psSt, const el15_ui_state_t *psUi,
@@ -1114,15 +1103,15 @@ static __attribute__((noinline)) void vRenderProfEdit(el15_strip_t *psSt, const 
     char acBuf[40];
     vEl15StripRoundRect(psSt, 4, 23, 312, 18, COL_BLUE_BG);
     snprintf(acBuf, sizeof(acBuf), "PROFILE P%u  %u / 9", (unsigned)u8Slot, (unsigned)(u8Sel + 1U));
-    vEl15StripTextAa(psSt, 11, 24, acBuf, COL_TEXT, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, 309, 24, "OK TO SAVE", COL_GOOD, el15FONT_MD);
+    vMdL(psSt, 11, 24, acBuf, COL_TEXT);
+    vMdR(psSt, 309, 24, "OK TO SAVE", COL_GOOD);
 
     uint8_t u8First = (u8Sel >= 5U) ? (uint8_t)(u8Sel - 4U) : 0U;
     for (uint8_t r = 0U; r < 5U; r++) {
         uint8_t i = (uint8_t)(u8First + r);
         int16_t y = (int16_t)(44 + r * 21);
         vDrawListRow(psSt, y, 20, r, (i == u8Sel));
-        vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT);
 
         bool bStep  = (i == 1U || i == 8U);
         bool bDraft = (bStep && psUi->sInline.bActive && psUi->sInline.u8Row == i);
@@ -1172,7 +1161,7 @@ static __attribute__((noinline)) void vRenderComm(el15_strip_t *psSt, const el15
     for (uint8_t i = 0U; i < 6U; i++) {
         int16_t y = (int16_t)(23 + i * 21);
         vDrawListRow(psSt, y, 20, i, (i == u8Sel));
-        vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT);
 
         bool bStep  = (i == 1U || i == 4U || i == 5U);
         bool bDraft = (bStep && psUi->sInline.bActive && psUi->sInline.u8Row == i);
@@ -1217,7 +1206,7 @@ static __attribute__((noinline)) void vRenderSystem(el15_strip_t *psSt, const el
         uint8_t i = (uint8_t)(u8First + r);
         int16_t y = (int16_t)(23 + r * 21);
         vDrawListRow(psSt, y, 20, r, (i == u8Sel));
-        vEl15StripTextAa(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT, el15FONT_MD);
+        vMdL(psSt, 13, (int16_t)(y + 2), apcLbl[i], COL_TEXT);
 
         bool bStep  = (i < 5U);
         bool bDraft = (bStep && psUi->sInline.bActive && psUi->sInline.u8Row == i);
@@ -1274,11 +1263,11 @@ static __attribute__((noinline)) void vRenderDiag(el15_strip_t *psSt, const el15
     snprintf(acIdn, sizeof(acIdn), "EL15-OPEN v%s HW%u.%u %.12s",
              EL15_FW_VERSION, (unsigned)(psCtrl->u8HwRev10 / 10U),
              (unsigned)(psCtrl->u8HwRev10 % 10U), psCtrl->acSerial);
-    vEl15StripTextAa(psSt, 11, 24, acIdn, COL_TEXT, el15FONT_MD);
-    vEl15StripTextAa(psSt, 11, 39, "AT32F403A 240MHz 224K/1024K", COL_MUTED, el15FONT_MD);
-    vEl15StripTextAa(psSt, 11, 54,
+    vMdL(psSt, 11, 24, acIdn, COL_TEXT);
+    vMdL(psSt, 11, 39, "AT32F403A 240MHz 224K/1024K", COL_MUTED);
+    vMdL(psSt, 11, 54,
                      s_bDiagStorageOk ? "LittleFS 304K  Bootloader SAFE" : "LittleFS FAIL  Bootloader SAFE",
-                     s_bDiagStorageOk ? COL_MUTED : COL_CRIT, el15FONT_MD);
+                     s_bDiagStorageOk ? COL_MUTED : COL_CRIT);
     bool bSelfPass = s_bDiagAdcOk && s_bDiagStorageOk && !bEl15SafetyIsTripped(&psCtrl->sSafety);
 #if EL15_ENABLE_ATK_PROTO
     const char *pcProto = "USB + BLE/ATK";
@@ -1286,23 +1275,23 @@ static __attribute__((noinline)) void vRenderDiag(el15_strip_t *psSt, const el15
     const char *pcProto = "USB + BLE SCPI";
 #endif
     snprintf(acIdn, sizeof(acIdn), "%s  %s", bSelfPass ? "SELF-TEST PASS" : "SELF-TEST FAIL", pcProto);
-    vEl15StripTextAa(psSt, 11, 69, acIdn, bSelfPass ? COL_GOOD : COL_CRIT, el15FONT_MD);
+    vMdL(psSt, 11, 69, acIdn, bSelfPass ? COL_GOOD : COL_CRIT);
 
     vDrawFocusCard(psSt, 4, 90, 100, 58, (u8F == 0U), true);
-    vEl15StripTextCenterAa(psSt, 54, 94, "SYST:DIAG", COL_WARN, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 54, 111, psCtrl->bDiagUnlocked ? "OPEN" : "LOCK",
-                           psCtrl->bDiagUnlocked ? COL_WARN : COL_TEXT, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 54, 129, "Volatile", COL_MUTED, el15FONT_MD);
+    vMdC(psSt, 54, 94, "SYST:DIAG", COL_WARN);
+    vMdC(psSt, 54, 111, psCtrl->bDiagUnlocked ? "OPEN" : "LOCK",
+                           psCtrl->bDiagUnlocked ? COL_WARN : COL_TEXT);
+    vMdC(psSt, 54, 129, "Volatile", COL_MUTED);
 
     vDrawFocusCard(psSt, 110, 90, 100, 58, (u8F == 1U), true);
-    vEl15StripTextCenterAa(psSt, 160, 96, "SCPI HELP", COL_CYAN, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 160, 118, "9 TOPICS", COL_TEXT, el15FONT_MD);
+    vMdC(psSt, 160, 96, "SCPI HELP", COL_CYAN);
+    vMdC(psSt, 160, 118, "9 TOPICS", COL_TEXT);
 
     vDrawFocusCard(psSt, 216, 90, 100, 58, (u8F == 2U), true);
-    vEl15StripTextCenterAa(psSt, 266, 94, "ENTER DFU", psCtrl->bDiagUnlocked ? COL_CRIT : COL_CYAN, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 266, 111, "2E3C:5745", COL_TEXT, el15FONT_MD);
-    vEl15StripTextCenterAa(psSt, 266, 129, psCtrl->bDiagUnlocked ? "HOLD ⚙+OK" : "Lock DIAG",
-                           COL_MUTED, el15FONT_MD);
+    vMdC(psSt, 266, 94, "ENTER DFU", psCtrl->bDiagUnlocked ? COL_CRIT : COL_CYAN);
+    vMdC(psSt, 266, 111, "2E3C:5745", COL_TEXT);
+    vMdC(psSt, 266, 129, psCtrl->bDiagUnlocked ? "HOLD ⚙+OK" : "Lock DIAG",
+                           COL_MUTED);
 
     vDrawFooter(psSt, "◀▶\tFocus\tOK\tExec\t↩\tReturn");
 }
@@ -1329,8 +1318,8 @@ static __attribute__((noinline)) void vRenderScpiHelpMatrix(el15_strip_t *psSt, 
         if (!bSel) {
             vEl15StripRect(psSt, (int16_t)(x + 6), (int16_t)(y + 3), 89, 2, au16Col[i]);
         }
-        vEl15StripTextCenterAa(psSt, (int16_t)(x + 50), (int16_t)(y + 6), t->pcTitle, COL_TEXT, el15FONT_MD);
-        vEl15StripTextCenterAa(psSt, (int16_t)(x + 50), (int16_t)(y + 22), t->pcSub, COL_MUTED, el15FONT_MD);
+        vMdC(psSt, (int16_t)(x + 50), (int16_t)(y + 6), t->pcTitle, COL_TEXT);
+        vMdC(psSt, (int16_t)(x + 50), (int16_t)(y + 22), t->pcSub, COL_MUTED);
     }
     vDrawFooter(psSt, "▲▼◀▶\tTopic\tOK\tRead\t↩\tReturn");
 }
@@ -1355,7 +1344,7 @@ static __attribute__((noinline)) void vRenderScpiTopic(el15_strip_t *psSt, const
         if (xEl15HelpVisibleLine(u8Topic, bDiag, u8Idx, &u8Sty, acLn, sizeof(acLn)) == 0U) break;
         uint16_t u16Col = (u8Sty == el15HSTY_HEAD) ? COL_WARN
                         : ((u8Sty == el15HSTY_CODE) ? COL_CYAN : COL_MUTED);
-        vEl15StripTextAa(psSt, 10, (int16_t)(26 + r * 17), acLn, u16Col, el15FONT_MD);
+        vMdL(psSt, 10, (int16_t)(26 + r * 17), acLn, u16Col);
     }
 
     vDrawScrollbar(psSt, 310, 27, 117, u8VisRows, u8Total, u8Top);
@@ -1372,7 +1361,7 @@ static __attribute__((noinline)) void vRenderFault(el15_strip_t *psSt, const el1
     char acBuf[44];
     vEl15StripRoundCard(psSt, 10, 24, 300, 122, COL_CRIT_BG, COL_CRIT);
     vEl15StripRect(psSt, 11, 25, 298, 22, COL_CRIT);
-    vEl15StripTextCenterAa(psSt, 160, 28, "PROTECTION TRIPPED - LOAD OFF", COL_TEXT, el15FONT_MD);
+    vMdC(psSt, 160, 28, "PROTECTION TRIPPED - LOAD OFF", COL_TEXT);
 
     uint16_t u16F = psCtrl->sSafety.u16LatchedFaults;
     const char *pcTitle = "HARDWARE FAULT";
@@ -1387,12 +1376,12 @@ static __attribute__((noinline)) void vRenderFault(el15_strip_t *psSt, const el1
     else if (u16F & EL15_FLT_NTC)    pcTitle = "NTC SENSOR FAULT";
     else if (u16F & EL15_FLT_EXT_IC) pcTitle = "ADC COMM FAULT";
 
-    vEl15StripTextCenterAa(psSt, 160, 56, pcTitle, COL_TEXT, el15FONT_MD);
+    vMdC(psSt, 160, 56, pcTitle, COL_TEXT);
     snprintf(acBuf, sizeof(acBuf), "Mask 0x%04X - Gate Hard-OFF", (unsigned)u16F);
-    vEl15StripTextCenterAa(psSt, 160, 80, acBuf, COL_VOLT, el15FONT_MD);
+    vMdC(psSt, 160, 80, acBuf, COL_VOLT);
 
     vEl15StripRoundCard(psSt, 48, 108, 224, 26, COL_CRIT_BTN, COL_WARN);
-    vEl15StripTextCenterAa(psSt, 160, 113, "OK / ↩ : CLEAR FAULT", COL_TEXT, el15FONT_MD);
+    vMdC(psSt, 160, 113, "OK / ↩ : CLEAR FAULT", COL_TEXT);
 
     vDrawFooter(psSt, "OK/↩\tClear Fault\t⏻\tLoad Blocked");
 }
@@ -1408,7 +1397,7 @@ static __attribute__((noinline)) void vRenderNumEditPopover(el15_strip_t *psSt, 
     const int16_t px = 10, py = 25, pw = 300, ph = 121;
     vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
     vEl15StripRect(psSt, (int16_t)(px + 2), (int16_t)(py + 2), (int16_t)(pw - 4), 20, COL_BLUE_BG);
-    vEl15StripTextAa(psSt, (int16_t)(px + 9), (int16_t)(py + 4), psE->pcTitle ? psE->pcTitle : "Value", COL_TEXT, el15FONT_MD);
+    vMdL(psSt, (int16_t)(px + 9), (int16_t)(py + 4), psE->pcTitle ? psE->pcTitle : "Value", COL_TEXT);
 
     int32_t i32Scale = 1;
     for (uint8_t i = 0U; i < psE->u8FracDigs; i++) i32Scale *= 10;
@@ -1422,7 +1411,7 @@ static __attribute__((noinline)) void vRenderNumEditPopover(el15_strip_t *psSt, 
         snprintf(acRng, sizeof(acRng), "%ld-%ld%s",
                  (long)psE->i32Min, (long)psE->i32Max, psE->pcUnit ? psE->pcUnit : "");
     }
-    vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 9), (int16_t)(py + 4), acRng, COL_MUTED, el15FONT_MD);
+    vMdR(psSt, (int16_t)(px + pw - 9), (int16_t)(py + 4), acRng, COL_MUTED);
 
     uint8_t au8Dig[8];
     int32_t i32V = (psE->i32Val < 0) ? 0 : psE->i32Val;
@@ -1453,11 +1442,11 @@ static __attribute__((noinline)) void vRenderNumEditPopover(el15_strip_t *psSt, 
         cx = (int16_t)(cx + i16Cell);
     }
     if (psE->pcUnit) {
-        vEl15StripTextAa(psSt, (int16_t)(cx + 6), (int16_t)(cy + 10), psE->pcUnit, COL_CYAN, el15FONT_MD);
+        vMdL(psSt, (int16_t)(cx + 6), (int16_t)(cy + 10), psE->pcUnit, COL_CYAN);
     }
 
-    vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 20),
-                           "◀▶ Digit  ▲▼ Val  OK Save  ↩ Esc", COL_KEY, el15FONT_MD);
+    vMdC(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 20),
+                           "◀▶ Digit  ▲▼ Val  OK Save  ↩ Esc", COL_KEY);
 }
 
 // ###################################### TEXT-EDIT POPOVER (Profile Name + Scrim) ###############
@@ -1471,8 +1460,8 @@ static __attribute__((noinline)) void vRenderTextEditPopover(el15_strip_t *psSt,
     const int16_t px = 8, py = 25, pw = 304, ph = 121;
     vEl15StripRoundCard(psSt, px, py, pw, ph, COL_BAR, COL_SEL);
     vEl15StripRect(psSt, (int16_t)(px + 2), (int16_t)(py + 2), (int16_t)(pw - 4), 20, COL_BLUE_BG);
-    vEl15StripTextAa(psSt, (int16_t)(px + 9), (int16_t)(py + 4), psT->pcTitle ? psT->pcTitle : "Name", COL_TEXT, el15FONT_MD);
-    vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 9), (int16_t)(py + 4), "A-Z 0-9 SYM", COL_MUTED, el15FONT_MD);
+    vMdL(psSt, (int16_t)(px + 9), (int16_t)(py + 4), psT->pcTitle ? psT->pcTitle : "Name", COL_TEXT);
+    vMdR(psSt, (int16_t)(px + pw - 9), (int16_t)(py + 4), "A-Z 0-9 SYM", COL_MUTED);
 
     const int16_t i16Cell = 18;
     int16_t i16TotalW = (int16_t)(psT->u8Len * i16Cell);
@@ -1491,12 +1480,12 @@ static __attribute__((noinline)) void vRenderTextEditPopover(el15_strip_t *psSt,
         char ch = psT->acText[i];
         if (ch < 0x20 || ch > 0x7E) ch = ' ';
         char acCh[2] = { ch, '\0' };
-        vEl15StripTextCenterAa(psSt, (int16_t)(cx + 6), cy, acCh, bSel ? COL_SEL : COL_TEXT, el15FONT_MD);
+        vMdC(psSt, (int16_t)(cx + 6), cy, acCh, bSel ? COL_SEL : COL_TEXT);
         cx = (int16_t)(cx + i16Cell);
     }
 
-    vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 20),
-                           "◀▶ Pos  ▲▼ Char  OK Save  ↩ Esc", COL_KEY, el15FONT_MD);
+    vMdC(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 20),
+                           "◀▶ Pos  ▲▼ Char  OK Save  ↩ Esc", COL_KEY);
 }
 
 // ###################################### FOCUS-LINKED CONTEXT HELP (ISO 9241-13) ################
@@ -1542,9 +1531,9 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
         const char *pcBody = "";
         (void)xEl15HelpFocusCard(u8Card, acCard, sizeof(acCard), &pcBody);
 
-        vEl15StripTextAa(psSt, (int16_t)(px + 8), (int16_t)(py + 4), acCard, COL_TEXT, el15FONT_MD);
-        vEl15StripTextRightAa(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 4),
-                              (psUi->u8HelpPage == 1U) ? "HELP 1/2" : "HELP 2/2", COL_KEY, el15FONT_MD);
+        vMdL(psSt, (int16_t)(px + 8), (int16_t)(py + 4), acCard, COL_TEXT);
+        vMdR(psSt, (int16_t)(px + pw - 8), (int16_t)(py + 4),
+                              (psUi->u8HelpPage == 1U) ? "HELP 1/2" : "HELP 2/2", COL_KEY);
         const char *p = pcBody;
         for (int i = 0; i < 5 && p && *p; i++) {
             char acLn[el15HELP_BODY_LINE_BUF_SZ];
@@ -1557,14 +1546,14 @@ static __attribute__((noinline)) void vRenderHelpOverlay(el15_strip_t *psSt, el1
             int16_t ly = (int16_t)(py + 23 + i * 16);
             if (ly + 16 > psSt->i16Sy && ly < psSt->i16Sy + psSt->i16Sh) {
                 uint16_t col = (i == 4) ? COL_CYAN : ((i == 3) ? COL_MUTED : COL_TEXT);
-                vEl15StripTextAa(psSt, (int16_t)(px + 8), ly, acLn, col, el15FONT_MD);
+                vMdL(psSt, (int16_t)(px + 8), ly, acLn, col);
             }
         }
     }
-    vEl15StripTextCenterAa(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 19),
+    vMdC(psSt, (int16_t)(px + pw / 2), (int16_t)(py + ph - 19),
                            (psUi->u8HelpPage == 2U) ? "◀▶ Page 1/2  OK SCPI  ↩ Close"
                                                     : "◀▶ Page 2/2  OK/↩ Close",
-                           COL_KEY, el15FONT_MD);
+                           COL_KEY);
 }
 
 // ###################################### PUBLIC DISPATCH ########################################
@@ -1622,6 +1611,27 @@ void vEl15UiFrameBegin(el15_ui_frame_ctx_t *psCtx,
     }
 }
 
+static __attribute__((noinline)) void vRenderPopupOverlay(el15_strip_t *psSt, const el15_popup_t *psPop)
+{
+    bool bGo = (psPop->u8GoFired != 0U || psPop->u16Rem_s == 0U);
+    uint16_t u16Hdr = bGo ? COL_GOOD : COL_WARN;
+    vEl15StripRoundCard(psSt, 22, 26, 276, 118, COL_BAR, u16Hdr);
+    vEl15StripRect(psSt, 24, 28, 272, 20, u16Hdr);
+    char acBuf[el15POPUP_MAX_LINE_LEN + 4U];
+    if (!bGo) snprintf(acBuf, sizeof(acBuf), "WAIT %us", (unsigned)psPop->u16Rem_s);
+    vMdC(psSt, 160, 30, bGo ? "GO - OK" : acBuf, COL_DARK);
+    int16_t i16Y = (int16_t)(54 + ((4 - (int16_t)psPop->u8LineCnt) * 8));
+    const char *p = psPop->acText;
+    for (uint8_t li = 0U; li < psPop->u8LineCnt && *p; li++) {
+        uint8_t k = 0U;
+        while (*p && *p != '|' && k < el15POPUP_MAX_LINE_LEN) acBuf[k++] = *p++;
+        acBuf[k] = '\0';
+        if (*p == '|') p++;
+        vMdC(psSt, 160, (int16_t)(i16Y + (int16_t)li * 17), acBuf, COL_TEXT);
+    }
+    vMdC(psSt, 160, 125, "OK/↩ ACK", COL_MUTED);
+}
+
 bool bEl15UiFrameStep(el15_ui_frame_ctx_t *psCtx,
                       const el15_ui_state_t *psUi,
                       const el15_ctrl_t *psCtrl,
@@ -1671,7 +1681,9 @@ bool bEl15UiFrameStep(el15_ui_frame_ctx_t *psCtx,
         case el15SCR_TRAN:       vRenderTran(&sSt, psUi, psCtrl); break;
         case el15SCR_LIST:       vRenderList(&sSt, psUi, psCtrl); break;
         }
-        if (eScr != el15SCR_FAULT && psUi->u8HelpPage > 0U) {
+        if (eScr != el15SCR_FAULT && psCtrl->sPopup.u8Active) {
+            vRenderPopupOverlay(&sSt, &psCtrl->sPopup);
+        } else if (eScr != el15SCR_FAULT && psUi->u8HelpPage > 0U) {
             vRenderHelpOverlay(&sSt, eScr, psUi);
         } else if (eScr != el15SCR_FAULT && psUi->sTextEdit.bActive) {
             vRenderTextEditPopover(&sSt, &psUi->sTextEdit);
@@ -1683,7 +1695,7 @@ bool bEl15UiFrameStep(el15_ui_frame_ctx_t *psCtx,
             uint16_t u16Tfg = psUi->bToastGood ? COL_GOOD      : COL_WARN;
             vEl15StripRect(&sSt, 0, 150, 320, 20, u16Tbg);
             vEl15StripRect(&sSt, 0, 150, 320, 1, u16Tfg);
-            vEl15StripTextCenterAa(&sSt, 160, 152, psUi->pcToast, u16Tfg, el15FONT_MD);
+            vMdC(&sSt, 160, 152, psUi->pcToast, u16Tfg);
         }
     }
     pfFlush(y, sh, pu16StripBuf, pvUd);

@@ -125,6 +125,26 @@ typedef struct {
     uint8_t  u8FanSpeed;          // 0..5
 } el15_meas_t;
 
+#define el15POPUP_MAX_LINES    4U
+#define el15POPUP_MAX_LINE_LEN 24U
+#define el15POPUP_TEXT_CAP     100U // 4 * 24 + 3 '|' + NUL
+#define el15POPUP_MAX_SEC      600U
+#define el15POPUP_MAX_BEEP_MS  500U
+
+typedef struct {
+    char     acText[el15POPUP_TEXT_CAP]; // '|' separated lines, printable ASCII
+    uint32_t u32End_ms;
+    uint16_t u16Seconds;
+    uint16_t u16Beep_ms;
+    uint16_t u16Rem_s;
+    uint8_t  u8Active;
+    uint8_t  u8Ack;
+    uint8_t  u8GoFired;
+    uint8_t  u8LineCnt;
+    bool     bDirty;
+    bool     bInitBeep;
+} el15_popup_t;
+
 typedef struct {
     el15_safety_t     sSafety;
     el15_func_e       eFunc;
@@ -161,6 +181,7 @@ typedef struct {
     bool              bEcoEnabled;        // Volatile SYST:POW:ECO (boot ON; guarded WFI + fan ramp)
     char              acSerial[16];       // Unit factory serial number from OEM sector 511
     el15_meas_t       sMeas;
+    el15_popup_t      sPopup;
     el15_state_slot_t asSav[EL15_SAV_SLOTS];
 } el15_ctrl_t;
 
@@ -194,6 +215,14 @@ uint16_t u16El15CtrlUpdateMeas(el15_ctrl_t *psCtrl, float fVolt_V, float fCurr_A
 // #2: Progressive fan soft-start slew step (50 ms cadence; P1 thermal floor forces 100% immediately)
 uint8_t  u8El15FanSlewStep(uint8_t u8Cur_pct, uint8_t u8Target_pct,
                            bool bEcoEnabled, bool bThermalFloor);
+
+// Operator popup state machine (DISPlay:TEXT)
+int      xEl15PopupShow(el15_popup_t *psPop, const char *pcText,
+                        int32_t i32Sec, int32_t i32Beep_ms, uint32_t u32Now_ms);
+uint16_t u16El15PopupRem_s(const el15_popup_t *psPop, uint32_t u32Now_ms);
+uint16_t u16El15PopupTick(el15_popup_t *psPop, uint32_t u32Now_ms);
+bool     bEl15PopupAck(el15_popup_t *psPop);
+void     vEl15PopupClear(el15_popup_t *psPop, bool bResetAck);
 
 // IEEE 488.2 / SCPI-99 status helpers
 uint32_t u32El15CtrlOperCond(const el15_ctrl_t *psCtrl);
