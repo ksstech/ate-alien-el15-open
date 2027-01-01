@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Grounding & Interoperability Reference ([docs/GROUNDING_AND_INTEROP.md](docs/GROUNDING_AND_INTEROP.md)):** Documented `LOAD− == USB-C GND` grounding behavior, bench interoperability hazards with low-side-shunt pocket PSUs (such as Alientek DP100) and two-AC-host common-mode loops (`Keysight 34465A` verified matrix), recommended bench isolation/4-wire Kelvin wiring, and tracked `EL15_FLT_REV` `INP OFF` debouncing in [docs/TODO.md](docs/TODO.md).
+
 ---
 
 ## [0.4.1] - 2026-12-31

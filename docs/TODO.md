@@ -14,6 +14,8 @@ For detailed release history and verified benchmarks (`v0.1.0` through `v0.4.0`)
 
 ## Planned Firmware & Tooling Backlog
 
+- [ ] **Debounce `EL15_FLT_REV` while `INP OFF` (`core/el15_safety.c`):** Require sustained `fVolt_V < -0.50 V` for `>= 25 ms` (5 consecutive `200 Hz` ticks) while `INP OFF` (keeping immediate single-tick trip for `< -1.0 V` or whenever `bLoadOn == true`) to prevent intermittent false `0x0400` reverse-polarity trips from microamp AC common-mode spikes across open leads (see [docs/GROUNDING_AND_INTEROP.md](GROUNDING_AND_INTEROP.md)).
+
 - [ ] **Shared Graphing Engine Integration (`ksstech/graphing`):** Vendor pinned `third_party/graphing/` to replace duplicated on-device history/plot math and `web/console.html` canvas plotting while maintaining `<= 0 B` net Flash regression and exact `200.0 Hz` control timing.
 - [ ] **Optimise History/Plot Buffer Sizing (`core/el15_hist.h`, `ui/el15_ui.c`, `ui/el15_plot_ctrl.h`) *(owner: André)*:** EL15 was the first `ksstech/graphing` source device and its buffers are not yet optimised (review 2026-12-30, ATORCH T3 graphing audit):
   1. **Single foundation buffer:** Investigate one raw Tier-1 buffer at the highest usable sample rate as the shared foundation for display, `TRACe:DATA?` export, `TRACe:FREEze`, and WebBLE backfill, instead of separate export and display buffers. Current: T1 raw `200 Hz × 15 s × 2 ch × 4 B = 24,000 B` + T2 `10 Hz × 300 s × 2 ch × 6 B = 36,000 B` (`core/el15_hist.h:13-16`).

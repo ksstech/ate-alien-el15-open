@@ -111,6 +111,7 @@ make web-pack              # Gzip web/console.html -> build/el15_console.html.gz
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Development priorities, C11 coding style, testing gates, and commit guidelines
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Firmware architecture, verified Flash/SRAM memory map, and build footprints
 - [docs/CALIBRATION_AND_VERIFICATION.md](docs/CALIBRATION_AND_VERIFICATION.md) — OEM factory calibration math (`501`/`502`/`511`), adaptive MUX-settling discard, and live dual-unit bench metrology
+- [docs/GROUNDING_AND_INTEROP.md](docs/GROUNDING_AND_INTEROP.md) — Non-isolated USB-C grounding analysis, interoperability with low-side-shunt PSUs (`DP100`), `34465A` measurements, and `EL15_FLT_REV` AC common-mode findings
 - [docs/HARDWARE_MAP.md](docs/HARDWARE_MAP.md) — Verified AT32F403AVGT7 peripheral, pinout, IRQ, and BT AT command map
 - [docs/DECOMPILED_FIRMWARE.md](docs/DECOMPILED_FIRMWARE.md) — Disassembly reference of stock `atk_el15_v1.8.atk` (`HW 1.x SC1641` & `HW 2.x LTD2220`)
 - [docs/RESEARCH.md](docs/RESEARCH.md) — Stock specifications, `.atk` container format, DFU HID protocol, and stock USB-C power baseline
